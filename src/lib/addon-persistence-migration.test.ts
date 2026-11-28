@@ -37,5 +37,5 @@ test('upsert has the grants it needs while activation identity and direct deleti
 test('migration keeps activation state workspace-specific and does not activate planned Kassenbuch', () => {
   assert.match(migration, /primary key \(company_id, addon_id\)/i)
   assert.match(registry, /id: 'kassenbuch-de'[\s\S]*defaultEnabled: false/)
-  assert.match(registry, /status: 'planned'[\s\S]*route: null/)
+  assert.match(registry, /route: '\/app\/kassenbuch'[\s\S]*status: 'planned'/)
 })

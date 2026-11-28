@@ -32,7 +32,8 @@ test('only supplied active addon links enter the dedicated sidebar group', () =>
 test('sidebar addon links are limited to available registry routes returned for the workspace', () => {
   const planned = getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry)
   assert.deepEqual(planned, [])
-  assert.equal(builtInAddonRegistry[0].route, null)
+  assert.equal(builtInAddonRegistry[0].route, '/app/kassenbuch')
+  assert.equal(builtInAddonRegistry[0].status, 'planned')
 
   const registrySource = readFileSync(new URL('./addons/registry.ts', import.meta.url), 'utf8')
   const navigationSource = readFileSync(new URL('../components/app-shell/navigation-items.ts', import.meta.url), 'utf8')

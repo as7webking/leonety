@@ -3,28 +3,8 @@
 import { Printer } from 'lucide-react'
 import { useI18n } from '@/contexts/i18n-context'
 import type { CashBookPrintModel } from '@/lib/cash-book-print'
+import { formatCashBookAmount } from '@/lib/cash-book-money'
 import styles from './cash-book-print-document.module.css'
-
-function formatMinorCurrency(amountMinor: number, currency: string, locale: string) {
-  const digits = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
-  const scale = 10 ** digits
-  const integer = Math.floor(amountMinor / scale)
-  const fraction = String(amountMinor % scale).padStart(digits, '0')
-  const numberFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
-  const formattedInteger = numberFormat.format(BigInt(integer))
-  const formattedFraction = digits
-    ? new Intl.NumberFormat(locale, { useGrouping: false, minimumIntegerDigits: digits, maximumFractionDigits: 0 }).format(BigInt(fraction))
-    : ''
-  const decimal = digits ? new Intl.NumberFormat(locale).formatToParts(1.1).find((part) => part.type === 'decimal')?.value ?? '.' : ''
-  const number = `${formattedInteger}${digits ? `${decimal}${formattedFraction}` : ''}`
-  const currencyParts = new Intl.NumberFormat(locale, {
-    style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits,
-  }).formatToParts(0)
-  const numericTypes = new Set(['integer', 'group', 'decimal', 'fraction'])
-  const firstNumeric = currencyParts.findIndex((part) => numericTypes.has(part.type))
-  const lastNumeric = currencyParts.findLastIndex((part) => numericTypes.has(part.type))
-  return `${currencyParts.slice(0, firstNumeric).map((part) => part.value).join('')}${number}${currencyParts.slice(lastNumeric + 1).map((part) => part.value).join('')}`
-}
 
 function formatDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00.000Z`))
@@ -32,10 +12,10 @@ function formatDate(value: string, locale: string) {
 
 export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) {
   const { locale, t } = useI18n()
-  const money = (minor: number) => formatMinorCurrency(minor, model.currency, locale)
+  const money = (minor: number) => formatCashBookAmount(minor, model.currency, locale)
 
   return (
-    <section className={styles.document} aria-label={t('cashBook.moduleTitle')}>
+    <section className={`print-area print-kassenbuch ${styles.document}`} aria-label={t('cashBook.moduleTitle')}>
       <div className={styles.toolbar}>
         <button type="button" onClick={() => window.print()} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2">
           <Printer className="h-4 w-4" aria-hidden="true" />{t('cashBook.print')}
