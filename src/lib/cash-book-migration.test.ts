@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const migration = readFileSync(new URL('../../supabase/migrations/20261128120000.sql', import.meta.url), 'utf8')
+const foundation = readFileSync(new URL('../../supabase/migrations/20261128110000.sql', import.meta.url), 'utf8')
 const page = readFileSync(new URL('../app/(app)/kassenbuch/page.tsx', import.meta.url), 'utf8')
 const api = readFileSync(new URL('../app/api/kassenbuch/entries/route.ts', import.meta.url), 'utf8')
 const server = readFileSync(new URL('./cash-book-server.ts', import.meta.url), 'utf8')
@@ -22,6 +23,30 @@ test('Kassenbuch write migration is additive and fails closed against schema dri
   assert.match(migration, /column_privileges/)
   assert.match(migration, /cash_book_entries_append_only/)
   assert.match(migration, /cash_book_registers_identity/)
+})
+
+test('Kassenbuch foundation creates isolated tables with precise append-only ledger constraints', () => {
+  assert.match(foundation, /^-- PREPARED:/)
+  assert.match(foundation, /cash_book_registers \(/)
+  assert.match(foundation, /cash_book_entries \(/)
+  assert.match(foundation, /amount_minor bigint not null/)
+  assert.match(foundation, /unique \(company_id, register_id, idempotency_key\)/)
+  assert.match(foundation, /cash_book_entries_one_reversal_per_entry/)
+  assert.match(foundation, /cash_book_entries_one_opening_per_register/)
+  assert.match(foundation, /cash_book_entries_register_fkey/)
+  assert.match(foundation, /cash_book_entries_reversal_fkey/)
+  assert.match(foundation, /cash_book_assert_nonnegative/)
+  assert.match(foundation, /sum\(signed_minor\) over/)
+  assert.match(foundation, /cash_book_entries_append_only/)
+  assert.match(foundation, /enable row level security/)
+  assert.match(foundation, /cash_book_assert_access\(company_id, false\)/)
+  assert.match(foundation, /c\.owner_id = auth\.uid\(\)/)
+  assert.match(foundation, /workspace_addon_activations a[\s\S]*?a\.addon_id = 'kassenbuch-de'/)
+  assert.match(foundation, /p_require_enabled and not addon_enabled/)
+  assert.match(foundation, /revoke all on table public\.cash_book_entries from public, anon, authenticated, service_role/)
+  assert.match(foundation, /to_regclass\('public\.cash_book_entries'\) is not null/)
+  assert.doesNotMatch(foundation, /create\s+table\s+if\s+not\s+exists/i)
+  assert.ok('20261128110000'.localeCompare('20261128120000') < 0)
 })
 
 test('cash posting RPCs serialize register writes and make retries idempotent', () => {
