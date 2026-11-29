@@ -1,9 +1,10 @@
 import 'server-only'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { builtInAddonRegistry } from '@/lib/addons/registry'
+import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 
 export async function getCashBookRequestContext(workspaceId: string, requireActivationRecord = true) {
-  const addon = builtInAddonRegistry.find((item) => item.id === 'kassenbuch-de')
+  const addon = getRuntimeAddonRegistry(process.env, builtInAddonRegistry).find((item) => item.id === 'kassenbuch-de')
   if (!addon || addon.status !== 'available' || !addon.route) {
     return { error: 'addon_unavailable' as const, status: 404 as const }
   }

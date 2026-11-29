@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
+import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
 export const runtime = 'nodejs'
@@ -52,7 +53,8 @@ export async function GET(request: Request) {
       .eq('company_id', parsedWorkspaceId.data)
 
     if (error) throw error
-    const activations = resolveWorkspaceAddonActivationStates(data ?? []).map((activation) => ({
+    const runtimeRegistry = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
+    const activations = resolveWorkspaceAddonActivationStates(data ?? [], runtimeRegistry).map((activation) => ({
       ...activation,
       canManage: true,
     }))
@@ -74,7 +76,8 @@ export async function PATCH(request: Request) {
     const parsed = activationSchema.safeParse(body)
     if (!parsed.success) return NextResponse.json({ error: 'invalid_activation' }, { status: 400 })
 
-    const addon = builtInAddonRegistry.find((entry) => entry.id === parsed.data.addonId)
+    const runtimeRegistry = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
+    const addon = runtimeRegistry.find((entry) => entry.id === parsed.data.addonId)
     if (!addon) return NextResponse.json({ error: 'unknown_addon' }, { status: 404 })
 
     const auth = await authenticate()
