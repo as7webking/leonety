@@ -1,6 +1,7 @@
 -- PREPARED: guarded write API for the existing Kassenbuch DE tables.
--- This migration does not create or alter ledger tables and must only run after
--- the production schema preflight confirms the expected tables and helpers.
+-- This migration does not create or alter ledger tables. Compatible RPCs that
+-- already exist are replaced with these reviewed definitions; incompatible
+-- return types stop the migration before any function is changed.
 
 do $preflight$
 declare
@@ -150,16 +151,41 @@ begin
     raise exception 'Kassenbuch RLS, append-only protection, write grants or reviewed authorization helpers differ; no changes were applied';
   end if;
 
-  if to_regprocedure('public.cash_book_create_register_v1(uuid,text,text)') is not null
-    or to_regprocedure('public.cash_book_set_register_active_v1(uuid,uuid,boolean)') is not null
-    or to_regprocedure('public.cash_book_post_entry_v1(uuid,uuid,text,date,bigint,text,text,text,boolean)') is not null
-    or to_regprocedure('public.cash_book_correct_entry_v1(uuid,uuid,uuid,date,text,bigint,text,text,text,text)') is not null then
-    raise exception 'A Kassenbuch write RPC already exists; review schema drift before applying this migration';
+  if (
+    to_regprocedure('public.cash_book_create_register_v1(uuid,text,text)') is not null
+    and not exists (
+      select 1 from pg_catalog.pg_proc p
+      where p.oid = to_regprocedure('public.cash_book_create_register_v1(uuid,text,text)')
+        and pg_catalog.pg_get_function_result(p.oid) = 'uuid'
+    )
+  ) or (
+    to_regprocedure('public.cash_book_set_register_active_v1(uuid,uuid,boolean)') is not null
+    and not exists (
+      select 1 from pg_catalog.pg_proc p
+      where p.oid = to_regprocedure('public.cash_book_set_register_active_v1(uuid,uuid,boolean)')
+        and pg_catalog.pg_get_function_result(p.oid) = 'void'
+    )
+  ) or (
+    to_regprocedure('public.cash_book_post_entry_v1(uuid,uuid,text,date,bigint,text,text,text,boolean)') is not null
+    and not exists (
+      select 1 from pg_catalog.pg_proc p
+      where p.oid = to_regprocedure('public.cash_book_post_entry_v1(uuid,uuid,text,date,bigint,text,text,text,boolean)')
+        and pg_catalog.pg_get_function_result(p.oid) = 'uuid'
+    )
+  ) or (
+    to_regprocedure('public.cash_book_correct_entry_v1(uuid,uuid,uuid,date,text,bigint,text,text,text,text)') is not null
+    and not exists (
+      select 1 from pg_catalog.pg_proc p
+      where p.oid = to_regprocedure('public.cash_book_correct_entry_v1(uuid,uuid,uuid,date,text,bigint,text,text,text,text)')
+        and pg_catalog.pg_get_function_result(p.oid) = 'TABLE(reversal_id uuid, replacement_id uuid)'
+    )
+  ) then
+    raise exception 'An existing Kassenbuch RPC has an incompatible return type; no RPC was replaced';
   end if;
 end;
 $preflight$;
 
-create function public.cash_book_create_register_v1(
+create or replace function public.cash_book_create_register_v1(
   p_company_id uuid,
   p_name text,
   p_currency text
@@ -188,7 +214,7 @@ begin
 end;
 $function$;
 
-create function public.cash_book_set_register_active_v1(
+create or replace function public.cash_book_set_register_active_v1(
   p_company_id uuid,
   p_register_id uuid,
   p_active boolean
@@ -214,7 +240,7 @@ begin
 end;
 $function$;
 
-create function public.cash_book_post_entry_v1(
+create or replace function public.cash_book_post_entry_v1(
   p_company_id uuid,
   p_register_id uuid,
   p_entry_kind text,
@@ -308,7 +334,7 @@ begin
 end;
 $function$;
 
-create function public.cash_book_correct_entry_v1(
+create or replace function public.cash_book_correct_entry_v1(
   p_company_id uuid,
   p_register_id uuid,
   p_original_entry_id uuid,

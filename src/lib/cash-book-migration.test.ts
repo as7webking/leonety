@@ -20,6 +20,9 @@ test('Kassenbuch write migration is additive and fails closed against schema dri
   assert.doesNotMatch(migration, /create\s+table|alter\s+table|drop\s+table/i)
   assert.match(migration, /Kassenbuch tables are missing; inspect production schema/i)
   assert.match(migration, /Kassenbuch table shape differs from the reviewed schema/i)
+  assert.match(migration, /incompatible return type; no RPC was replaced/i)
+  assert.doesNotMatch(migration, /A Kassenbuch write RPC already exists/i)
+  assert.equal((migration.match(/create or replace function public\.cash_book_(?:create_register|set_register_active|post_entry|correct_entry)_v1/gi) ?? []).length, 4)
   assert.match(migration, /column_privileges/)
   assert.match(migration, /cash_book_entries_append_only/)
   assert.match(migration, /cash_book_registers_identity/)
@@ -50,7 +53,7 @@ test('Kassenbuch foundation creates isolated tables with precise append-only led
 })
 
 test('cash posting RPCs serialize register writes and make retries idempotent', () => {
-  const post = migration.slice(migration.indexOf('create function public.cash_book_post_entry_v1'), migration.indexOf('create function public.cash_book_correct_entry_v1'))
+  const post = migration.slice(migration.indexOf('create or replace function public.cash_book_post_entry_v1'), migration.indexOf('create or replace function public.cash_book_correct_entry_v1'))
   assert.match(post, /perform public\.cash_book_assert_access\(p_company_id, true\)/)
   assert.match(post, /for update/)
   assert.match(post, /idempotency_key = btrim\(p_idempotency_key\)/)
@@ -62,7 +65,7 @@ test('cash posting RPCs serialize register writes and make retries idempotent', 
 })
 
 test('corrections append a reversal and replacement atomically without updating history', () => {
-  const correction = migration.slice(migration.indexOf('create function public.cash_book_correct_entry_v1'))
+  const correction = migration.slice(migration.indexOf('create or replace function public.cash_book_correct_entry_v1'))
   assert.match(correction, /reversal_key := btrim\(p_idempotency_key\) \|\| ':reversal'/)
   assert.match(correction, /replacement_key := btrim\(p_idempotency_key\) \|\| ':replacement'/)
   assert.equal((correction.match(/insert into public\.cash_book_entries/gi) ?? []).length, 2)
