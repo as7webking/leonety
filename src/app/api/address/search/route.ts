@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAddressProvider, resolveGoogleAddress, searchAddresses } from '@/lib/address-providers'
-import { normalizeLocale } from '@/lib/i18n'
+import { normalizeLocale } from '@/lib/i18n-shared'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
 export const runtime = 'nodejs'

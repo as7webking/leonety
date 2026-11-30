@@ -11,7 +11,7 @@ import { useI18n } from '@/contexts/i18n-context'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AppSelect } from '@/components/app-select'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 
 interface TimeEntry {
   id: string

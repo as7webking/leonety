@@ -13,7 +13,7 @@ import { AssistantDataRetrievalError, AssistantWorkspaceAccessError, loadAuthori
 import type { AiProviderDiagnostics, AiProviderErrorCode } from '@/lib/ai-provider-contract'
 import { createAssistantRateLimiter } from '@/lib/assistant-rate-limit'
 import { assistantRequestSchema } from '@/lib/assistant-request'
-import { defaultLocale, normalizeLocale } from '@/lib/i18n'
+import { defaultLocale, normalizeLocale } from '@/lib/i18n-shared'
 import { assistantSupportedRoutes, buildLeonetyAssistantKnowledge, normalizeAssistantRoute } from '@/lib/leonety-assistant-knowledge'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 

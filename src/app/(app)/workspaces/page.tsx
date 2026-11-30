@@ -14,7 +14,7 @@ import { currencyOptions, normalizeCurrencyCode } from '@/lib/currency'
 import { ArrowLeftRight, Plus, Trash2 } from 'lucide-react'
 import { AppSelect } from '@/components/app-select'
 import { useI18n } from '@/contexts/i18n-context'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
 
 type WorkspaceType = 'personal' | 'business'

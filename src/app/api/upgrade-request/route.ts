@@ -4,7 +4,7 @@ import { getPlanRank } from '@/lib/billing/plans'
 import { getEmailRuntimeConfig } from '@/lib/email/config'
 import { sendEmail } from '@/lib/email/send-email'
 import { buildUpgradeRequestEmail } from '@/lib/email/templates/upgrade-request'
-import { LOCALE_COOKIE, normalizeLocale } from '@/lib/i18n'
+import { LOCALE_COOKIE, normalizeLocale } from '@/lib/i18n-shared'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 

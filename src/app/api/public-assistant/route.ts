@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { generateAiText, getAiConfigurationStatus } from '@/lib/ai-provider'
-import { defaultLocale, normalizeLocale } from '@/lib/i18n'
+import { defaultLocale, normalizeLocale } from '@/lib/i18n-shared'
 import { buildPublicAssistantKnowledge } from '@/lib/public-assistant-knowledge'
 
 export const runtime = 'nodejs'
