@@ -3,7 +3,7 @@ import { Info, Search, SlidersHorizontal, Wrench } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { FINANCE_PAGE_SIZES, formatHistoricalRateDetail, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
-import type { Locale } from '@/lib/i18n'
+import type { Locale } from '@/lib/i18n-shared'
 import { cn } from '@/lib/utils'
 
 export const FINANCE_PAGE_SIZE = 25

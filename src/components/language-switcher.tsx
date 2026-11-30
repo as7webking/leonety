@@ -1,6 +1,6 @@
 'use client'
 
-import { locales, type Locale } from '@/lib/i18n'
+import { locales, type Locale } from '@/lib/i18n-shared'
 import { useI18n } from '@/contexts/i18n-context'
 import { AppSelect } from '@/components/app-select'
 

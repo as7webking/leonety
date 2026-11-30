@@ -5,7 +5,7 @@ import { FileImage, Printer, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/contexts/i18n-context'
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
 import { buildProductMenuDocument, type ProductMenuItem, type ProductMenuTemplate } from '@/lib/product-menu'
 

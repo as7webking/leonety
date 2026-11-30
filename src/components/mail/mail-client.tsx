@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, LoaderCircle, MailPlus, RefreshCw, Reply, Send, Star } from 'lucide-react'
 import { useI18n } from '@/contexts/i18n-context'
-import { intlLocaleMap } from '@/lib/i18n'
+import { intlLocaleMap } from '@/lib/i18n-shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import Link from 'next/link'
