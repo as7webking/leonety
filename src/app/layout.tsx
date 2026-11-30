@@ -6,7 +6,8 @@ import { Footer } from "@/components/footer";
 import { NumberInputWheelGuard } from "@/components/number-input-wheel-guard";
 import { PwaInstaller } from "@/components/pwa-installer";
 import { I18nProvider } from "@/contexts/i18n-context";
-import { LOCALE_COOKIE, normalizeLocale, resolveLocaleFromAcceptLanguage } from "@/lib/i18n";
+import { dictionaries, missingTranslationKeys } from "@/lib/i18n";
+import { LOCALE_COOKIE, normalizeLocale, resolveLocaleFromAcceptLanguage } from "@/lib/i18n-shared";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -76,7 +77,11 @@ export default async function RootLayout({
     <html lang={initialLocale} className="h-full antialiased scroll-smooth" data-scroll-behavior="smooth">
       <body className="min-h-screen bg-background font-sans">
         <div className="flex min-h-screen flex-col bg-background">
-          <I18nProvider initialLocale={initialLocale}>
+          <I18nProvider
+            initialLocale={initialLocale}
+            initialDictionary={dictionaries[initialLocale]}
+            initialMissingKeys={missingTranslationKeys[initialLocale]}
+          >
             <PwaInstaller />
             <NumberInputWheelGuard />
             <div className="flex-1">
