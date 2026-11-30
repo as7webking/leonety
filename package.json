@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test src/lib/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium webkit",
     "lint": "eslint",
     "i18n:audit": "node scripts/i18n-audit.mjs"
   },
@@ -34,6 +36,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4",
     "@types/mailparser": "^3.9.0",
     "@types/node": "^20",
