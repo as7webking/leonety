@@ -13,7 +13,7 @@ import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
 import { employeeStatuses, type EmployeeStatus, type EmploymentType } from '@/lib/employee-profile'
 import { formatDateOnly } from '@/lib/date-only'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 import { createClient } from '@/lib/supabase-client'
 import { isEmployeeNumberSchemaUnavailable } from '@/lib/employee-number'
 

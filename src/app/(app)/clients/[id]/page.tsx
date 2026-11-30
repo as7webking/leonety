@@ -16,7 +16,7 @@ import { formatCurrencyGroups, type ClientRecord } from '@/lib/client-crm'
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
 import { buildClientInvoiceHref, buildClientInvoicesHref } from '@/lib/client-invoice-navigation'
 import { buildClientContractHref } from '@/lib/contract-client-routing'
-import { getIntlLocale, type Locale } from '@/lib/i18n'
+import { getIntlLocale, type Locale } from '@/lib/i18n-shared'
 import { createClient } from '@/lib/supabase-client'
 
 type DetailTab = 'overview' | 'contacts' | 'invoices' | 'contracts' | 'activity' | 'notes'

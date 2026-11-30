@@ -16,7 +16,7 @@ import { formatCurrencyGroups, type ClientRecord } from '@/lib/client-crm'
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
 import { getFilteredClientTotal, normalizeClientStatusFilter, planClientPage, type ClientStatusFilter, type ClientStatusGroup } from '@/lib/client-status-filter'
 import { buildClientInvoicesHref } from '@/lib/client-invoice-navigation'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 import { createClient } from '@/lib/supabase-client'
 
 const PAGE_SIZE = 20
