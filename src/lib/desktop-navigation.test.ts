@@ -45,7 +45,7 @@ test('desktop and mobile navigation share exclusive active styling with distinct
   assert.match(desktop, /focus-visible:ring-slate-900/)
   assert.match(mobile, /useAppNavigation\(\)/)
   assert.match(navigationHook, /getActiveNavigationHref\(pathname, items\)/)
-  assert.match(navigationHook, /getEnabledAddonNavigationItems\(enabledAddonIds, builtInAddonRegistry\)/)
+  assert.match(navigationHook, /getEnabledAddonNavigationItems\(enabledAddonIds, builtInAddonRegistry, availableAddonIds\)/)
   assert.equal((mobile.match(/aria-current=\{activeHref === item\.href \? 'page' : undefined\}/g) ?? []).length, 3)
   assert.match(mobile, /bg-blue-50 text-blue-700[\s\S]*text-slate-700 hover:bg-slate-100/)
   assert.match(mobile, /focus-visible:ring-slate-900/)

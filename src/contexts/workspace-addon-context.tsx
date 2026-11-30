@@ -17,6 +17,7 @@ type Snapshot = {
   workspaceId: string | null
   activations: Activation[]
   enabledAddonIds: string[]
+  availableAddonIds: string[]
   loading: boolean
   error: boolean
   saveError: boolean
@@ -30,7 +31,7 @@ interface WorkspaceAddonContextValue extends Snapshot {
 const WorkspaceAddonContext = createContext<WorkspaceAddonContextValue | null>(null)
 
 function emptySnapshot(workspaceId: string | null, loading: boolean): Snapshot {
-  return { workspaceId, activations: [], enabledAddonIds: [], loading, error: false, saveError: false }
+  return { workspaceId, activations: [], enabledAddonIds: [], availableAddonIds: [], loading, error: false, saveError: false }
 }
 
 export function WorkspaceAddonProvider({ children }: { children: React.ReactNode }) {
@@ -73,7 +74,8 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
       const enabledAddonIds = Array.isArray(result.enabledAddonIds)
         ? result.enabledAddonIds.filter((id: unknown): id is string => typeof id === 'string' && builtInAddonRegistry.some((addon) => addon.id === id))
         : []
-      setSnapshot({ workspaceId, activations, enabledAddonIds, loading: false, error: false, saveError: false })
+      const availableAddonIds = activations.filter((activation) => activation.available).map((activation) => activation.addonId)
+      setSnapshot({ workspaceId, activations, enabledAddonIds, availableAddonIds, loading: false, error: false, saveError: false })
     }).catch(() => {
       if (controller.signal.aborted || requestVersion.current !== version || workspaceIdRef.current !== workspaceId) return
       setSnapshot({ ...emptySnapshot(workspaceId, false), error: true })

@@ -90,10 +90,12 @@ export const flatNavigationItems = [
 export function getEnabledAddonNavigationItems(
   enabledAddonIds: readonly string[],
   registry: readonly BuiltInAddonDefinition[],
+  runtimeAvailableAddonIds: readonly string[] = [],
 ): NavigationItem[] {
   const enabled = new Set(enabledAddonIds)
+  const runtimeAvailable = new Set(runtimeAvailableAddonIds)
   return registry.flatMap((addon) =>
-    addon.status === 'available' && addon.route && enabled.has(addon.id)
+    (addon.status === 'available' || runtimeAvailable.has(addon.id)) && addon.route && enabled.has(addon.id)
       ? [{ href: addon.route, labelKey: addon.titleKey, icon: Boxes }]
       : [],
   )

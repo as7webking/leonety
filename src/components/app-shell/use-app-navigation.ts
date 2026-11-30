@@ -10,10 +10,10 @@ import { builtInAddonRegistry } from '@/lib/addons/registry'
 export function useAppNavigation() {
   const pathname = usePathname()
   const { currentCompany } = useCompany()
-  const { enabledAddonIds } = useWorkspaceAddons()
+  const { enabledAddonIds, availableAddonIds } = useWorkspaceAddons()
   const navigation = getNavigationForMode(
     normalizeAppMode(currentCompany?.type),
-    getEnabledAddonNavigationItems(enabledAddonIds, builtInAddonRegistry),
+    getEnabledAddonNavigationItems(enabledAddonIds, builtInAddonRegistry, availableAddonIds),
   )
   const items = [
     ...navigation.primary,

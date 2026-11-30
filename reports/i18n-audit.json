@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T21:13:17.375Z",
+  "generatedAt": "2026-11-29T22:51:55.779Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -270,7 +270,7 @@
   ],
   "summary": {
     "englishKeyCount": 3068,
-    "authenticatedSourceFileCount": 98,
+    "authenticatedSourceFileCount": 99,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 26
   }
