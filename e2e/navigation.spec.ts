@@ -60,8 +60,46 @@ test('synthetic account can use workspace switching and core navigation', async 
     '/app/income',
     '/app/expenses',
     '/app/transactions',
+    '/app/clients',
+    '/app/products',
+    '/app/invoices',
+    '/app/contracts',
     '/app/addons',
   ]) {
     await navigateThroughApp(page, href, mobile)
   }
+})
+
+test('finance filters and document routes expose their existing controls', async ({ page }) => {
+  await signIn(page)
+
+  for (const href of ['/app/income', '/app/expenses']) {
+    await page.goto(href)
+    await expect(page.locator('main')).toBeVisible()
+    await expect(page.locator('main input[type="date"]')).toHaveCount(2)
+  }
+
+  await page.goto('/app/transactions')
+  await expect(page.locator('main input[type="date"]')).toHaveCount(2)
+
+  for (const href of ['/app/invoices', '/app/contracts', '/app/clients', '/app/products']) {
+    await page.goto(href)
+    await expect(page.locator('main')).toBeVisible()
+    await expect(page.locator('main h1').first()).toBeVisible()
+  }
+
+  await page.goto('/app/addons')
+  await expect(page.locator('main h1').first()).toBeVisible()
+})
+
+test('planned Kassenbuch stays unavailable unless explicitly enabled for non-production', async ({ page }) => {
+  test.skip(process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION === 'true', 'The explicit local Kassenbuch runtime opt-in is enabled.')
+  await signIn(page)
+
+  await page.goto('/app/addons')
+  await expect(page.getByRole('heading', { name: 'Kassenbuch DE' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /activate|aktivieren|активировать|etkinleştir|увімкнути|aktywuj|activer/i })).toHaveCount(0)
+
+  const response = await page.goto('/app/kassenbuch')
+  expect(response?.status()).toBe(404)
 })

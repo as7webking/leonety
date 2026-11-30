@@ -1,8 +1,8 @@
 # Browser E2E
 
-Playwright smoke tests cover the existing login flow, dashboard, responsive navigation,
-workspace switching, Income, Expenses, Transactions and the addon catalog. They do not
-create or edit business records. Each test uses a fresh browser context; no storage state,
+Playwright tests cover the existing login flow, dashboard, responsive navigation,
+workspace switching, core business routes, visible finance date filters, and an explicitly
+opt-in local finance workflow. Each test uses a fresh browser context; no storage state,
 password or authentication token is written to the repository.
 
 ## Local isolated setup
@@ -11,9 +11,11 @@ password or authentication token is written to the repository.
    credentials as E2E credentials. The Playwright web server overrides the app's Supabase
    URL/key with the explicit `E2E_*` values and blanks the service-role key.
 2. Create one synthetic test account and at least two synthetic workspaces in that local
-   project. Do not use a real customer account. This smoke suite creates no ledger or
-   financial rows, so no business-record seed is needed.
-3. Set the required environment variables in the shell that will run Playwright:
+   project. Do not use a real customer account. The tests do not require pre-seeded
+   financial rows.
+3. Set the required environment variables in the shell that will run Playwright. The
+   finance workflow that creates synthetic rows is gated by `E2E_ALLOW_MUTATIONS=YES` and
+   runs only in local mode:
 
    ```sh
    export E2E_TARGET=local
@@ -22,6 +24,7 @@ password or authentication token is written to the repository.
    export E2E_SUPABASE_ANON_KEY='the local anon key'
    export E2E_TEST_EMAIL='synthetic-e2e@example.invalid'
    export E2E_TEST_PASSWORD='a unique local-only password'
+   export E2E_ALLOW_MUTATIONS=YES
    ```
 
 4. Install browser binaries once, then run:
@@ -42,16 +45,23 @@ with only synthetic accounts. Set `E2E_TARGET=staging`, `E2E_ALLOW_STAGING=YES`,
 same origins as `E2E_STAGING_BASE_URL` / `E2E_STAGING_SUPABASE_URL`. Both staging origins
 must use HTTPS. Verify the deployed staging app itself points to that isolated Supabase
 project before running; the browser runner cannot inspect deployment secrets. Production
-hosts are rejected, and this suite contains no business-data mutation tests.
+hosts are rejected. The data-mutation workflow is deliberately local-only and remains
+skipped for staging; staging runs navigation and read-only route checks only.
 
 ## Test data and cleanup
 
-The smoke scenarios only authenticate, switch between existing workspaces and navigate.
-They do not provision accounts or workspaces and do not write business records. Close the
-browser after a run; Playwright discards its temporary session. Remove the synthetic user
-and workspaces only from the disposable local/staging project using its normal admin
-workflow. For local Supabase, `supabase db reset` can recreate the disposable database,
-but it deletes all local test data; never point that command at a remote project.
+Read-only scenarios authenticate, switch between existing workspaces and navigate. The
+opt-in local finance workflow creates one income and one expense, exercises edit, date
+filtering, selection, print/export and the derived Transactions view, then deletes the
+synthetic finance rows through the application UI in `finally` cleanup. Saved Views live
+only in the disposable browser context. Because process termination can interrupt cleanup,
+use a disposable local Supabase project and run `supabase db reset` after the test if residue
+is suspected. That command deletes all local test data; never point it at a remote project.
+No invoice issuance, contract finalization, Kassenbuch posting or other irreversible
+document operation is performed by this initial suite.
+
+Invoice/contract immutability and Kassenbuch posting need dedicated isolated fixtures and
+database-level scenarios; they are not claimed as browser-verified by this initial suite.
 
 Screenshots, traces, videos and HTML reports are written under ignored `test-results/`
 and `playwright-report/` directories and must not be committed.
