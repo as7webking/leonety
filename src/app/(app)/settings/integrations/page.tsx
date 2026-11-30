@@ -14,7 +14,7 @@ import { useI18n } from '@/contexts/i18n-context'
 import { createClient } from '@/lib/supabase-client'
 import { getChannelPublicationCounts } from '@/lib/integration-presentation'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
-import type { Locale } from '@/lib/i18n'
+import type { Locale } from '@/lib/i18n-shared'
 import {
   canStartIntegrationSetup,
   getIntegrationProviderState,

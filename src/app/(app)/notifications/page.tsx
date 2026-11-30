@@ -7,7 +7,7 @@ import { LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 import { getNotificationCenterText } from '@/lib/notification-center-i18n'
 import type { NotificationEvent, NotificationEventType } from '@/lib/notification-center'
 

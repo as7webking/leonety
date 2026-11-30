@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
-import type { Locale } from '@/lib/i18n'
+import type { Locale } from '@/lib/i18n-shared'
 import {
   getIntegrationCatalogItem,
   getIntegrationOnboardingDescriptionKey,

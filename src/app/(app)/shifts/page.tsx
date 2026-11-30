@@ -16,7 +16,7 @@ import { useI18n } from '@/contexts/i18n-context'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
 import { formatDateOnly, formatDateOnlyInput } from '@/lib/date-only'
 import { buildShiftCandidates, classifyShiftCandidates, createDefaultWeeklySchedule, getWorkingMinutes, type ShiftCandidate, type WeeklyScheduleDay } from '@/lib/employee-scheduling'
-import { getIntlLocale } from '@/lib/i18n'
+import { getIntlLocale } from '@/lib/i18n-shared'
 import { isEmployeeNumberSchemaUnavailable } from '@/lib/employee-number'
 import { createClient } from '@/lib/supabase-client'
 
