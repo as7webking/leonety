@@ -29,7 +29,7 @@ test('builds the five-column print model with period opening/closing and every i
   }))
   entries = appendCashBookEntry(register, entries, entry({
     id: 'in-period', date: '2026-11-10', amountMinor: 1000, idempotencyKey: 'income',
-    receiptReference: 'R-12', description: 'Service payment',
+    receiptNumber: 'Beleg-12', receiptReference: 'R-12', description: 'Service payment',
   }))
   entries = appendCashBookEntry(register, entries, entry({
     id: 'expense', kind: 'expense', date: '2026-11-12', amountMinor: 400, idempotencyKey: 'expense',
@@ -49,6 +49,7 @@ test('builds the five-column print model with period opening/closing and every i
   assert.deepEqual(model.rows.map((row) => row.id), ['in-period', 'expense'])
   assert.deepEqual(model.rows.map((row) => [row.incomeMinor, row.expenseMinor]), [[1000, null], [null, 400]])
   assert.equal(model.rows[0].text, 'Service payment')
+  assert.equal(model.rows[0].receiptNumber, 'Beleg-12')
   assert.equal(model.rows[0].receiptReference, 'R-12')
   assert.equal(model.currency, 'EUR')
 })

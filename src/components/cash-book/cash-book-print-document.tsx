@@ -58,6 +58,7 @@ export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) 
               <td>{money(row.balanceMinor)}</td>
               <td>
                 {row.text}
+                {row.receiptNumber && <span className={styles.receipt}>{t('cashBook.receiptNumber')}: {row.receiptNumber}</span>}
                 {row.receiptReference && <span className={styles.receipt}>{t('cashBook.receipt')}: {row.receiptReference}</span>}
               </td>
             </tr>

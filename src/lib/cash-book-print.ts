@@ -7,6 +7,7 @@ export interface CashBookPrintRow {
   expenseMinor: number | null
   balanceMinor: number
   text: string
+  receiptNumber: string | null
   receiptReference: string | null
 }
 
@@ -63,6 +64,7 @@ export function buildCashBookPrintModel(params: {
       expenseMinor,
       balanceMinor: row.balanceMinor,
       text: row.entry.description.trim(),
+      receiptNumber: row.entry.receiptNumber?.trim() || null,
       receiptReference: receipt,
     })
   }
