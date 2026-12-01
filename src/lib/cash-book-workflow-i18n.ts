@@ -111,7 +111,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.openingConfirmed': 'Je confirme ce solde initial', 'cashBook.saveEntry': 'Enregistrer l’écriture',
     'cashBook.history': 'Historique de caisse', 'cashBook.correct': 'Corriger l’écriture', 'cashBook.originalEntry': 'Écriture d’origine',
     'cashBook.correctionReason': 'Motif de correction', 'cashBook.replacementDescription': 'Description de remplacement',
-    'cashBook.saveCorrection': 'Enregistrer la correction', 'cashBook.disabledReadOnly': 'Cet addon est désactivé. L’historique reste consultable et imprimable ; les nouvelles écritures sont bloquées.',
+    'cashBook.saveCorrection': 'Enregistrer la correction', 'cashBook.disabledReadOnly': 'Ce module est désactivé. L’historique reste consultable et imprimable ; les nouvelles écritures sont bloquées.',
     'cashBook.loadingError': 'Impossible de charger le livre de caisse.', 'cashBook.writeError': 'La modification n’a pas été enregistrée. Vérifiez la migration de la base puis réessayez.',
     'cashBook.saved': 'Enregistré.', 'cashBook.selectRegister': 'Choisir une caisse', 'cashBook.emptyRegisters': 'Aucune caisse pour le moment.',
     'cashBook.periodInvalid': 'Choisissez une période valide.', 'cashBook.openingKind': 'Solde initial', 'cashBook.incomeKind': 'Entrée d’espèces',
