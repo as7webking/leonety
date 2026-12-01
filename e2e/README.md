@@ -22,6 +22,7 @@ password or authentication token is written to the repository.
    export E2E_BASE_URL=http://127.0.0.1:3177
    export E2E_SUPABASE_URL=http://127.0.0.1:54321
    export E2E_SUPABASE_ANON_KEY='the local anon key'
+   export E2E_SUPABASE_SERVICE_ROLE_KEY='the local service_role key (only for private receipt upload tests)'
    export E2E_TEST_EMAIL='synthetic-e2e@example.invalid'
    export E2E_TEST_PASSWORD='a unique local-only password'
    export E2E_ALLOW_MUTATIONS=YES
@@ -36,6 +37,10 @@ password or authentication token is written to the repository.
 
 The runner starts Next.js on the configured loopback origin and refuses to reuse an
 already-running server. It refuses remote Supabase URLs in local mode.
+The service-role key is optional and is passed only to the local Next.js server when
+`E2E_TARGET=local`; it is never exposed to browser code. Use only the key printed for
+the disposable local Supabase project, never a staging or production key. Without it,
+private Kassenbuch receipt upload tests cannot exercise the server-side Storage path.
 
 ## Isolated staging
 

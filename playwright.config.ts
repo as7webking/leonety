@@ -116,7 +116,7 @@ export default defineConfig({
           NEXT_PUBLIC_SITE_URL: appUrl.origin,
           NEXT_PUBLIC_SUPABASE_URL: dbUrl.origin,
           NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.E2E_SUPABASE_ANON_KEY!,
-          SUPABASE_SERVICE_ROLE_KEY: '',
+          SUPABASE_SERVICE_ROLE_KEY: target === 'local' ? process.env.E2E_SUPABASE_SERVICE_ROLE_KEY ?? '' : '',
         },
       }
     : undefined,
