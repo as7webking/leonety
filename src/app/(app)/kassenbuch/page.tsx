@@ -12,9 +12,11 @@ import { currencyOptions } from '@/lib/currency'
 import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
+import { calculateCashCountDifference } from '@/lib/cash-book-controls'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
 import { CashBookPrintDocument } from '@/components/cash-book/cash-book-print-document'
+import { CashBookReconciliationPrintDocument, type CashBookReconciliationPrintModel } from '@/components/cash-book/cash-book-reconciliation-print-document'
 
 type RegisterRecord = {
   id: string
@@ -47,9 +49,66 @@ type EntryRecord = {
   correction_reason: string | null
 }
 
+type ReconciliationRecord = {
+  id: string
+  company_id: string
+  register_id: string
+  count_date: string
+  counted_at: string
+  expected_balance_minor: string
+  counted_balance_minor: string
+  discrepancy_minor: string
+  notes: string | null
+  discrepancy_reason: string | null
+  created_by: string
+  idempotency_key: string
+}
+
+type PeriodClosureRecord = {
+  id: string
+  period_type: 'daily' | 'monthly'
+  period_start: string
+  period_end: string
+  opening_balance_minor: string
+  income_total_minor: string
+  expense_total_minor: string
+  closing_balance_minor: string
+  reconciliation_id: string | null
+  reconciliation_status: 'not_reconciled' | 'matched' | 'discrepancy'
+  closed_at: string
+  closed_by: string
+}
+
+type ReconciliationAdjustmentRecord = {
+  id: string
+  reconciliation_id: string
+  ledger_entry_id: string
+  adjustment_date: string
+  entry_kind: 'income' | 'expense'
+  amount_minor: string
+  description: string
+  reason: string
+  created_at: string
+  created_by: string
+}
+
 function localDate() {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function localMonth() {
+  return localDate().slice(0, 7)
+}
+
+function periodBounds(type: 'daily' | 'monthly', value: string) {
+  if (!value) return null
+  if (type === 'daily') return { start: value, end: value }
+  if (!/^\d{4}-\d{2}$/.test(value)) return null
+  const [year, month] = value.split('-').map(Number)
+  if (month < 1 || month > 12) return null
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return { start: `${value}-01`, end: `${value}-${String(lastDay).padStart(2, '0')}` }
 }
 
 function formatDate(value: string, locale: string) {
@@ -69,6 +128,11 @@ function nextDate(value: string | null) {
 
 function latestRequiredDate(...values: Array<string | null | undefined>) {
   return values.filter((value): value is string => Boolean(value)).sort().at(-1)
+}
+
+function absoluteMinor(value: string) {
+  const amount = BigInt(value)
+  return (amount < BigInt(0) ? -amount : amount).toString()
 }
 
 function toDomainEntry(row: EntryRecord, currency: string): CashBookEntry {
@@ -115,6 +179,10 @@ export default function CashBookAddonPage() {
   const intlLocale = getIntlLocale(locale)
   const [registers, setRegisters] = useState<RegisterRecord[]>([])
   const [entries, setEntries] = useState<EntryRecord[]>([])
+  const [reconciliations, setReconciliations] = useState<ReconciliationRecord[]>([])
+  const [reconciliationAdjustments, setReconciliationAdjustments] = useState<ReconciliationAdjustmentRecord[]>([])
+  const [periodClosures, setPeriodClosures] = useState<PeriodClosureRecord[]>([])
+  const [controlsAvailable, setControlsAvailable] = useState(false)
   const [selectedRegisterId, setSelectedRegisterId] = useState('')
   const [enabled, setEnabled] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -147,7 +215,18 @@ export default function CashBookAddonPage() {
   const [sortOrder, setSortOrder] = useState<'date_asc' | 'date_desc' | 'amount_asc' | 'amount_desc' | 'title_asc' | 'title_desc'>('date_asc')
   const [pageSize, setPageSize] = useState(25)
   const [page, setPage] = useState(1)
-  const [closeThroughDate, setCloseThroughDate] = useState('')
+  const [countDate, setCountDate] = useState('')
+  const [countedAmount, setCountedAmount] = useState('')
+  const [countNotes, setCountNotes] = useState('')
+  const [countDiscrepancyReason, setCountDiscrepancyReason] = useState('')
+  const [adjustmentTargetId, setAdjustmentTargetId] = useState('')
+  const [adjustmentDate, setAdjustmentDate] = useState('')
+  const [adjustmentDescription, setAdjustmentDescription] = useState('')
+  const [adjustmentReason, setAdjustmentReason] = useState('')
+  const [periodType, setPeriodType] = useState<'daily' | 'monthly'>('daily')
+  const [periodValue, setPeriodValue] = useState('')
+  const [periodReconciliationId, setPeriodReconciliationId] = useState('')
+  const [printReconciliationId, setPrintReconciliationId] = useState('')
   const [confirmClosePeriod, setConfirmClosePeriod] = useState(false)
   const workspaceIdRef = useRef(currentCompanyId)
   const registerRequestRef = useRef(0)
@@ -182,6 +261,17 @@ export default function CashBookAddonPage() {
     }
   }, [registerDialog])
 
+  useEffect(() => {
+    if (!printReconciliationId) return
+    const timer = window.setTimeout(() => window.print(), 80)
+    const onAfterPrint = () => setPrintReconciliationId('')
+    window.addEventListener('afterprint', onAfterPrint)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('afterprint', onAfterPrint)
+    }
+  }, [printReconciliationId])
+
   const loadRegisters = useCallback(async (workspaceId: string) => {
     const requestId = ++registerRequestRef.current
     setLoading(true)
@@ -193,14 +283,22 @@ export default function CashBookAddonPage() {
       if (workspaceIdRef.current !== workspaceId || registerRequestRef.current !== requestId) return
       setRegisters(result.registers ?? [])
       setEnabled(result.enabled === true)
+      setControlsAvailable(result.controlsAvailable === true)
       setSelectedRegisterId((current) => (result.registers ?? []).some((item: RegisterRecord) => item.id === current)
         ? current
         : result.registers?.[0]?.id ?? '')
       setEntries([])
+      setReconciliations([])
+      setReconciliationAdjustments([])
+      setPeriodClosures([])
     } catch {
       if (workspaceIdRef.current !== workspaceId || registerRequestRef.current !== requestId) return
       setRegisters([])
       setEntries([])
+      setReconciliations([])
+      setReconciliationAdjustments([])
+      setPeriodClosures([])
+      setControlsAvailable(false)
       setError('load')
     } finally {
       if (workspaceIdRef.current === workspaceId && registerRequestRef.current === requestId) setLoading(false)
@@ -211,6 +309,10 @@ export default function CashBookAddonPage() {
     const requestId = ++entriesRequestRef.current
     if (!registerId) {
       setEntries([])
+      setReconciliations([])
+      setReconciliationAdjustments([])
+      setPeriodClosures([])
+      setControlsAvailable(false)
       setLoading(false)
       return
     }
@@ -222,10 +324,18 @@ export default function CashBookAddonPage() {
       if (!response.ok) throw new Error(result?.error ?? 'load_failed')
       if (workspaceIdRef.current !== workspaceId || entriesRequestRef.current !== requestId) return
       setEntries(result.entries ?? [])
+      setReconciliations(result.reconciliations ?? [])
+      setReconciliationAdjustments(result.reconciliationAdjustments ?? [])
+      setPeriodClosures(result.periodClosures ?? [])
+      setControlsAvailable(result.controlsAvailable === true)
       setEnabled(result.enabled === true)
     } catch {
       if (workspaceIdRef.current !== workspaceId || entriesRequestRef.current !== requestId) return
       setEntries([])
+      setReconciliations([])
+      setReconciliationAdjustments([])
+      setPeriodClosures([])
+      setControlsAvailable(false)
       setError('load')
     } finally {
       if (workspaceIdRef.current === workspaceId && entriesRequestRef.current === requestId) setLoading(false)
@@ -235,6 +345,10 @@ export default function CashBookAddonPage() {
   useEffect(() => {
     setRegisters([])
     setEntries([])
+    setReconciliations([])
+    setReconciliationAdjustments([])
+    setPeriodClosures([])
+    setControlsAvailable(false)
     setSelectedRegisterId('')
     setEnabled(false)
     setError('')
@@ -259,7 +373,18 @@ export default function CashBookAddonPage() {
     setCorrectionReceiptNumber('')
     setCorrectionReceiptReference('')
     setConfirmClosePeriod(false)
-    setCloseThroughDate('')
+    setCountDate('')
+    setCountedAmount('')
+    setCountNotes('')
+    setCountDiscrepancyReason('')
+    setAdjustmentTargetId('')
+    setAdjustmentDate('')
+    setAdjustmentDescription('')
+    setAdjustmentReason('')
+    setPeriodType('daily')
+    setPeriodValue('')
+    setPeriodReconciliationId('')
+    setPrintReconciliationId('')
     setSearchQuery('')
     setSortOrder('date_asc')
     setPage(1)
@@ -330,6 +455,56 @@ export default function CashBookAddonPage() {
       periodStart: fromDate,
       periodEnd: toDate,
     })
+    : null
+  const countAmountMinor = selectedRegister && countedAmount.trim()
+    ? (() => { try { return parseCashBookAmount(countedAmount, selectedRegister.currency) } catch { return null } })()
+    : null
+  const countExpectedMinor = countDate && balance
+    ? balance.rows.filter((row) => row.entry.date <= countDate).at(-1)?.balanceMinor ?? 0
+    : null
+  const countDateValid = Boolean(selectedRegister?.opening_date && countDate
+    && countDate >= selectedRegister.opening_date && countDate <= localDate())
+  const countDifference = countAmountMinor !== null && countExpectedMinor !== null
+    ? calculateCashCountDifference(countExpectedMinor, countAmountMinor)
+    : null
+  const closureBounds = periodBounds(periodType, periodValue)
+  const closureDateValid = Boolean(closureBounds && selectedRegister?.opening_date
+    && closureBounds.end >= selectedRegister.opening_date && closureBounds.end <= localDate()
+    && (periodType === 'monthly' || closureBounds.start >= selectedRegister.opening_date))
+  const matchingReconciliations = closureBounds
+    ? reconciliations.filter((item) => item.count_date === closureBounds.end)
+    : []
+  const selectedReconciliationForPrint = reconciliations.find((item) => item.id === printReconciliationId)
+  const adjustmentTarget = reconciliations.find((item) => item.id === adjustmentTargetId) ?? null
+  const adjustmentForPrint = selectedReconciliationForPrint
+    ? reconciliationAdjustments.find((item) => item.reconciliation_id === selectedReconciliationForPrint.id) ?? null
+    : null
+  const adjustmentDateValid = Boolean(adjustmentTarget && adjustmentDate
+    && adjustmentDate >= adjustmentTarget.count_date
+    && (!selectedRegister?.closed_through_date || adjustmentDate > selectedRegister.closed_through_date)
+    && (!selectedRegister?.opening_date || adjustmentDate >= selectedRegister.opening_date)
+    && adjustmentDate <= localDate())
+  const reconciliationPrintModel: CashBookReconciliationPrintModel | null = selectedReconciliationForPrint && selectedRegister && currentCompany
+    ? {
+      workspaceName: currentCompany.name,
+      registerName: selectedRegister.name,
+      currency: selectedRegister.currency,
+      countDate: selectedReconciliationForPrint.count_date,
+      countedAt: selectedReconciliationForPrint.counted_at,
+      expectedBalanceMinor: selectedReconciliationForPrint.expected_balance_minor,
+      countedBalanceMinor: selectedReconciliationForPrint.counted_balance_minor,
+      discrepancyMinor: selectedReconciliationForPrint.discrepancy_minor,
+      notes: selectedReconciliationForPrint.notes,
+      discrepancyReason: selectedReconciliationForPrint.discrepancy_reason,
+      responsibleUser: selectedReconciliationForPrint.created_by,
+      adjustment: adjustmentForPrint ? {
+        date: adjustmentForPrint.adjustment_date,
+        amountMinor: adjustmentForPrint.amount_minor,
+        kind: adjustmentForPrint.entry_kind,
+        ledgerEntryId: adjustmentForPrint.ledger_entry_id,
+        reason: adjustmentForPrint.reason,
+      } : null,
+    }
     : null
   const canPost = Boolean(enabled && selectedRegister?.active && !pending)
 
@@ -523,40 +698,75 @@ export default function CashBookAddonPage() {
     }
   }
 
-  async function closePeriod() {
-    if (!currentCompanyId || !selectedRegister || !closeThroughDate) return false
-    setPending(true)
-    setError('')
-    setMessage('')
-    const keyScope = `period:${currentCompanyId}:${selectedRegister.id}`
-    const signature = JSON.stringify({ workspaceId: currentCompanyId, registerId: selectedRegister.id, closeThroughDate })
-    try {
-      const response = await fetch('/api/kassenbuch/periods', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          workspaceId: currentCompanyId,
-          registerId: selectedRegister.id,
-          closedThroughDate: closeThroughDate,
-          idempotencyKey: getIdempotencyKey(keyScope, signature),
-        }),
-      })
-      const result = await response.json().catch(() => null)
-      if (!response.ok) {
-        setError(typeof result?.error === 'string' ? result.error : 'write')
-        return false
-      }
-      idempotencyRef.current.delete(keyScope)
-      setMessage('saved')
-      await loadRegisters(currentCompanyId)
-      await loadEntries(currentCompanyId, selectedRegister.id)
-      return true
-    } catch {
-      setError('write')
-      return false
-    } finally {
-      setPending(false)
+  async function saveCashCount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!currentCompanyId || !selectedRegister || countAmountMinor === null || !countDateValid) return
+    if (countDifference !== '0' && !countDiscrepancyReason.trim()) return
+    const signature = JSON.stringify({
+      workspaceId: currentCompanyId, registerId: selectedRegister.id, countDate,
+      countedBalanceMinor: countAmountMinor, notes: countNotes.trim() || null,
+      discrepancyReason: countDiscrepancyReason.trim() || null,
+    })
+    const scope = `count:${currentCompanyId}:${selectedRegister.id}`
+    const saved = await mutate('/api/kassenbuch/reconciliations', {
+      workspaceId: currentCompanyId,
+      registerId: selectedRegister.id,
+      countDate,
+      countedBalanceMinor: countAmountMinor,
+      notes: countNotes || null,
+      discrepancyReason: countDiscrepancyReason || null,
+      idempotencyKey: getIdempotencyKey(scope, signature),
+    }, scope)
+    if (saved) {
+      setCountedAmount('')
+      setCountNotes('')
+      setCountDiscrepancyReason('')
     }
+  }
+
+  async function saveReconciliationAdjustment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!currentCompanyId || !selectedRegister || !adjustmentTarget || !adjustmentDateValid) return
+    const signature = JSON.stringify({
+      workspaceId: currentCompanyId, registerId: selectedRegister.id,
+      reconciliationId: adjustmentTarget.id, adjustmentDate,
+      description: adjustmentDescription.trim(), reason: adjustmentReason.trim(),
+    })
+    const scope = `reconciliation-adjustment:${currentCompanyId}:${selectedRegister.id}:${adjustmentTarget.id}`
+    const saved = await mutate('/api/kassenbuch/reconciliation-adjustments', {
+      workspaceId: currentCompanyId,
+      registerId: selectedRegister.id,
+      reconciliationId: adjustmentTarget.id,
+      adjustmentDate,
+      description: adjustmentDescription,
+      reason: adjustmentReason,
+      idempotencyKey: getIdempotencyKey(scope, signature),
+    }, scope)
+    if (saved) {
+      setAdjustmentTargetId('')
+      setAdjustmentDate('')
+      setAdjustmentDescription('')
+      setAdjustmentReason('')
+    }
+  }
+
+  async function closePeriod() {
+    if (!currentCompanyId || !selectedRegister || !closureBounds || !closureDateValid) return false
+    const keyScope = `period:${currentCompanyId}:${selectedRegister.id}:${periodType}:${closureBounds.start}`
+    const signature = JSON.stringify({
+      workspaceId: currentCompanyId, registerId: selectedRegister.id,
+      periodType, ...closureBounds, reconciliationId: periodReconciliationId || null,
+    })
+    const saved = await mutate('/api/kassenbuch/periods', {
+      workspaceId: currentCompanyId,
+      registerId: selectedRegister.id,
+      periodType,
+      periodStart: closureBounds.start,
+      periodEnd: closureBounds.end,
+      reconciliationId: periodReconciliationId || null,
+      idempotencyKey: getIdempotencyKey(keyScope, signature),
+    }, keyScope)
+    return Boolean(saved)
   }
 
   const retry = () => currentCompanyId && selectedRegisterId
@@ -649,11 +859,95 @@ export default function CashBookAddonPage() {
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.openingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
           </dl>}
-          {enabled && selectedRegister.active && <form className="mb-5 flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end" onSubmit={(event) => { event.preventDefault(); setConfirmClosePeriod(true) }}>
-            <label className={`${labelClass} sm:max-w-xs`}>{t('cashBook.closePeriod')}<input className={inputClass} type="date" min={nextDate(selectedRegister.closed_through_date) ?? selectedRegister.opening_date ?? undefined} value={closeThroughDate} onChange={(event) => setCloseThroughDate(event.target.value)} required /></label>
-            <Button type="submit" variant="outline" disabled={pending || !selectedRegister.opening_date || Boolean(selectedRegister.closed_through_date && closeThroughDate <= selectedRegister.closed_through_date)}>{t('cashBook.confirmClosePeriod')}</Button>
-            {selectedRegister.closed_through_date && <p className="text-sm text-slate-600">{t('cashBook.closedThrough')}: {formatDate(selectedRegister.closed_through_date, intlLocale)}</p>}
-          </form>}
+          {controlsAvailable && <section className="mb-7 grid gap-5 border-y border-slate-200 py-5">
+            {enabled && selectedRegister.active && <form onSubmit={saveCashCount} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="sm:col-span-2 lg:col-span-4">
+                <h2 className="text-base font-semibold text-slate-950">{t('cashBook.countTitle')}</h2>
+                <p className="mt-1 text-sm text-slate-600">{t('cashBook.countNoAdjustment')}</p>
+              </div>
+              <label className={labelClass}>{t('cashBook.countDate')}<input className={inputClass} type="date" value={countDate} min={selectedRegister.opening_date ?? undefined} max={localDate()} onChange={(event) => setCountDate(event.target.value)} required /></label>
+              <label className={labelClass}>{t('cashBook.expectedAmount')}<output className={`${inputClass} flex items-center bg-slate-50`}>{countExpectedMinor === null ? '—' : formatCashBookAmount(countExpectedMinor, selectedRegister.currency, intlLocale)}</output></label>
+              <label className={labelClass}>{t('cashBook.countedAmount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={countedAmount} onChange={(event) => setCountedAmount(event.target.value)} required /></label>
+              <label className={labelClass}>{t('cashBook.discrepancy')}<output className={`${inputClass} flex items-center bg-slate-50`}>{countDifference === null ? '—' : formatCashBookAmount(countDifference, selectedRegister.currency, intlLocale)}</output></label>
+              <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.discrepancyReason')}<input className={inputClass} value={countDiscrepancyReason} onChange={(event) => setCountDiscrepancyReason(event.target.value)} maxLength={2000} required={countDifference !== null && countDifference !== '0'} /></label>
+              <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.countNotes')}<input className={inputClass} value={countNotes} onChange={(event) => setCountNotes(event.target.value)} maxLength={2000} /></label>
+              {countDifference !== null && countDifference !== '0' && !countDiscrepancyReason.trim() && <p className="text-sm text-rose-700 sm:col-span-2 lg:col-span-4" role="alert">{t('cashBook.countReasonRequired')}</p>}
+              <Button type="submit" disabled={pending || !countDateValid || countAmountMinor === null || (countDifference !== null && countDifference !== '0' && !countDiscrepancyReason.trim())}>{t('cashBook.saveCount')}</Button>
+            </form>}
+
+            <div className="grid gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.countHistory')}</h3>
+              {reconciliations.length === 0 && <p className="text-sm text-slate-600">{t('cashBook.noCounts')}</p>}
+              {reconciliations.map((item) => {
+                const adjustment = reconciliationAdjustments.find((row) => row.reconciliation_id === item.id)
+                return <article key={item.id} className="grid gap-2 rounded-md border border-slate-200 p-3 text-sm">
+                <div className="grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
+                  <p><span className="text-slate-600">{t('cashBook.countDate')}: </span>{formatDate(item.count_date, intlLocale)}</p>
+                  <p><span className="text-slate-600">{t('cashBook.expectedAmount')}: </span>{formatCashBookAmount(item.expected_balance_minor, selectedRegister.currency, intlLocale)}</p>
+                  <p><span className="text-slate-600">{t('cashBook.countedAmount')}: </span>{formatCashBookAmount(item.counted_balance_minor, selectedRegister.currency, intlLocale)}</p>
+                  <p><span className="text-slate-600">{t('cashBook.discrepancy')}: </span>{formatCashBookAmount(item.discrepancy_minor, selectedRegister.currency, intlLocale)}</p>
+                  <p><span className="text-slate-600">{t('cashBook.countTimestamp')}: </span>{formatPostedAt(item.counted_at, intlLocale)}</p>
+                  <p className="break-all"><span className="text-slate-600">{t('cashBook.responsibleUser')}: </span>{item.created_by}</p>
+                  {item.discrepancy_reason && <p className="sm:col-span-2 lg:col-span-4"><span className="text-slate-600">{t('cashBook.discrepancyReason')}: </span>{item.discrepancy_reason}</p>}
+                  {item.notes && <p className="sm:col-span-2 lg:col-span-4"><span className="text-slate-600">{t('cashBook.countNotes')}: </span>{item.notes}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setPrintReconciliationId(item.id)}><Printer aria-hidden="true" />{t('cashBook.printCount')}</Button>
+                  {adjustment && <span className="self-center text-sm text-slate-700">{t('cashBook.adjustmentPosted')}: {formatCashBookAmount(adjustment.amount_minor, selectedRegister.currency, intlLocale)} · {adjustment.ledger_entry_id}</span>}
+                  {!adjustment && item.discrepancy_minor !== '0' && enabled && selectedRegister.active && <Button type="button" variant="outline" size="sm" onClick={() => {
+                    setAdjustmentTargetId(item.id)
+                    setAdjustmentDate('')
+                    setAdjustmentDescription('')
+                    setAdjustmentReason('')
+                  }}>{t('cashBook.postReconciliationAdjustment')} · {t(BigInt(item.discrepancy_minor) > BigInt(0) ? 'cashBook.incomeKind' : 'cashBook.expenseKind')} {formatCashBookAmount(absoluteMinor(item.discrepancy_minor), selectedRegister.currency, intlLocale)}</Button>}
+                </div>
+                {adjustmentTargetId === item.id && !adjustment && <form onSubmit={saveReconciliationAdjustment} className="grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <p className="text-sm text-slate-700 sm:col-span-2 lg:col-span-4">{t('cashBook.countNoAdjustment')} {t(BigInt(item.discrepancy_minor) > BigInt(0) ? 'cashBook.incomeKind' : 'cashBook.expenseKind')}: {formatCashBookAmount(absoluteMinor(item.discrepancy_minor), selectedRegister.currency, intlLocale)}</p>
+                  <label className={labelClass}>{t('cashBook.adjustmentDate')}<input className={inputClass} type="date" min={latestRequiredDate(item.count_date, selectedRegister.opening_date, nextDate(selectedRegister.closed_through_date))} max={localDate()} value={adjustmentDate} onChange={(event) => setAdjustmentDate(event.target.value)} required /></label>
+                  <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.adjustmentDescription')}<input className={inputClass} value={adjustmentDescription} onChange={(event) => setAdjustmentDescription(event.target.value)} maxLength={2000} required /></label>
+                  <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.adjustmentReason')}<input className={inputClass} value={adjustmentReason} onChange={(event) => setAdjustmentReason(event.target.value)} maxLength={2000} required /></label>
+                  <Button type="submit" disabled={pending || !adjustmentDateValid}>{t('cashBook.postReconciliationAdjustment')}</Button>
+                  <Button type="button" variant="outline" onClick={() => setAdjustmentTargetId('')}>{t('common.cancel')}</Button>
+                </form>}
+              </article>})}
+            </div>
+
+            {enabled && selectedRegister.active && <form className="grid gap-3 border-t border-slate-200 pt-5 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); setConfirmClosePeriod(true) }}>
+              <div className="sm:col-span-2 lg:col-span-4"><h2 className="text-base font-semibold text-slate-950">{t('cashBook.closingHistory')}</h2></div>
+              <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={periodType} onChange={(event) => { setPeriodType(event.target.value as 'daily' | 'monthly'); setPeriodValue(''); setPeriodReconciliationId('') }}><option value="daily">{t('cashBook.dailyClose')}</option><option value="monthly">{t('cashBook.monthlyClose')}</option></select></label>
+              <label className={labelClass}>{periodType === 'daily' ? t('cashBook.periodEnd') : t('cashBook.monthlyClose')}<input className={inputClass} type={periodType === 'daily' ? 'date' : 'month'} value={periodValue} max={periodType === 'daily' ? localDate() : localMonth()} onChange={(event) => { setPeriodValue(event.target.value); setPeriodReconciliationId('') }} required /></label>
+              {closureBounds && <>
+                <label className={labelClass}>{t('cashBook.periodStart')}<output className={`${inputClass} flex items-center bg-slate-50`}>{formatDate(closureBounds.start, intlLocale)}</output></label>
+                <label className={labelClass}>{t('cashBook.periodEnd')}<output className={`${inputClass} flex items-center bg-slate-50`}>{formatDate(closureBounds.end, intlLocale)}</output></label>
+              </>}
+              <label className={`${labelClass} sm:col-span-2`}>
+                {t('cashBook.attachCount')}
+                <select className={inputClass} value={periodReconciliationId} onChange={(event) => setPeriodReconciliationId(event.target.value)}>
+                  <option value="">{t('cashBook.notReconciled')}</option>
+                  {matchingReconciliations.map((item) => <option key={item.id} value={item.id}>{formatPostedAt(item.counted_at, intlLocale)} · {formatCashBookAmount(item.discrepancy_minor, selectedRegister.currency, intlLocale)}</option>)}
+                </select>
+              </label>
+              <Button type="submit" variant="outline" disabled={pending || !closureDateValid || periodClosures.some((item) => item.period_type === periodType && item.period_start === closureBounds?.start)}>{t('cashBook.confirmClosePeriod')}</Button>
+              {selectedRegister.closed_through_date && <p className="text-sm text-slate-600">{t('cashBook.closedThrough')}: {formatDate(selectedRegister.closed_through_date, intlLocale)}</p>}
+            </form>}
+
+            <div className="grid gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.closingHistory')}</h3>
+              {periodClosures.length === 0 && <p className="text-sm text-slate-600">{t('cashBook.noClosings')}</p>}
+              {periodClosures.map((item) => <article key={item.id} className="grid gap-2 rounded-md border border-slate-200 p-3 text-sm">
+                <div className="flex flex-wrap justify-between gap-2"><strong>{t(item.period_type === 'daily' ? 'cashBook.dailyClose' : 'cashBook.monthlyClose')}: {formatDate(item.period_start, intlLocale)}{item.period_end !== item.period_start ? ` – ${formatDate(item.period_end, intlLocale)}` : ''}</strong><span>{t('cashBook.closedAt')}: {formatPostedAt(item.closed_at, intlLocale)}</span></div>
+                <dl className="grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
+                  <div><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="font-medium">{formatCashBookAmount(item.opening_balance_minor, selectedRegister.currency, intlLocale)}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.periodIncome')}</dt><dd className="font-medium">{formatCashBookAmount(item.income_total_minor, selectedRegister.currency, intlLocale)}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.periodExpenses')}</dt><dd className="font-medium">{formatCashBookAmount(item.expense_total_minor, selectedRegister.currency, intlLocale)}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="font-medium">{formatCashBookAmount(item.closing_balance_minor, selectedRegister.currency, intlLocale)}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.reconciliationStatus')}</dt><dd>{t(item.reconciliation_status === 'matched' ? 'cashBook.reconciliationMatched' : item.reconciliation_status === 'discrepancy' ? 'cashBook.reconciliationDifference' : 'cashBook.notReconciled')}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.responsibleUser')}</dt><dd className="break-all">{item.closed_by}</dd></div>
+                </dl>
+              </article>)}
+            </div>
+          </section>}
+          {!controlsAvailable && enabled && <p className="mb-5 text-sm text-slate-600">{t('cashBook.controlsUnavailable')}</p>}
           <h2 className="mb-3 text-base font-semibold text-slate-950">{t('cashBook.history')}</h2>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-sm">
@@ -698,7 +992,9 @@ export default function CashBookAddonPage() {
             <Button type="submit" disabled={pending || invalidCorrectionDate}>{t('cashBook.saveCorrection')}</Button>
             <Button type="button" variant="outline" onClick={() => setCorrectionTarget(null)}>{t('common.cancel')}</Button>
           </form>}
-          {printModel && <CashBookPrintDocument model={printModel} />}
+          {printReconciliationId
+            ? reconciliationPrintModel && <CashBookReconciliationPrintDocument model={reconciliationPrintModel} />
+            : printModel && <CashBookPrintDocument model={printModel} />}
         </>
       )}
       {currentCompany && registers.length === 0 && !loading && !error && enabled && <p className="mt-5 text-sm text-slate-600">{t('cashBook.noRegisterSelected')}</p>}
@@ -731,7 +1027,7 @@ export default function CashBookAddonPage() {
       />
       <ConfirmDialog
         open={confirmClosePeriod}
-        title={`${t('cashBook.confirmClosePeriod')}: ${closeThroughDate}`}
+        title={`${t(periodType === 'daily' ? 'cashBook.dailyClose' : 'cashBook.monthlyClose')}: ${closureBounds ? `${closureBounds.start}${closureBounds.end !== closureBounds.start ? ` – ${closureBounds.end}` : ''}` : ''}`}
         description={t('cashBook.closePeriodConfirm')}
         confirmLabel={t('cashBook.confirmClosePeriod')}
         cancelLabel={t('common.cancel')}

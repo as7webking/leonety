@@ -1,0 +1,68 @@
+import type { CashBookBalance, CashBookEntry } from './cash-book'
+
+export interface CashBookPeriodSnapshot {
+  openingBalanceMinor: string
+  incomeTotalMinor: string
+  expenseTotalMinor: string
+  closingBalanceMinor: string
+}
+
+export function calculateCashCountDifference(expectedBalanceMinor: number | string, countedBalanceMinor: number | string) {
+  const expected = BigInt(expectedBalanceMinor)
+  const counted = BigInt(countedBalanceMinor)
+  if (expected < BigInt(0) || counted < BigInt(0)
+    || expected > BigInt(Number.MAX_SAFE_INTEGER)
+    || counted > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('cash_count_amount_out_of_range')
+  }
+  return (counted - expected).toString()
+}
+
+export function buildCashBookPeriodSnapshot(
+  balance: CashBookBalance,
+  entries: readonly CashBookEntry[],
+  openingDate: string,
+  periodStart: string,
+  periodEnd: string,
+): CashBookPeriodSnapshot {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate)
+    || !/^\d{4}-\d{2}-\d{2}$/.test(periodStart)
+    || !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd)
+    || periodStart > periodEnd || periodEnd < openingDate) {
+    throw new Error('cash_book_period_invalid')
+  }
+
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const registerOpening = balance.rows.find((row) => row.entry.kind === 'opening')
+  if (!registerOpening) throw new Error('cash_book_opening_missing')
+
+  const periodOpening = periodStart <= openingDate && openingDate <= periodEnd
+    ? BigInt(registerOpening.entry.amountMinor)
+    : BigInt(balance.rows.filter((row) => row.entry.date < periodStart).at(-1)?.balanceMinor ?? 0)
+  const effectiveStart = periodStart < openingDate ? openingDate : periodStart
+  let income = BigInt(0)
+  let expenses = BigInt(0)
+  let closing = BigInt(0)
+
+  for (const row of balance.rows) {
+    if (row.entry.date <= periodEnd) closing = BigInt(row.balanceMinor)
+    if (row.entry.date < effectiveStart || row.entry.date > periodEnd) continue
+    if (row.entry.kind === 'income') income += BigInt(row.entry.amountMinor)
+    if (row.entry.kind === 'expense') expenses += BigInt(row.entry.amountMinor)
+    if (row.entry.kind === 'reversal') {
+      const original = byId.get(row.entry.reversesEntryId ?? '')
+      if (original?.kind === 'income') income -= BigInt(row.entry.amountMinor)
+      if (original?.kind === 'expense') expenses -= BigInt(row.entry.amountMinor)
+    }
+  }
+
+  if (periodOpening + income - expenses !== closing) {
+    throw new Error('cash_book_period_totals_inconsistent')
+  }
+  return {
+    openingBalanceMinor: periodOpening.toString(),
+    incomeTotalMinor: income.toString(),
+    expenseTotalMinor: expenses.toString(),
+    closingBalanceMinor: closing.toString(),
+  }
+}
