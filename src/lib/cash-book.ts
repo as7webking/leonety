@@ -170,6 +170,9 @@ function validateAppend(
   if (candidate.kind === 'opening' && currentEntries.length > 0) {
     fail('opening_not_first', 'The opening balance must be the first posting in a register.')
   }
+  if (currentEntries.length === 0 && candidate.kind !== 'opening') {
+    fail('opening_required', 'Record and confirm the opening balance before cash movements.')
+  }
 
   // Evaluate the signed value here as a final check for reversal direction and target.
   signedAmount(candidate, reversalTarget)

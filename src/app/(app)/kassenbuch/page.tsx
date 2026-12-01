@@ -1,12 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Plus, Printer } from 'lucide-react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { AlertCircle, Archive, Pencil, Plus, Printer } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
+import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
 import { currencyOptions } from '@/lib/currency'
+import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
@@ -17,8 +20,12 @@ type RegisterRecord = {
   id: string
   company_id: string
   name: string
+  description: string
   currency: string
   active: boolean
+  opening_date: string | null
+  closing_balance_minor: string
+  has_entries: boolean
 }
 
 type EntryRecord = {
@@ -84,7 +91,10 @@ export default function CashBookAddonPage() {
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState(false)
   const [registerName, setRegisterName] = useState('')
+  const [registerDescription, setRegisterDescription] = useState('')
   const [registerCurrency, setRegisterCurrency] = useState(currentCompany?.currency ?? 'EUR')
+  const [registerDialog, setRegisterDialog] = useState<'create' | 'edit' | null>(null)
+  const [archiveTarget, setArchiveTarget] = useState<RegisterRecord | null>(null)
   const [kind, setKind] = useState<CashBookEntry['kind']>('income')
   const [entryDate, setEntryDate] = useState(localDate)
   const [amount, setAmount] = useState('')
@@ -103,9 +113,34 @@ export default function CashBookAddonPage() {
   const registerRequestRef = useRef(0)
   const entriesRequestRef = useRef(0)
   const idempotencyRef = useRef(new Map<string, { signature: string; key: string }>())
+  const registerDialogRef = useRef<HTMLDivElement | null>(null)
+  const registerNameRef = useRef<HTMLInputElement | null>(null)
+  const registerDialogTitleId = useId()
+  const registerDialogOpenerRef = useRef<HTMLElement | null>(null)
+  const pendingRef = useRef(pending)
+  useBodyScrollLock(Boolean(registerDialog))
   workspaceIdRef.current = currentCompanyId
+  pendingRef.current = pending
 
   const selectedRegister = registers.find((item) => item.id === selectedRegisterId) ?? null
+
+  useEffect(() => {
+    if (!registerDialog) return
+    registerNameRef.current?.focus()
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !pendingRef.current) {
+        event.preventDefault()
+        setRegisterDialog(null)
+      } else if (event.key === 'Tab' && registerDialogRef.current) {
+        trapFocusWithin(registerDialogRef.current, event)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      if (registerDialogOpenerRef.current?.isConnected) registerDialogOpenerRef.current.focus()
+    }
+  }, [registerDialog])
 
   const loadRegisters = useCallback(async (workspaceId: string) => {
     const requestId = ++registerRequestRef.current
@@ -165,7 +200,10 @@ export default function CashBookAddonPage() {
     setError('')
     setMessage('')
     setRegisterName('')
+    setRegisterDescription('')
     setRegisterCurrency(currentCompany?.currency ?? 'EUR')
+    setRegisterDialog(null)
+    setArchiveTarget(null)
     setKind('income')
     setEntryDate(localDate())
     setAmount('')
@@ -196,6 +234,8 @@ export default function CashBookAddonPage() {
   const balance = useMemo(() => domainRegister
     ? buildCashBookBalance(domainRegister, domainEntries)
     : null, [domainEntries, domainRegister])
+  const needsOpeningBalance = balance?.rows.length === 0
+  const postingKind: CashBookEntry['kind'] = needsOpeningBalance ? 'opening' : kind
   const periodValid = Boolean(fromDate && toDate && fromDate <= toDate)
   const periodRows = balance?.rows.filter((row) => periodValid && row.entry.date >= fromDate && row.entry.date <= toDate) ?? []
   const printModel = balance && selectedRegister && currentCompany && periodValid
@@ -218,13 +258,13 @@ export default function CashBookAddonPage() {
     return key
   }
 
-  async function mutate(url: string, payload: Record<string, unknown>, idempotencyScope?: string) {
+  async function mutate(url: string, payload: Record<string, unknown>, idempotencyScope?: string, method: 'POST' | 'PUT' = 'POST') {
     setPending(true)
     setError('')
     setMessage('')
     try {
       const response = await fetch(url, {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
@@ -233,7 +273,10 @@ export default function CashBookAddonPage() {
       if (idempotencyScope) idempotencyRef.current.delete(idempotencyScope)
       setMessage('saved')
       if (currentCompanyId) {
-        if (url.endsWith('/registers')) await loadRegisters(currentCompanyId)
+        if (url.endsWith('/registers')) {
+          await loadRegisters(currentCompanyId)
+          if (method === 'PUT' && selectedRegisterId) await loadEntries(currentCompanyId, selectedRegisterId)
+        }
         else if (selectedRegisterId) await loadEntries(currentCompanyId, selectedRegisterId)
       }
       return result
@@ -249,29 +292,68 @@ export default function CashBookAddonPage() {
     event.preventDefault()
     if (!currentCompanyId) return
     const created = await mutate('/api/kassenbuch/registers', {
-      workspaceId: currentCompanyId, name: registerName, currency: registerCurrency,
+      workspaceId: currentCompanyId, name: registerName, description: registerDescription, currency: registerCurrency,
     })
     if (created) {
       setRegisterName('')
+      setRegisterDescription('')
+      setRegisterDialog(null)
       if (typeof created.registerId === 'string') setSelectedRegisterId(created.registerId)
     }
   }
 
-  async function toggleRegister() {
+  function openCreateRegister() {
+    registerDialogOpenerRef.current = document.activeElement as HTMLElement | null
+    setRegisterName('')
+    setRegisterDescription('')
+    setRegisterCurrency(currentCompany?.currency ?? 'EUR')
+    setRegisterDialog('create')
+  }
+
+  function openEditRegister(register: RegisterRecord) {
+    registerDialogOpenerRef.current = document.activeElement as HTMLElement | null
+    setRegisterName(register.name)
+    setRegisterDescription(register.description ?? '')
+    setRegisterCurrency(register.currency)
+    setSelectedRegisterId(register.id)
+    setRegisterDialog('edit')
+  }
+
+  async function saveRegister(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (registerDialog === 'create') {
+      await createRegister(event)
+      return
+    }
     if (!currentCompanyId || !selectedRegister) return
+    const saved = await mutate('/api/kassenbuch/registers', {
+      workspaceId: currentCompanyId,
+      registerId: selectedRegister.id,
+      name: registerName,
+      description: registerDescription,
+      currency: registerCurrency,
+    }, undefined, 'PUT')
+    if (saved) setRegisterDialog(null)
+  }
+
+  async function toggleRegister(register: RegisterRecord) {
+    if (!currentCompanyId) return false
     setPending(true)
     setError('')
     setMessage('')
     try {
       const response = await fetch('/api/kassenbuch/registers', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workspaceId: currentCompanyId, registerId: selectedRegister.id, active: !selectedRegister.active }),
+        body: JSON.stringify({ workspaceId: currentCompanyId, registerId: register.id, active: !register.active }),
       })
       if (!response.ok) throw new Error('write_failed')
       setMessage('saved')
       await loadRegisters(currentCompanyId)
+      if (selectedRegisterId === register.id) await loadEntries(currentCompanyId, register.id)
+      return true
     } catch {
       setError('write')
+      return false
     } finally {
       setPending(false)
     }
@@ -288,7 +370,7 @@ export default function CashBookAddonPage() {
       return
     }
     const signature = JSON.stringify({
-      workspaceId: currentCompanyId, registerId: selectedRegister.id, kind, date: entryDate,
+      workspaceId: currentCompanyId, registerId: selectedRegister.id, kind: postingKind, date: entryDate,
       amountMinor, description: description.trim(), receiptReference: receiptReference.trim() || null,
       openingConfirmed,
     })
@@ -296,7 +378,7 @@ export default function CashBookAddonPage() {
     const created = await mutate('/api/kassenbuch/entries', {
       workspaceId: currentCompanyId,
       registerId: selectedRegister.id,
-      kind,
+      kind: postingKind,
       date: entryDate,
       amountMinor,
       description,
@@ -361,44 +443,59 @@ export default function CashBookAddonPage() {
       {message && <p className="my-3 text-sm text-emerald-700" role="status">{t('cashBook.saved')}</p>}
       {currentCompany && !enabled && !error && <p className="my-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" role="status">{t('cashBook.disabledReadOnly')}</p>}
 
-      {registers.length > 0 ? (
-        <section className="mb-6 flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <label className={labelClass}>
+      <section className="mb-8 border-b border-slate-200 pb-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-950">{t('cashBook.registers')}</h2>
+          {enabled && currentCompany && <Button type="button" onClick={openCreateRegister}><Plus aria-hidden="true" />{t('cashBook.addRegister')}</Button>}
+        </div>
+        {registers.length === 0 && currentCompany && !loading && !error && <p className="text-sm text-slate-600">{t('cashBook.emptyRegisters')}</p>}
+        {registers.length > 0 && <>
+          <label className={`${labelClass} mb-4 max-w-xl`}>
             {t('cashBook.selectRegister')}
             <select className={inputClass} value={selectedRegisterId} onChange={(event) => setSelectedRegisterId(event.target.value)}>
-              {registers.map((register) => <option key={register.id} value={register.id}>{register.name} · {register.currency} · {t(register.active ? 'cashBook.active' : 'cashBook.inactive')}</option>)}
+              {registers.map((register) => <option key={register.id} value={register.id}>{register.name} · {register.currency} · {t(register.active ? 'cashBook.active' : 'cashBook.archived')}</option>)}
             </select>
           </label>
-          {enabled && selectedRegister && <Button variant="outline" onClick={() => void toggleRegister()} disabled={pending}>
-            {selectedRegister.active ? t('cashBook.deactivateRegister') : t('cashBook.activateRegister')}
-          </Button>}
-        </section>
-      ) : currentCompany && !loading && !error ? (
-        <p className="my-4 text-sm text-slate-600">{t('cashBook.emptyRegisters')}</p>
-      ) : null}
-
-      {enabled && currentCompany && (
-        <form onSubmit={createRegister} className="mb-8 grid gap-3 border-b border-slate-200 pb-6 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
-          <label className={labelClass}>{t('cashBook.registerName')}<input className={inputClass} value={registerName} onChange={(event) => setRegisterName(event.target.value)} maxLength={120} required /></label>
-          <label className={labelClass}>{t('cashBook.currency')}<select className={inputClass} value={registerCurrency} onChange={(event) => setRegisterCurrency(event.target.value)}>{currencyOptions.map((option) => <option key={option.code} value={option.code}>{option.code} · {option.label}</option>)}</select></label>
-          <Button type="submit" disabled={!registerName.trim() || pending}><Plus aria-hidden="true" />{t('cashBook.createRegister')}</Button>
-        </form>
-      )}
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {registers.map((register) => {
+              const isSelected = register.id === selectedRegisterId
+              return <li key={register.id} className={`min-w-0 rounded-md border p-4 ${isSelected ? 'border-slate-500 bg-slate-50' : 'border-slate-200'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <button type="button" className="min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-700" aria-pressed={isSelected} onClick={() => setSelectedRegisterId(register.id)}>
+                    <span className="block break-words font-semibold text-slate-950">{register.name}</span>
+                    <span className="mt-1 block text-xs text-slate-600">{register.currency} · {t(register.active ? 'cashBook.active' : 'cashBook.archived')}</span>
+                  </button>
+                  {enabled && <Button type="button" variant="outline" size="sm" onClick={() => openEditRegister(register)} aria-label={`${t('cashBook.editRegister')}: ${register.name}`}><Pencil aria-hidden="true" />{t('cashBook.editRegister')}</Button>}
+                </div>
+                {register.description && <p className="mt-2 break-words text-sm text-slate-600">{register.description}</p>}
+                <dl className="mt-3 grid gap-1 text-sm">
+                  <div className="flex justify-between gap-3"><dt className="text-slate-600">{t('cashBook.currentBalance')}</dt><dd className="whitespace-nowrap font-medium text-slate-950">{register.has_entries ? formatCashBookAmount(register.closing_balance_minor, register.currency, intlLocale) : t('cashBook.noOpeningBalance')}</dd></div>
+                  {register.opening_date && <div className="flex justify-between gap-3"><dt className="text-slate-600">{t('cashBook.openingDate')}</dt><dd className="whitespace-nowrap text-slate-800">{formatDate(register.opening_date, intlLocale)}</dd></div>}
+                </dl>
+                {enabled && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => register.active ? setArchiveTarget(register) : void toggleRegister(register)} disabled={pending}>
+                  <Archive aria-hidden="true" />{t(register.active ? 'cashBook.archiveRegister' : 'cashBook.reactivateRegister')}
+                </Button>}
+              </li>
+            })}
+          </ul>
+        </>}
+      </section>
 
       {selectedRegister && balance && (
         <>
           {canPost && <form onSubmit={postEntry} className="mb-8 grid gap-3 border-b border-slate-200 pb-6 sm:grid-cols-2 lg:grid-cols-4">
             <h2 className="text-base font-semibold text-slate-950 sm:col-span-2 lg:col-span-4">{t('cashBook.newEntry')}</h2>
-            <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={kind} onChange={(event) => setKind(event.target.value as CashBookEntry['kind'])}>
-              {balance.rows.length === 0 && <option value="opening">{t('cashBook.openingKind')}</option>}
-              <option value="income">{t('cashBook.incomeKind')}</option><option value="expense">{t('cashBook.expenseKind')}</option>
-            </select></label>
-            <label className={labelClass}>{t('kassenbuch.date')}<input className={inputClass} type="date" value={entryDate} onChange={(event) => setEntryDate(event.target.value)} required /></label>
-            <label className={labelClass}>{t('cashBook.amount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
+            {needsOpeningBalance
+              ? <p className="text-sm text-slate-600 sm:col-span-2 lg:col-span-4">{t('cashBook.openingRequired')}</p>
+              : <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={kind} onChange={(event) => setKind(event.target.value as CashBookEntry['kind'])}>
+                <option value="income">{t('cashBook.incomeKind')}</option><option value="expense">{t('cashBook.expenseKind')}</option>
+              </select></label>}
+            <label className={labelClass}>{t(needsOpeningBalance ? 'cashBook.openingDate' : 'kassenbuch.date')}<input className={inputClass} type="date" value={entryDate} onChange={(event) => setEntryDate(event.target.value)} required /></label>
+            <label className={labelClass}>{t(needsOpeningBalance ? 'cashBook.openingBalance' : 'cashBook.amount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
             <label className={labelClass}>{t('cashBook.receiptReference')}<input className={inputClass} value={receiptReference} onChange={(event) => setReceiptReference(event.target.value)} maxLength={500} /></label>
             <label className={`${labelClass} sm:col-span-2 lg:col-span-3`}>{t('cashBook.entryDescription')}<input className={inputClass} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} required /></label>
-            {kind === 'opening' && <label className="flex min-h-10 items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={openingConfirmed} onChange={(event) => setOpeningConfirmed(event.target.checked)} />{t('cashBook.openingConfirmed')}</label>}
-            <Button type="submit" disabled={pending || (kind === 'opening' && !openingConfirmed)}>{t('cashBook.saveEntry')}</Button>
+            {needsOpeningBalance && <label className="flex min-h-10 items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={openingConfirmed} onChange={(event) => setOpeningConfirmed(event.target.checked)} />{t('cashBook.openingConfirmed')}</label>}
+            <Button type="submit" disabled={pending || (needsOpeningBalance && !openingConfirmed)}>{t('cashBook.saveEntry')}</Button>
           </form>}
 
           <section className="mb-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -441,6 +538,33 @@ export default function CashBookAddonPage() {
         </>
       )}
       {currentCompany && registers.length === 0 && !loading && !error && enabled && <p className="mt-5 text-sm text-slate-600">{t('cashBook.noRegisterSelected')}</p>}
+      {registerDialog && <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/40 px-4 py-[max(1rem,env(safe-area-inset-top))] sm:py-12">
+        <div ref={registerDialogRef} role="dialog" aria-modal="true" aria-labelledby={registerDialogTitleId} tabIndex={-1} className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto overscroll-contain rounded-md border border-slate-200 bg-white p-5 shadow-xl sm:max-h-[calc(100dvh-6rem)] sm:p-6">
+          <h2 id={registerDialogTitleId} className="text-lg font-semibold text-slate-950">{t(registerDialog === 'create' ? 'cashBook.registerCreateTitle' : 'cashBook.registerEditTitle')}</h2>
+          <form onSubmit={saveRegister} className="mt-5 grid gap-4">
+            <label className={labelClass}>{t('cashBook.registerName')}<input ref={registerNameRef} className={inputClass} value={registerName} onChange={(event) => setRegisterName(event.target.value)} maxLength={120} required /></label>
+            <label className={labelClass}>{t('cashBook.registerDescription')}<textarea className={inputClass} value={registerDescription} onChange={(event) => setRegisterDescription(event.target.value)} maxLength={2000} rows={3} /></label>
+            <label className={labelClass}>{t('cashBook.currency')}<select className={inputClass} value={registerCurrency} onChange={(event) => setRegisterCurrency(event.target.value)} disabled={registerDialog === 'edit' && Boolean(selectedRegister?.has_entries)}>{currencyOptions.map((option) => <option key={option.code} value={option.code}>{option.code} · {option.label}</option>)}</select></label>
+            {registerDialog === 'edit' && selectedRegister?.has_entries && <p className="text-sm text-slate-600">{t('cashBook.currencyLocked')}</p>}
+            {error === 'write' && <p className="text-sm text-rose-700" role="alert">{t('cashBook.writeError')}</p>}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" disabled={pending} onClick={() => setRegisterDialog(null)}>{t('common.cancel')}</Button>
+              <Button type="submit" disabled={pending || !registerName.trim()}>{t(registerDialog === 'create' ? 'cashBook.createRegister' : 'cashBook.saveRegister')}</Button>
+            </div>
+          </form>
+        </div>
+      </div>}
+      <ConfirmDialog
+        open={Boolean(archiveTarget)}
+        title={archiveTarget ? `${t('cashBook.archiveRegister')}: ${archiveTarget.name}` : ''}
+        description={t('cashBook.archiveConfirm')}
+        confirmLabel={t('cashBook.archiveRegister')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setArchiveTarget(null)}
+        onConfirm={async () => {
+          if (archiveTarget && await toggleRegister(archiveTarget)) setArchiveTarget(null)
+        }}
+      />
     </PageContainer>
   )
 }

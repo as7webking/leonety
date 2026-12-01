@@ -28,15 +28,27 @@ function entry(overrides: Partial<CashBookEntry> = {}): CashBookEntry {
   }
 }
 
+function opened(amountMinor = 0) {
+  return appendCashBookEntry(register, [], entry({
+    id: 'opening', kind: 'opening', date: '2026-11-01', createdAt: '2026-11-01T08:00:00.000Z',
+    amountMinor, paymentMethod: null, openingConfirmed: true, idempotencyKey: 'opening',
+  }))
+}
+
 function assertDomainError(code: string, action: () => unknown) {
   assert.throws(action, (error) => error instanceof CashBookDomainError && error.code === code)
 }
 
 test('accepts explicitly classified cash and rejects missing, unknown or non-cash methods', () => {
-  assert.equal(appendCashBookEntry(register, [], entry()).length, 1)
+  assert.equal(appendCashBookEntry(register, opened(), entry()).length, 2)
   for (const paymentMethod of [null, undefined, 'card', 'bank_transfer', 'unknown']) {
-    assertDomainError('cash_not_confirmed', () => appendCashBookEntry(register, [], entry({ paymentMethod })))
+    assertDomainError('cash_not_confirmed', () => appendCashBookEntry(register, opened(), entry({ paymentMethod })))
   }
+})
+
+test('requires a confirmed opening entry before any cash movement', () => {
+  assertDomainError('opening_required', () => appendCashBookEntry(register, [], entry()))
+  assert.equal(buildCashBookBalance(register, [entry()]).closingBalanceMinor, 1250)
 })
 
 test('requires an explicitly confirmed opening balance and only permits it as the first posting', () => {
@@ -75,8 +87,9 @@ test('calculates stable chronological balances in integer minor units', () => {
 
 test('detects negative chronological balances and rejects a posting that creates one', () => {
   const expense = entry({ kind: 'expense', paymentMethod: 'cash', amountMinor: 500, idempotencyKey: 'expense' })
-  assert.deepEqual(buildCashBookBalance(register, [expense]).negativeBalanceEntryIds, ['entry-1'])
-  assertDomainError('negative_balance', () => appendCashBookEntry(register, [], expense))
+  const startingEntries = opened()
+  assert.deepEqual(buildCashBookBalance(register, [...startingEntries, expense]).negativeBalanceEntryIds, ['entry-1'])
+  assertDomainError('negative_balance', () => appendCashBookEntry(register, startingEntries, expense))
 })
 
 test('keeps register balances and currencies isolated', () => {
@@ -87,12 +100,15 @@ test('keeps register balances and currencies isolated', () => {
     currency: 'USD', amountMinor: 5000,
   }
 
-  assert.equal(buildCashBookBalance(register, [eurIncome]).closingBalanceMinor, 2500)
-  assert.equal(buildCashBookBalance(secondRegister, [usdIncome]).closingBalanceMinor, 5000)
+  const eurOpening = opened()
+  const usdOpening: CashBookEntry = { ...eurOpening[0], id: 'usd-opening', idempotencyKey: 'usd-opening', registerId: secondRegister.id, currency: 'USD' }
+  assert.equal(buildCashBookBalance(register, [...eurOpening, eurIncome]).closingBalanceMinor, 2500)
+  assert.equal(buildCashBookBalance(secondRegister, [usdOpening, usdIncome]).closingBalanceMinor, 5000)
   assertDomainError('workspace_mismatch', () => buildCashBookBalance(register, [usdIncome]))
 })
 
 test('corrections preserve the original and require a full linked reversal plus replacement', () => {
+  const opening = entry({ id: 'opening', kind: 'opening', amountMinor: 10000, paymentMethod: null, openingConfirmed: true, idempotencyKey: 'opening', date: '2026-11-01', createdAt: '2026-11-01T08:00:00.000Z' })
   const original = entry({ kind: 'expense', amountMinor: 5000, id: 'original', idempotencyKey: 'original' })
   const reversal = entry({
     kind: 'reversal', id: 'reversal', idempotencyKey: 'reversal', paymentMethod: null,
@@ -103,9 +119,9 @@ test('corrections preserve the original and require a full linked reversal plus 
     kind: 'expense', id: 'replacement', idempotencyKey: 'replacement', amountMinor: 6000,
     createdAt: '2026-11-20T12:00:00.000Z', sourceKey: 'expense:replacement-source',
   })
-  const result = buildCashBookBalance(register, [replacement, reversal, original])
+  const result = buildCashBookBalance(register, [replacement, reversal, original, opening])
 
-  assert.equal(result.closingBalanceMinor, -6000)
+  assert.equal(result.closingBalanceMinor, 4000)
   assert.equal(result.rows.find((row) => row.entry.id === 'original')?.signedAmountMinor, -5000)
   assert.equal(result.rows.find((row) => row.entry.id === 'reversal')?.signedAmountMinor, 5000)
   assert.throws(() => appendCashBookEntry(register, [original], { ...reversal, amountMinor: 3000 }))
@@ -116,7 +132,7 @@ test('corrections preserve the original and require a full linked reversal plus 
 
 test('rejects duplicate source postings and makes exact retries idempotent', () => {
   const first = entry({ sourceKey: 'invoice_payment:payment-1' })
-  const saved = appendCashBookEntry(register, [], first)
+  const saved = appendCashBookEntry(register, opened(), first)
   assert.deepEqual(appendCashBookEntry(register, saved, { ...first, createdAt: '2026-11-20T10:05:00.000Z' }), saved)
   assertDomainError('idempotency_conflict', () => appendCashBookEntry(register, saved, { ...first, amountMinor: 2000 }))
   assertDomainError('duplicate_source', () => appendCashBookEntry(register, saved, {
@@ -126,8 +142,8 @@ test('rejects duplicate source postings and makes exact retries idempotent', () 
 
 test('preserves optional receipt references and treats them as part of an idempotent request', () => {
   const withReceipt = entry({ receiptReference: 'Beleg-17' })
-  const saved = appendCashBookEntry(register, [], withReceipt)
-  assert.equal(saved[0].receiptReference, 'Beleg-17')
+  const saved = appendCashBookEntry(register, opened(), withReceipt)
+  assert.equal(saved.at(-1)?.receiptReference, 'Beleg-17')
   assertDomainError('idempotency_conflict', () => appendCashBookEntry(register, saved, {
     ...withReceipt, receiptReference: 'Beleg-18',
   }))
@@ -153,8 +169,10 @@ test('rejects currency mismatch instead of converting or changing the source val
 
 test('allows reading a closed register but prevents adding new entries to it', () => {
   const closedRegister = { ...register, active: false }
+  const opening = opened()
   const existing = entry()
-  assert.equal(buildCashBookBalance(closedRegister, [existing]).closingBalanceMinor, 1250)
-  assert.deepEqual(appendCashBookEntry(closedRegister, [existing], existing), [existing])
+  const ledger = appendCashBookEntry(register, opening, existing)
+  assert.equal(buildCashBookBalance(closedRegister, ledger).closingBalanceMinor, 1250)
+  assert.deepEqual(appendCashBookEntry(closedRegister, ledger, existing), ledger)
   assertDomainError('register_inactive', () => appendCashBookEntry(closedRegister, [], entry({ id: 'new-entry' })))
 })

@@ -4,6 +4,13 @@ import { getCashBookRequestContext } from '@/lib/cash-book-server'
 
 export const runtime = 'nodejs'
 
+type RegisterBalanceRecord = {
+  register_id: string
+  opening_date: string | null
+  closing_balance_minor: string
+  has_entries: boolean
+}
+
 const querySchema = z.object({
   workspaceId: z.string().uuid(),
   registerId: z.string().uuid().optional(),
@@ -18,15 +25,30 @@ export async function GET(request: Request) {
 
   const { data: registers, error: registerError } = await context.supabase
     .from('cash_book_registers')
-    .select('id, company_id, name, currency, active, created_at, created_by')
+    .select('id, company_id, name, description, currency, active, created_at, created_by')
     .eq('company_id', parsed.data.workspaceId)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
   if (registerError) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
 
+  const { data: balances, error: balanceError } = await context.supabase.rpc('cash_book_get_register_balances_v1', {
+    p_company_id: parsed.data.workspaceId,
+  })
+  if (balanceError) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
+  const balanceRows = (balances ?? []) as RegisterBalanceRecord[]
+  const balanceByRegister = new Map(balanceRows.map((balance) => [balance.register_id, balance]))
+  const registerSummaries = (registers ?? []).map((register) => ({
+    ...register,
+    ...(balanceByRegister.get(register.id) ?? {
+      opening_date: null,
+      closing_balance_minor: '0',
+      has_entries: false,
+    }),
+  }))
+
   let entries: Record<string, unknown>[] = []
   if (parsed.data.registerId) {
-    const register = registers?.find((item) => item.id === parsed.data.registerId)
+    const register = registerSummaries.find((item) => item.id === parsed.data.registerId)
     if (!register) return NextResponse.json({ error: 'register_not_found' }, { status: 404 })
     const { data, error } = await context.supabase
       .from('cash_book_entries')
@@ -52,7 +74,7 @@ export async function GET(request: Request) {
     workspaceId: parsed.data.workspaceId,
     workspaceName: context.company.name,
     enabled: context.activation?.enabled === true,
-    registers: registers ?? [],
+    registers: registerSummaries,
     entries,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
