@@ -12,6 +12,7 @@ test('production stays closed even when the non-production opt-in is accidentall
     VERCEL_ENV: 'production',
     LEONETY_DEPLOYMENT_ENV: 'production',
     LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://production-project.supabase.co',
   }
 
   assert.equal(isKassenbuchDeNonProductionEnabled(environment), false)
@@ -21,26 +22,51 @@ test('production stays closed even when the non-production opt-in is accidentall
 })
 
 test('local and explicitly identified staging runtimes require explicit opt-in', () => {
-  assert.equal(isKassenbuchDeNonProductionEnabled({ NODE_ENV: 'development' }), false)
   assert.equal(isKassenbuchDeNonProductionEnabled({
     NODE_ENV: 'development', LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    LEONETY_DEPLOYMENT_ENV: 'local', NEXT_PUBLIC_SUPABASE_URL: 'https://production-project.supabase.co',
+  }), false)
+  assert.equal(isKassenbuchDeNonProductionEnabled({
+    NODE_ENV: 'development', LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    LEONETY_DEPLOYMENT_ENV: 'local', NEXT_PUBLIC_SUPABASE_URL: 'http://localhost:54321',
+  }), true)
+  assert.equal(isKassenbuchDeNonProductionEnabled({
+    NODE_ENV: 'development', LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    LEONETY_DEPLOYMENT_ENV: 'local', NEXT_PUBLIC_SUPABASE_URL: 'https://local-proxy.example.test',
+  }), false)
+  assert.equal(isKassenbuchDeNonProductionEnabled({
+    NODE_ENV: 'development', LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    LEONETY_DEPLOYMENT_ENV: 'local', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
   }), true)
   assert.equal(isKassenbuchDeNonProductionEnabled({
     NODE_ENV: 'production', VERCEL_ENV: 'preview', LEONETY_DEPLOYMENT_ENV: 'staging',
     LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://staging-project.supabase.co',
+    LEONETY_STAGING_SUPABASE_URL: 'https://staging-project.supabase.co',
   }), true)
+  assert.equal(isKassenbuchDeNonProductionEnabled({
+    NODE_ENV: 'production', VERCEL_ENV: 'preview', LEONETY_DEPLOYMENT_ENV: 'staging',
+    LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://production-project.supabase.co',
+    LEONETY_STAGING_SUPABASE_URL: 'https://staging-project.supabase.co',
+  }), false)
   assert.equal(isKassenbuchDeNonProductionEnabled({
     NODE_ENV: 'production', VERCEL_ENV: 'production', LEONETY_DEPLOYMENT_ENV: 'staging',
     LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://staging-project.supabase.co',
+    LEONETY_STAGING_SUPABASE_URL: 'https://staging-project.supabase.co',
   }), false)
   assert.equal(isKassenbuchDeNonProductionEnabled({
     NODE_ENV: 'production', LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://staging-project.supabase.co',
+    LEONETY_STAGING_SUPABASE_URL: 'https://staging-project.supabase.co',
   }), false)
 })
 
 test('runtime availability changes only a server-derived registry copy and keeps the addon opt-in', () => {
   const runtime = getRuntimeAddonRegistry({
-    NODE_ENV: 'development', LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true',
+    NODE_ENV: 'development', LEONETY_DEPLOYMENT_ENV: 'local',
+    LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
   }, builtInAddonRegistry)
   assert.equal(runtime[0].status, 'available')
   assert.equal(runtime[0].defaultEnabled, false)

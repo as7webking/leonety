@@ -14,7 +14,7 @@ test('workspace activation is isolated and requires explicit activation, entitle
   const availableAddon: BuiltInAddonDefinition = {
     ...builtInAddonRegistry[0],
     status: 'available',
-    route: '/app/kassenbuch',
+    route: '/kassenbuch',
     requiredEntitlement: 'cash-book',
   }
   const activations = [

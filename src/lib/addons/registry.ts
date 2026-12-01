@@ -23,7 +23,7 @@ export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
     titleKey: 'addons.kassenbuchDe.title',
     descriptionKey: 'addons.kassenbuchDe.description',
     defaultEnabled: false,
-    route: '/app/kassenbuch',
+    route: '/kassenbuch',
     requiredEntitlement: null,
     status: 'planned',
   },

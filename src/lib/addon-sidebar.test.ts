@@ -21,9 +21,9 @@ test('catalog navigation is present in both modes and leaves existing workspace 
 test('only supplied active addon links enter the dedicated sidebar group', () => {
   const readyAddon = builtInAddonRegistry[0]
   const navigation = getNavigationForMode('business', [{
-    href: '/app/kassenbuch', labelKey: readyAddon.titleKey, icon: () => null,
+    href: '/kassenbuch', labelKey: readyAddon.titleKey, icon: () => null,
   }])
-  assert.deepEqual(navigation.addonGroup?.items.map((item) => item.href), ['/app/kassenbuch'])
+  assert.deepEqual(navigation.addonGroup?.items.map((item) => item.href), ['/kassenbuch'])
 
   const disabled = getNavigationForMode('business')
   assert.equal(disabled.addonGroup, null)
@@ -33,8 +33,8 @@ test('sidebar addon links are limited to available registry routes returned for 
   const planned = getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry)
   assert.deepEqual(planned, [])
   const nonProductionEnabled = getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry, ['kassenbuch-de'])
-  assert.deepEqual(nonProductionEnabled.map((item) => item.href), ['/app/kassenbuch'])
-  assert.equal(builtInAddonRegistry[0].route, '/app/kassenbuch')
+  assert.deepEqual(nonProductionEnabled.map((item) => item.href), ['/kassenbuch'])
+  assert.equal(builtInAddonRegistry[0].route, '/kassenbuch')
   assert.equal(builtInAddonRegistry[0].status, 'planned')
 
   const registrySource = readFileSync(new URL('./addons/registry.ts', import.meta.url), 'utf8')

@@ -81,7 +81,7 @@ test('page retries reuse the same idempotency key for unchanged posting data', (
 })
 
 test('planned addon route is present but all server access remains disabled until availability is approved', () => {
-  assert.match(registry, /route: '\/app\/kassenbuch'/)
+  assert.match(registry, /route: '\/kassenbuch'/)
   assert.match(registry, /status: 'planned'/)
   assert.match(server, /addon\.status !== 'available' \|\| !addon\.route/)
   assert.match(server, /\.eq\('owner_id', authData\.user\.id\)/)
