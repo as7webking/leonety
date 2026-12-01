@@ -39,7 +39,7 @@ export function CashBookReconciliationPrintDocument({ model }: { model: CashBook
           <Printer className="h-4 w-4" aria-hidden="true" />{t('cashBook.printCount')}
         </button>
       </div>
-      <header className={styles.header}>
+      <div className={styles.header}>
         <div>
           <h1>{t('cashBook.countTitle')}</h1>
           <p className={styles.workspace}>{model.workspaceName}</p>
@@ -49,7 +49,7 @@ export function CashBookReconciliationPrintDocument({ model }: { model: CashBook
           <div><dt>{t('cashBook.countDate')}</dt><dd>{countDate}</dd></div>
           <div><dt>{t('cashBook.countTimestamp')}</dt><dd>{countedAt}</dd></div>
         </dl>
-      </header>
+      </div>
       <dl className={styles.balances}>
         <div><dt>{t('cashBook.expectedAmount')}</dt><dd>{money(model.expectedBalanceMinor)}</dd></div>
         <div><dt>{t('cashBook.countedAmount')}</dt><dd>{money(model.countedBalanceMinor)}</dd></div>

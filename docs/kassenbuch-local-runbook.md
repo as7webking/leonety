@@ -16,6 +16,7 @@
 4. `supabase/migrations/20261201120000.sql` adds register descriptions, owner-checked create/update/summary RPCs, currency-change protection after the first ledger entry, and an authoritative trigger requiring the confirmed opening entry to be first. It is `PREPARED`, expects the prior cash-book schema, and has not been applied locally or in production.
 5. `supabase/migrations/20261201130000.sql` adds a separate receipt number, a monotonic per-register closed-through date, authoritative opening/closed-period date guards, and v2 posting/correction RPCs. It is `PREPARED`; it must follow the four migrations above and be tested only in an isolated database.
 6. `supabase/migrations/20261201140000.sql` adds immutable cash-count, explicitly linked adjustment, and daily/monthly closing history, exact reconciliation snapshots, and serialized owner-authorized RPCs. It is `PREPARED`; apply only after the five prerequisites above in an isolated database. It revokes authenticated execution of the legacy close-through RPC so all new period closes create immutable history. The new API keeps count/adjustment/close controls unavailable until all three history tables are present.
+7. `supabase/migrations/20261201150000.sql` adds a private 10 MiB receipt bucket, workspace-scoped immutable attachment metadata, and the guarded attachment RPC. A bucket-scoped restrictive Storage policy denies direct anon/authenticated access; uploads and short-lived signed previews/downloads go through authorized server routes. This migration is `PREPARED` and must follow all six prerequisites above. Review its additive Storage policy before any production deployment; it has not been applied here.
 
 These are not a complete fresh-project migration chain. `20260919205522.sql` explicitly assumes the pre-2026 core tables already exist (`companies`, `clients`, `invoices`, `invoice_payments`, `incomes`, `expenses`, `time_entries`, `app_access`, among others). The repository has no `supabase/config.toml`; `supabase/baselines/CURRENT_SCHEMA_BASELINE.sql` is empty; `migration.sql` is a context-only schema dump, not a safe bootstrap. Do not run `supabase db reset` on a fresh database and assume it will seed the required core schema.
 
@@ -58,7 +59,7 @@ Set these variables in an ignored local `.env.local`; never put values in Git:
 - `LEONETY_DEPLOYMENT_ENV=local`
 - `LEONETY_KASSENBUCH_DE_NONPRODUCTION=true` (opt-in only after the local schema reset succeeds)
 
-Keep `SUPABASE_SERVICE_ROLE_KEY` unset/blank for this workflow. The app uses the authenticated user's session and RLS; there is no test auth bypass.
+`SUPABASE_SERVICE_ROLE_KEY` is required server-side only for receipt object upload, cleanup after failed metadata persistence, and short-lived signed receipt links. Never expose it with a `NEXT_PUBLIC_` prefix or commit its value. Every request first authenticates and authorizes the workspace through the user's session; there is no test auth bypass.
 
 Start the app:
 
@@ -99,4 +100,4 @@ For a dedicated Vercel Preview deployment only, set `LEONETY_DEPLOYMENT_ENV=stag
 - No Docker command/daemon is available in the inspected environment.
 - No Supabase CLI config exists yet.
 - No runnable pre-2026 core schema bootstrap exists in the repository; the tracked baseline is empty and the legacy dump is non-executable context.
-- Therefore the six Kassenbuch/addon migrations have not been applied locally, real persistence has not been tested, and E2E could not be run. Production DBs were not contacted or changed.
+- Therefore the seven Kassenbuch/addon migrations have not been applied locally, real persistence or private Storage behavior has not been tested, and E2E could not be run. Production DBs were not contacted or changed.

@@ -12,7 +12,7 @@ function formatDate(value: string, locale: string) {
 
 export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) {
   const { locale, t } = useI18n()
-  const money = (minor: number) => formatCashBookAmount(minor, model.currency, locale)
+  const money = (minor: number | string) => formatCashBookAmount(minor, model.currency, locale)
 
   return (
     <section className={`print-area print-kassenbuch ${styles.document}`} aria-label={t('cashBook.moduleTitle')}>
@@ -22,7 +22,7 @@ export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) 
         </button>
       </div>
 
-      <header className={styles.header}>
+      <div className={styles.header}>
         <div>
           <h1>{t('cashBook.moduleTitle')}</h1>
           <p className={styles.workspace}>{model.workspaceName}</p>
@@ -32,10 +32,12 @@ export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) 
           <div><dt>{t('kassenbuch.period')}</dt><dd>{formatDate(model.periodStart, locale)} – {formatDate(model.periodEnd, locale)}</dd></div>
           <div><dt>{t('kassenbuch.currency')}</dt><dd>{model.currency}</dd></div>
         </dl>
-      </header>
+      </div>
 
       <dl className={styles.balances}>
         <div><dt>{t('cashBook.opening')}</dt><dd>{money(model.openingBalanceMinor)}</dd></div>
+        <div><dt>{t('cashBook.periodIncome')}</dt><dd>{money(model.incomeTotalMinor)}</dd></div>
+        <div><dt>{t('cashBook.periodExpenses')}</dt><dd>{money(model.expenseTotalMinor)}</dd></div>
         <div><dt>{t('cashBook.closing')}</dt><dd>{money(model.closingBalanceMinor)}</dd></div>
       </dl>
 
@@ -60,11 +62,15 @@ export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) 
                 {row.text}
                 {row.receiptNumber && <span className={styles.receipt}>{t('cashBook.receiptNumber')}: {row.receiptNumber}</span>}
                 {row.receiptReference && <span className={styles.receipt}>{t('cashBook.receipt')}: {row.receiptReference}</span>}
+                {row.correctionReference && <span className={styles.receipt}>{t('cashBook.correctionReference')}: {row.correctionReference}</span>}
+                {row.correctionReason && <span className={styles.receipt}>{t('cashBook.correctionReason')}: {row.correctionReason}</span>}
+                {row.receiptAttachments.map((name) => <span className={styles.receipt} key={name}>{t('cashBook.attachment')}: {name}</span>)}
               </td>
             </tr>
           )) : <tr><td colSpan={5}>{t('cashBook.noEntries')}</td></tr>}
         </tbody>
       </table>
+      <div className={styles.pageNumber} data-label={t('cashBook.pageNumber')} aria-hidden="true" />
     </section>
   )
 }

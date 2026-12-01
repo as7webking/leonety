@@ -50,7 +50,9 @@ export async function GET(request: Request) {
   let reconciliations: Record<string, unknown>[] = []
   let reconciliationAdjustments: Record<string, unknown>[] = []
   let periodClosures: Record<string, unknown>[] = []
+  let receiptAttachments: Record<string, unknown>[] = []
   let controlsAvailable = true
+  let receiptAttachmentsAvailable = true
   if (parsed.data.registerId) {
     const register = registerSummaries.find((item) => item.id === parsed.data.registerId)
     if (!register) return NextResponse.json({ error: 'register_not_found' }, { status: 404 })
@@ -73,7 +75,7 @@ export async function GET(request: Request) {
     })) return NextResponse.json({ error: 'cash_book_amount_out_of_range' }, { status: 503 })
     entries = data ?? []
 
-    const [reconciliationResult, adjustmentResult, closureResult] = await Promise.all([
+    const [reconciliationResult, adjustmentResult, closureResult, receiptResult] = await Promise.all([
       context.supabase.from('cash_book_reconciliations')
         .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
@@ -86,6 +88,10 @@ export async function GET(request: Request) {
         .select('id, company_id, register_id, period_type, period_start, period_end, opening_balance_minor, income_total_minor, expense_total_minor, closing_balance_minor, reconciliation_id, reconciliation_status, closed_at, closed_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('period_start', { ascending: false }).order('closed_at', { ascending: false }).order('id', { ascending: false }),
+      context.supabase.from('cash_book_receipt_attachments')
+        .select('id, company_id, register_id, entry_id, original_filename, content_type, size_bytes, uploaded_at, uploaded_by')
+        .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+        .order('uploaded_at', { ascending: false }).order('id', { ascending: false }),
     ])
     const migrationMissing = (error: { code?: string } | null) => error?.code === '42P01' || error?.code === 'PGRST205'
     if (migrationMissing(reconciliationResult.error) || migrationMissing(adjustmentResult.error) || migrationMissing(closureResult.error)) {
@@ -97,6 +103,9 @@ export async function GET(request: Request) {
       reconciliationAdjustments = adjustmentResult.data ?? []
       periodClosures = closureResult.data ?? []
     }
+    if (migrationMissing(receiptResult.error)) receiptAttachmentsAvailable = false
+    else if (receiptResult.error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
+    else receiptAttachments = receiptResult.data ?? []
   }
 
   return NextResponse.json({
@@ -109,5 +118,7 @@ export async function GET(request: Request) {
     reconciliations,
     reconciliationAdjustments,
     periodClosures,
+    receiptAttachments,
+    receiptAttachmentsAvailable,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
 }

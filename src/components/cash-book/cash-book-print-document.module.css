@@ -110,9 +110,8 @@
   font-size: .9em;
 }
 
-@page {
-  size: A4 portrait;
-  margin: 14mm;
+.pageNumber {
+  display: none;
 }
 
 @media (max-width: 640px) {
@@ -148,8 +147,21 @@
   }
 
   .table tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .pageNumber {
+    display: block;
+    position: fixed;
+    right: 0;
+    bottom: -8mm;
+    color: #4b5563;
+    font-size: 8pt;
+  }
+
+  .pageNumber::after {
+    content: attr(data-label) " " counter(page) " / " counter(pages);
   }
 
   .table th,

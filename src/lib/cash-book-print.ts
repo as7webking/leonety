@@ -9,6 +9,9 @@ export interface CashBookPrintRow {
   text: string
   receiptNumber: string | null
   receiptReference: string | null
+  correctionReference: string | null
+  correctionReason: string | null
+  receiptAttachments: string[]
 }
 
 export interface CashBookPrintModel {
@@ -18,8 +21,25 @@ export interface CashBookPrintModel {
   periodStart: string
   periodEnd: string
   openingBalanceMinor: number
+  incomeTotalMinor: string
+  expenseTotalMinor: string
   closingBalanceMinor: number
   rows: CashBookPrintRow[]
+}
+
+export interface PeriodClosurePrintModel {
+  workspaceName: string
+  registerName: string
+  currency: string
+  periodStart: string
+  periodEnd: string
+  openingBalanceMinor: string
+  incomeTotalMinor: string
+  expenseTotalMinor: string
+  closingBalanceMinor: string
+  reconciliationStatus: 'not_reconciled' | 'matched' | 'discrepancy'
+  closedAt: string
+  closedBy: string
 }
 
 export function buildCashBookPrintModel(params: {
@@ -29,6 +49,7 @@ export function buildCashBookPrintModel(params: {
   currency: string
   periodStart: string
   periodEnd: string
+  receiptAttachmentsByEntry?: Readonly<Record<string, readonly string[]>>
 }): CashBookPrintModel {
   const { balance, periodStart, periodEnd } = params
   const validDate = (value: string) => {
@@ -45,6 +66,8 @@ export function buildCashBookPrintModel(params: {
 
   let openingBalanceMinor = 0
   let closingBalanceMinor = 0
+  let incomeTotalMinor = BigInt(0)
+  let expenseTotalMinor = BigInt(0)
   const rows: CashBookPrintRow[] = []
 
   for (const row of balance.rows) {
@@ -56,6 +79,8 @@ export function buildCashBookPrintModel(params: {
     const incomeMinor = !isOpening && row.signedAmountMinor > 0 ? row.signedAmountMinor : null
     const expenseMinor = !isOpening && row.signedAmountMinor < 0 ? Math.abs(row.signedAmountMinor) : null
     const receipt = row.entry.receiptReference?.trim() || null
+    if (incomeMinor !== null) incomeTotalMinor += BigInt(incomeMinor)
+    if (expenseMinor !== null) expenseTotalMinor += BigInt(expenseMinor)
 
     rows.push({
       id: row.entry.id,
@@ -66,6 +91,9 @@ export function buildCashBookPrintModel(params: {
       text: row.entry.description.trim(),
       receiptNumber: row.entry.receiptNumber?.trim() || null,
       receiptReference: receipt,
+      correctionReference: row.entry.reversesEntryId ?? null,
+      correctionReason: row.entry.correctionReason?.trim() || null,
+      receiptAttachments: [...(params.receiptAttachmentsByEntry?.[row.entry.id] ?? [])],
     })
   }
 
@@ -76,6 +104,8 @@ export function buildCashBookPrintModel(params: {
     periodStart,
     periodEnd,
     openingBalanceMinor,
+    incomeTotalMinor: incomeTotalMinor.toString(),
+    expenseTotalMinor: expenseTotalMinor.toString(),
     closingBalanceMinor,
     rows,
   }

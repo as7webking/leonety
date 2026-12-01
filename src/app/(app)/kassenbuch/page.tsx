@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Archive, ChevronLeft, ChevronRight, Pencil, Plus, Printer } from 'lucide-react'
+import { AlertCircle, Archive, ChevronLeft, ChevronRight, Download, Eye, Pencil, Plus, Printer, Upload } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -13,10 +13,12 @@ import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
 import { calculateCashCountDifference } from '@/lib/cash-book-controls'
+import { buildCashBookCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
 import { CashBookPrintDocument } from '@/components/cash-book/cash-book-print-document'
 import { CashBookReconciliationPrintDocument, type CashBookReconciliationPrintModel } from '@/components/cash-book/cash-book-reconciliation-print-document'
+import { CashBookPeriodClosurePrintDocument } from '@/components/cash-book/cash-book-period-closure-print-document'
 
 type RegisterRecord = {
   id: string
@@ -90,6 +92,18 @@ type ReconciliationAdjustmentRecord = {
   reason: string
   created_at: string
   created_by: string
+}
+
+type ReceiptAttachmentRecord = {
+  id: string
+  company_id: string
+  register_id: string
+  entry_id: string
+  original_filename: string
+  content_type: string
+  size_bytes: number
+  uploaded_at: string
+  uploaded_by: string
 }
 
 function localDate() {
@@ -166,6 +180,11 @@ function cashBookErrorKey(error: string) {
     case 'cash_book_conflict': return 'cashBook.conflict'
     case 'cash_book_register_inactive': return 'cashBook.registerInactive'
     case 'cash_book_invalid_entry': return 'cashBook.invalidEntry'
+    case 'receipt_migration_required': return 'cashBook.receiptMigrationRequired'
+    case 'receipt_type_unsupported': return 'cashBook.receiptTypeUnsupported'
+    case 'receipt_too_large': return 'cashBook.receiptTooLarge'
+    case 'receipt_upload_failed':
+    case 'receipt_save_failed': return 'cashBook.receiptUploadFailed'
     default: return error === 'load' ? 'cashBook.loadingError' : 'cashBook.writeError'
   }
 }
@@ -182,7 +201,9 @@ export default function CashBookAddonPage() {
   const [reconciliations, setReconciliations] = useState<ReconciliationRecord[]>([])
   const [reconciliationAdjustments, setReconciliationAdjustments] = useState<ReconciliationAdjustmentRecord[]>([])
   const [periodClosures, setPeriodClosures] = useState<PeriodClosureRecord[]>([])
+  const [receiptAttachments, setReceiptAttachments] = useState<ReceiptAttachmentRecord[]>([])
   const [controlsAvailable, setControlsAvailable] = useState(false)
+  const [receiptAttachmentsAvailable, setReceiptAttachmentsAvailable] = useState(false)
   const [selectedRegisterId, setSelectedRegisterId] = useState('')
   const [enabled, setEnabled] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -227,6 +248,7 @@ export default function CashBookAddonPage() {
   const [periodValue, setPeriodValue] = useState('')
   const [periodReconciliationId, setPeriodReconciliationId] = useState('')
   const [printReconciliationId, setPrintReconciliationId] = useState('')
+  const [printPeriodClosureId, setPrintPeriodClosureId] = useState('')
   const [confirmClosePeriod, setConfirmClosePeriod] = useState(false)
   const workspaceIdRef = useRef(currentCompanyId)
   const registerRequestRef = useRef(0)
@@ -262,15 +284,15 @@ export default function CashBookAddonPage() {
   }, [registerDialog])
 
   useEffect(() => {
-    if (!printReconciliationId) return
+    if (!printReconciliationId && !printPeriodClosureId) return
     const timer = window.setTimeout(() => window.print(), 80)
-    const onAfterPrint = () => setPrintReconciliationId('')
+    const onAfterPrint = () => { setPrintReconciliationId(''); setPrintPeriodClosureId('') }
     window.addEventListener('afterprint', onAfterPrint)
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener('afterprint', onAfterPrint)
     }
-  }, [printReconciliationId])
+  }, [printReconciliationId, printPeriodClosureId])
 
   const loadRegisters = useCallback(async (workspaceId: string) => {
     const requestId = ++registerRequestRef.current
@@ -291,6 +313,8 @@ export default function CashBookAddonPage() {
       setReconciliations([])
       setReconciliationAdjustments([])
       setPeriodClosures([])
+      setReceiptAttachments([])
+      setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
     } catch {
       if (workspaceIdRef.current !== workspaceId || registerRequestRef.current !== requestId) return
       setRegisters([])
@@ -298,6 +322,8 @@ export default function CashBookAddonPage() {
       setReconciliations([])
       setReconciliationAdjustments([])
       setPeriodClosures([])
+      setReceiptAttachments([])
+      setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
       setError('load')
     } finally {
@@ -312,6 +338,8 @@ export default function CashBookAddonPage() {
       setReconciliations([])
       setReconciliationAdjustments([])
       setPeriodClosures([])
+      setReceiptAttachments([])
+      setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
       setLoading(false)
       return
@@ -327,6 +355,8 @@ export default function CashBookAddonPage() {
       setReconciliations(result.reconciliations ?? [])
       setReconciliationAdjustments(result.reconciliationAdjustments ?? [])
       setPeriodClosures(result.periodClosures ?? [])
+      setReceiptAttachments(result.receiptAttachments ?? [])
+      setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
       setControlsAvailable(result.controlsAvailable === true)
       setEnabled(result.enabled === true)
     } catch {
@@ -335,6 +365,8 @@ export default function CashBookAddonPage() {
       setReconciliations([])
       setReconciliationAdjustments([])
       setPeriodClosures([])
+      setReceiptAttachments([])
+      setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
       setError('load')
     } finally {
@@ -348,6 +380,8 @@ export default function CashBookAddonPage() {
     setReconciliations([])
     setReconciliationAdjustments([])
     setPeriodClosures([])
+    setReceiptAttachments([])
+    setReceiptAttachmentsAvailable(false)
     setControlsAvailable(false)
     setSelectedRegisterId('')
     setEnabled(false)
@@ -385,6 +419,7 @@ export default function CashBookAddonPage() {
     setPeriodValue('')
     setPeriodReconciliationId('')
     setPrintReconciliationId('')
+    setPrintPeriodClosureId('')
     setSearchQuery('')
     setSortOrder('date_asc')
     setPage(1)
@@ -416,6 +451,10 @@ export default function CashBookAddonPage() {
   const periodValid = Boolean(fromDate && toDate && fromDate <= toDate)
   const periodRows = balance?.rows.filter((row) => periodValid && row.entry.date >= fromDate && row.entry.date <= toDate) ?? []
   const periodBalance = balance && periodValid ? getCashBookPeriodBalance(balance, fromDate, toDate) : null
+  const receiptAttachmentsByEntry = useMemo(() => receiptAttachments.reduce<Record<string, string[]>>((result, attachment) => {
+    result[attachment.entry_id] = [...(result[attachment.entry_id] ?? []), attachment.original_filename]
+    return result
+  }, {}), [receiptAttachments])
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase(locale)
   const searchedRows = periodRows.filter(({ entry }) => !normalizedSearch || [
     entry.description, entry.receiptNumber, entry.receiptReference, entry.date, entry.kind,
@@ -454,6 +493,7 @@ export default function CashBookAddonPage() {
       currency: selectedRegister.currency,
       periodStart: fromDate,
       periodEnd: toDate,
+      receiptAttachmentsByEntry,
     })
     : null
   const countAmountMinor = selectedRegister && countedAmount.trim()
@@ -504,6 +544,23 @@ export default function CashBookAddonPage() {
         ledgerEntryId: adjustmentForPrint.ledger_entry_id,
         reason: adjustmentForPrint.reason,
       } : null,
+    }
+    : null
+  const selectedClosureForPrint = periodClosures.find((item) => item.id === printPeriodClosureId)
+  const periodClosurePrintModel = selectedClosureForPrint && selectedRegister && currentCompany
+    ? {
+      workspaceName: currentCompany.name,
+      registerName: selectedRegister.name,
+      currency: selectedRegister.currency,
+      periodStart: selectedClosureForPrint.period_start,
+      periodEnd: selectedClosureForPrint.period_end,
+      openingBalanceMinor: selectedClosureForPrint.opening_balance_minor,
+      incomeTotalMinor: selectedClosureForPrint.income_total_minor,
+      expenseTotalMinor: selectedClosureForPrint.expense_total_minor,
+      closingBalanceMinor: selectedClosureForPrint.closing_balance_minor,
+      reconciliationStatus: selectedClosureForPrint.reconciliation_status,
+      closedAt: selectedClosureForPrint.closed_at,
+      closedBy: selectedClosureForPrint.closed_by,
     }
     : null
   const canPost = Boolean(enabled && selectedRegister?.active && !pending)
@@ -769,6 +826,59 @@ export default function CashBookAddonPage() {
     return Boolean(saved)
   }
 
+  async function uploadReceipt(entryId: string, file: File | undefined, input: HTMLInputElement) {
+    if (!currentCompanyId || !selectedRegister || !file) return
+    input.value = ''
+    const scope = `receipt:${currentCompanyId}:${selectedRegister.id}:${entryId}`
+    const signature = JSON.stringify({ name: file.name, size: file.size, type: file.type, lastModified: file.lastModified })
+    const body = new FormData()
+    body.set('workspaceId', currentCompanyId)
+    body.set('registerId', selectedRegister.id)
+    body.set('entryId', entryId)
+    body.set('idempotencyKey', getIdempotencyKey(scope, signature))
+    body.set('file', file)
+    setPending(true)
+    setError('')
+    setMessage('')
+    try {
+      const response = await fetch('/api/kassenbuch/receipts', { method: 'POST', body })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setError(typeof result?.error === 'string' ? result.error : 'receipt_upload_failed')
+        return
+      }
+      idempotencyRef.current.delete(scope)
+      setMessage('saved')
+      await loadEntries(currentCompanyId, selectedRegister.id)
+    } catch {
+      setError('receipt_upload_failed')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  function exportCsv() {
+    if (!printModel || !selectedRegister) return
+    const csv = buildCashBookCsv(printModel, {
+      company: t('cashBook.csvCompany'), register: t('cashBook.csvRegister'), currency: t('cashBook.csvCurrency'),
+      periodStart: t('cashBook.csvPeriodStart'), periodEnd: t('cashBook.csvPeriodEnd'),
+      openingBalance: t('cashBook.csvOpening'), totalIncome: t('cashBook.csvIncome'),
+      totalExpenses: t('cashBook.csvExpenses'), closingBalance: t('cashBook.csvClosing'),
+      income: t('cashBook.csvIncome'), expenses: t('cashBook.csvExpenses'), date: t('cashBook.csvDate'),
+      balance: t('cashBook.csvBalance'), text: t('cashBook.csvText'), receiptNumber: t('cashBook.csvReceiptNumber'),
+      receiptReference: t('cashBook.csvReceiptReference'), correctionReference: t('cashBook.csvCorrectionReference'),
+      correctionReason: t('cashBook.csvCorrectionReason'), attachments: t('cashBook.csvAttachments'),
+    })
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `cash-book-${selectedRegister.id}-${fromDate}-${toDate}.csv`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
+
   const retry = () => currentCompanyId && selectedRegisterId
     ? void loadEntries(currentCompanyId, selectedRegisterId)
     : currentCompanyId ? void loadRegisters(currentCompanyId) : undefined
@@ -852,7 +962,10 @@ export default function CashBookAddonPage() {
             <label className={labelClass}>{t('cashBook.pageSize')}<select className={inputClass} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
               {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
             </select></label>
-            <div className="flex items-end"><Button variant="outline" onClick={() => printModel && window.print()} disabled={!periodValid || !printModel}><Printer aria-hidden="true" />{t('cashBook.print')}</Button></div>
+            <div className="flex flex-wrap items-end gap-2">
+              <Button variant="outline" onClick={() => printModel && window.print()} disabled={!periodValid || !printModel}><Printer aria-hidden="true" />{t('cashBook.print')}</Button>
+              <Button type="button" variant="outline" onClick={exportCsv} disabled={!periodValid || !printModel}><Download aria-hidden="true" />{t('cashBook.exportCsv')}</Button>
+            </div>
           </section>
           {!periodValid && <p className="mb-3 text-sm text-rose-700" role="alert">{t('cashBook.periodInvalid')}</p>}
           {periodBalance && <dl className="mb-4 grid gap-3 rounded-md border border-slate-200 p-3 text-sm sm:grid-cols-2">
@@ -944,10 +1057,12 @@ export default function CashBookAddonPage() {
                   <div><dt className="text-slate-600">{t('cashBook.reconciliationStatus')}</dt><dd>{t(item.reconciliation_status === 'matched' ? 'cashBook.reconciliationMatched' : item.reconciliation_status === 'discrepancy' ? 'cashBook.reconciliationDifference' : 'cashBook.notReconciled')}</dd></div>
                   <div><dt className="text-slate-600">{t('cashBook.responsibleUser')}</dt><dd className="break-all">{item.closed_by}</dd></div>
                 </dl>
+                <div><Button type="button" variant="outline" size="sm" onClick={() => setPrintPeriodClosureId(item.id)}><Printer aria-hidden="true" />{t('cashBook.closingPrint')}</Button></div>
               </article>)}
             </div>
           </section>}
           {!controlsAvailable && enabled && <p className="mb-5 text-sm text-slate-600">{t('cashBook.controlsUnavailable')}</p>}
+          {!receiptAttachmentsAvailable && enabled && <p className="mb-5 text-sm text-slate-600">{t('cashBook.receiptAttachUnavailable')}</p>}
           <h2 className="mb-3 text-base font-semibold text-slate-950">{t('cashBook.history')}</h2>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-sm">
@@ -960,15 +1075,25 @@ export default function CashBookAddonPage() {
                 <td className="min-w-40 p-2">{row.entry.description}{row.entry.correctionReason && <p className="text-xs text-slate-500">{row.entry.correctionReason}</p>}</td>
                 <td className="whitespace-nowrap p-2">{row.entry.receiptNumber ?? ''}</td>
                 <td className="p-2">{row.entry.receiptReference ?? ''}</td>
-                <td className="p-2">{enabled && (row.entry.kind === 'income' || row.entry.kind === 'expense') && !balance.rows.some((item) => item.entry.reversesEntryId === row.entry.id) && <Button type="button" variant="outline" size="sm" onClick={() => {
-                  setCorrectionTarget(entries.find((entry) => entry.id === row.entry.id) ?? null)
-                  setCorrectionKind(row.entry.kind === 'expense' ? 'expense' : 'income')
-                  setCorrectionAmount(cashBookMinorToInput(Math.abs(row.signedAmountMinor), selectedRegister.currency))
-                  setCorrectionDescription(row.entry.description)
-                  setCorrectionReceiptNumber(row.entry.receiptNumber ?? '')
-                  setCorrectionReceiptReference(row.entry.receiptReference ?? '')
-                  setCorrectionDate('')
-                }}>{t('cashBook.correct')}</Button>}</td>
+                <td className="p-2"><div className="flex flex-wrap gap-1">
+                  {enabled && (row.entry.kind === 'income' || row.entry.kind === 'expense') && !balance.rows.some((item) => item.entry.reversesEntryId === row.entry.id) && <Button type="button" variant="outline" size="sm" onClick={() => {
+                    setCorrectionTarget(entries.find((entry) => entry.id === row.entry.id) ?? null)
+                    setCorrectionKind(row.entry.kind === 'expense' ? 'expense' : 'income')
+                    setCorrectionAmount(cashBookMinorToInput(Math.abs(row.signedAmountMinor), selectedRegister.currency))
+                    setCorrectionDescription(row.entry.description)
+                    setCorrectionReceiptNumber(row.entry.receiptNumber ?? '')
+                    setCorrectionReceiptReference(row.entry.receiptReference ?? '')
+                    setCorrectionDate('')
+                  }}>{t('cashBook.correct')}</Button>}
+                  {receiptAttachments.filter((attachment) => attachment.entry_id === row.entry.id).map((attachment) => <span className="flex flex-wrap gap-1" key={attachment.id}>
+                    <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}`} target="_blank" rel="noreferrer"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.viewReceipt')}</a>
+                    <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}&download=1`}><Download className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.downloadReceipt')}</a>
+                  </span>)}
+                  {enabled && selectedRegister.active && receiptAttachmentsAvailable && !receiptAttachments.some((attachment) => attachment.entry_id === row.entry.id) && <>
+                    <input id={`cash-book-receipt-${row.entry.id}`} className="sr-only" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label={`${t('cashBook.uploadReceipt')}: ${row.entry.description}`} disabled={pending} onChange={(event) => void uploadReceipt(row.entry.id, event.currentTarget.files?.[0], event.currentTarget)} />
+                    <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => document.getElementById(`cash-book-receipt-${row.entry.id}`)?.click()}><Upload className="h-4 w-4" aria-hidden="true" />{t('cashBook.uploadReceipt')}</Button>
+                  </>}
+                </div></td>
               </tr>)}{visibleRows.length === 0 && <tr><td colSpan={8} className="p-4 text-center text-slate-500">{searchQuery.trim() ? t('cashBook.noMatchingEntries') : t('cashBook.noEntries')}</td></tr>}</tbody>
             </table>
           </div>
@@ -992,9 +1117,11 @@ export default function CashBookAddonPage() {
             <Button type="submit" disabled={pending || invalidCorrectionDate}>{t('cashBook.saveCorrection')}</Button>
             <Button type="button" variant="outline" onClick={() => setCorrectionTarget(null)}>{t('common.cancel')}</Button>
           </form>}
-          {printReconciliationId
-            ? reconciliationPrintModel && <CashBookReconciliationPrintDocument model={reconciliationPrintModel} />
-            : printModel && <CashBookPrintDocument model={printModel} />}
+          {printPeriodClosureId
+            ? periodClosurePrintModel && <CashBookPeriodClosurePrintDocument model={periodClosurePrintModel} />
+            : printReconciliationId
+              ? reconciliationPrintModel && <CashBookReconciliationPrintDocument model={reconciliationPrintModel} />
+              : printModel && <CashBookPrintDocument model={printModel} />}
         </>
       )}
       {currentCompany && registers.length === 0 && !loading && !error && enabled && <p className="mt-5 text-sm text-slate-600">{t('cashBook.noRegisterSelected')}</p>}
