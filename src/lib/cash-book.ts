@@ -21,6 +21,7 @@ export interface CashBookEntry {
   idempotencyKey: string
   sourceKey?: string | null
   receiptReference?: string | null
+  receiptNumber?: string | null
   paymentMethod?: string | null
   openingConfirmed?: boolean
   reversesEntryId?: string | null
@@ -37,6 +38,11 @@ export interface CashBookBalance {
   rows: CashBookRow[]
   closingBalanceMinor: number
   negativeBalanceEntryIds: string[]
+}
+
+export interface CashBookPeriodBalance {
+  openingBalanceMinor: number
+  closingBalanceMinor: number
 }
 
 export class CashBookDomainError extends Error {
@@ -77,6 +83,7 @@ function sameIdempotentRequest(left: CashBookEntry, right: CashBookEntry) {
     && left.description === right.description
     && (left.sourceKey ?? null) === (right.sourceKey ?? null)
     && (left.receiptReference ?? null) === (right.receiptReference ?? null)
+    && (left.receiptNumber ?? null) === (right.receiptNumber ?? null)
     && (left.paymentMethod ?? null) === (right.paymentMethod ?? null)
     && (left.openingConfirmed ?? false) === (right.openingConfirmed ?? false)
     && (left.reversesEntryId ?? null) === (right.reversesEntryId ?? null)
@@ -99,6 +106,9 @@ function assertEntryBasics(register: CashBookRegister, entry: CashBookEntry) {
   }
   if (!Number.isSafeInteger(entry.amountMinor) || entry.amountMinor < 0) {
     fail('invalid_amount', 'Amount must be a non-negative integer in minor currency units.')
+  }
+  if ((entry.receiptNumber?.length ?? 0) > 120 || (entry.receiptReference?.length ?? 0) > 500) {
+    fail('invalid_receipt', 'Receipt number or reference exceeds the supported length.')
   }
 
   if (entry.kind === 'opening') {
@@ -152,7 +162,9 @@ function validateAppend(
   if (candidate.kind === 'reversal') {
     reversalTarget = currentEntries.find((entry) => entry.id === candidate.reversesEntryId)
     if (!reversalTarget) fail('reversal_target_missing', 'The entry being reversed does not exist in this register.')
-    if (reversalTarget.kind === 'reversal') fail('invalid_reversal_target', 'A reversal cannot itself be reversed.')
+    if (reversalTarget.kind === 'reversal' || reversalTarget.kind === 'opening') {
+      fail('invalid_reversal_target', 'Only a cash income or expense can be reversed.')
+    }
     if (reversalTarget.registerId !== candidate.registerId
       || reversalTarget.workspaceId !== candidate.workspaceId
       || reversalTarget.currency.toUpperCase() !== candidate.currency.toUpperCase()) {
@@ -205,7 +217,7 @@ export function buildCashBookBalance(
   const sourceKeys = new Set<string>()
   const reversedIds = new Set<string>()
   const negativeBalanceEntryIds: string[] = []
-  let balanceMinor = 0
+  let exactBalanceMinor = BigInt(0)
 
   for (const [index, entry] of ordered.entries()) {
     assertEntryBasics(register, entry)
@@ -222,7 +234,9 @@ export function buildCashBookBalance(
       : undefined
     if (entry.kind === 'reversal') {
       if (!original) fail('reversal_target_missing', 'The entry being reversed must precede it in this register.')
-      if (original.kind === 'reversal') fail('invalid_reversal_target', 'A reversal cannot itself be reversed.')
+      if (original.kind === 'reversal' || original.kind === 'opening') {
+        fail('invalid_reversal_target', 'Only a cash income or expense can be reversed.')
+      }
       if (original.currency.toUpperCase() !== entry.currency.toUpperCase()) {
         fail('reversal_scope_mismatch', 'Reversal target must use the same currency.')
       }
@@ -235,13 +249,34 @@ export function buildCashBookBalance(
     }
 
     const signedAmountMinor = signedAmount(entry, original)
-    balanceMinor += signedAmountMinor
-    if (balanceMinor < 0) negativeBalanceEntryIds.push(entry.id)
-    rows.push({ entry, signedAmountMinor, balanceMinor })
+    exactBalanceMinor += BigInt(signedAmountMinor)
+    if (exactBalanceMinor < BigInt(0)) negativeBalanceEntryIds.push(entry.id)
+    if (exactBalanceMinor > BigInt(Number.MAX_SAFE_INTEGER)
+      || exactBalanceMinor < BigInt(Number.MIN_SAFE_INTEGER)) {
+      fail('balance_out_of_range', 'The calculated balance exceeds the supported exact minor-unit range.')
+    }
+    rows.push({ entry, signedAmountMinor, balanceMinor: Number(exactBalanceMinor) })
     byId.set(entry.id, entry)
     idempotencyKeys.add(entry.idempotencyKey)
     if (entry.sourceKey) sourceKeys.add(entry.sourceKey)
   }
 
-  return { rows, closingBalanceMinor: balanceMinor, negativeBalanceEntryIds }
+  return { rows, closingBalanceMinor: Number(exactBalanceMinor), negativeBalanceEntryIds }
+}
+
+export function getCashBookPeriodBalance(
+  balance: CashBookBalance,
+  fromDate: string,
+  toDate: string,
+): CashBookPeriodBalance {
+  if (!validDate(fromDate) || !validDate(toDate) || fromDate > toDate) {
+    fail('invalid_period', 'A valid inclusive cash-book date range is required.')
+  }
+  let openingBalanceMinor = 0
+  let closingBalanceMinor = 0
+  for (const row of balance.rows) {
+    if (row.entry.date < fromDate) openingBalanceMinor = row.balanceMinor
+    if (row.entry.date <= toDate) closingBalanceMinor = row.balanceMinor
+  }
+  return { openingBalanceMinor, closingBalanceMinor }
 }

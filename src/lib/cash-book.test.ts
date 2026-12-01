@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { appendCashBookEntry, buildCashBookBalance, CashBookDomainError, type CashBookEntry, type CashBookRegister } from './cash-book.ts'
+import { appendCashBookEntry, buildCashBookBalance, CashBookDomainError, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from './cash-book.ts'
 
 const register: CashBookRegister = {
   id: 'register-1',
@@ -85,6 +85,31 @@ test('calculates stable chronological balances in integer minor units', () => {
   assert.equal(result.closingBalanceMinor, 9305)
 })
 
+test('period opening and closing balances include entries before and within inclusive dates', () => {
+  const opening = entry({
+    id: 'opening', kind: 'opening', amountMinor: 10000, paymentMethod: null,
+    openingConfirmed: true, idempotencyKey: 'opening', date: '2026-11-01',
+  })
+  const before = entry({ id: 'before', idempotencyKey: 'before', amountMinor: 2000, date: '2026-11-05' })
+  const inside = entry({ id: 'inside', idempotencyKey: 'inside', amountMinor: 500, date: '2026-11-10' })
+  const after = entry({ id: 'after', idempotencyKey: 'after', amountMinor: 900, date: '2026-11-21' })
+  const balance = buildCashBookBalance(register, [after, inside, opening, before])
+  assert.deepEqual(getCashBookPeriodBalance(balance, '2026-11-10', '2026-11-20'), {
+    openingBalanceMinor: 12000,
+    closingBalanceMinor: 12500,
+  })
+  assert.throws(() => getCashBookPeriodBalance(balance, '2026-11-21', '2026-11-20'))
+})
+
+test('uses exact integer accumulation and rejects balances outside the safe display range', () => {
+  const opening = entry({
+    id: 'opening', kind: 'opening', amountMinor: Number.MAX_SAFE_INTEGER,
+    paymentMethod: null, openingConfirmed: true, idempotencyKey: 'opening', date: '2026-11-01',
+  })
+  const extra = entry({ id: 'extra', idempotencyKey: 'extra', amountMinor: 1, date: '2026-11-02' })
+  assertDomainError('balance_out_of_range', () => buildCashBookBalance(register, [opening, extra]))
+})
+
 test('detects negative chronological balances and rejects a posting that creates one', () => {
   const expense = entry({ kind: 'expense', paymentMethod: 'cash', amountMinor: 500, idempotencyKey: 'expense' })
   const startingEntries = opened()
@@ -128,6 +153,9 @@ test('corrections preserve the original and require a full linked reversal plus 
   assertDomainError('already_reversed', () => appendCashBookEntry(register, [original, reversal], {
     ...reversal, id: 'second-reversal', idempotencyKey: 'second-reversal',
   }))
+  assertDomainError('invalid_reversal_target', () => appendCashBookEntry(register, [opening], {
+    ...reversal, id: 'opening-reversal', idempotencyKey: 'opening-reversal', reversesEntryId: 'opening',
+  }))
 })
 
 test('rejects duplicate source postings and makes exact retries idempotent', () => {
@@ -146,6 +174,15 @@ test('preserves optional receipt references and treats them as part of an idempo
   assert.equal(saved.at(-1)?.receiptReference, 'Beleg-17')
   assertDomainError('idempotency_conflict', () => appendCashBookEntry(register, saved, {
     ...withReceipt, receiptReference: 'Beleg-18',
+  }))
+})
+
+test('preserves a separate receipt number as part of the idempotent posting identity', () => {
+  const withNumber = entry({ receiptNumber: 'R-204' })
+  const ledger = appendCashBookEntry(register, opened(), withNumber)
+  assert.equal(ledger.at(-1)?.receiptNumber, 'R-204')
+  assertDomainError('idempotency_conflict', () => appendCashBookEntry(register, ledger, {
+    ...withNumber, receiptNumber: 'R-205',
   }))
 })
 
