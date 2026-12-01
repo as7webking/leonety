@@ -77,7 +77,7 @@ test('page retries reuse the same idempotency key for unchanged posting data', (
   assert.match(page, /idempotencyRef = useRef\(new Map/)
   assert.match(page, /current\?\.signature === signature/)
   assert.match(page, /getIdempotencyKey\(scope, signature\)/)
-  assert.match(api, /cash_book_post_entry_v1/)
+  assert.match(api, /cash_book_post_entry_v2/)
 })
 
 test('planned addon route is present but all server access remains disabled until availability is approved', () => {

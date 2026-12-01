@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 
   const { data: registers, error: registerError } = await context.supabase
     .from('cash_book_registers')
-    .select('id, company_id, name, description, currency, active, created_at, created_by')
+    .select('id, company_id, name, description, currency, active, created_at, created_by, closed_through_date, period_closed_at, period_closed_by')
     .eq('company_id', parsed.data.workspaceId)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
     if (!register) return NextResponse.json({ error: 'register_not_found' }, { status: 404 })
     const { data, error } = await context.supabase
       .from('cash_book_entries')
-      .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason')
+      .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason')
       .eq('company_id', parsed.data.workspaceId)
       .eq('register_id', parsed.data.registerId)
       .order('entry_date', { ascending: true })
