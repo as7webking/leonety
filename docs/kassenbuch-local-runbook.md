@@ -13,6 +13,7 @@
 1. `supabase/migrations/20261126190000.sql` creates/reconciles workspace addon activation persistence. It requires the existing `public.companies` core table and its owner model.
 2. `supabase/migrations/20261128110000.sql` creates the Kassenbuch register/entry ledger, append-only protections, RLS and read policies. It requires `companies`, `workspace_addon_activations`, and `pgcrypto`/`gen_random_uuid()` support. It fails closed if conflicting cash-book objects already exist.
 3. `supabase/migrations/20261128120000.sql` installs the guarded register/post/correction RPCs and grants. Apply only after 20261128110000 and review any existing schema/functions first.
+4. `supabase/migrations/20261201120000.sql` adds register descriptions, owner-checked create/update/summary RPCs, currency-change protection after the first ledger entry, and an authoritative trigger requiring the confirmed opening entry to be first. It is `PREPARED`, expects the prior cash-book schema, and has not been applied locally or in production.
 
 These are not a complete fresh-project migration chain. `20260919205522.sql` explicitly assumes the pre-2026 core tables already exist (`companies`, `clients`, `invoices`, `invoice_payments`, `incomes`, `expenses`, `time_entries`, `app_access`, among others). The repository has no `supabase/config.toml`; `supabase/baselines/CURRENT_SCHEMA_BASELINE.sql` is empty; `migration.sql` is a context-only schema dump, not a safe bootstrap. Do not run `supabase db reset` on a fresh database and assume it will seed the required core schema.
 
@@ -63,7 +64,7 @@ Start the app:
 npm run dev
 ```
 
-Open `http://localhost:3000/login`. Sign in with the synthetic owner, choose one of that owner's workspaces, open Addons & Extensions, and explicitly activate Kassenbuch DE. The activation is persisted per workspace. The Kassenbuch link should appear in the addon sidebar group; open `/kassenbuch`, create a register, post a confirmed opening balance, then create an income/expense entry. Reload and verify persisted entries. Switch to the second workspace and verify its activation and ledger remain independent. Deactivate in the catalog; existing ledger data remains readable/printable while posting is rejected. Reactivate to restore the normal view.
+Open `http://localhost:3000/login`. Sign in with the synthetic owner, choose one of that owner's workspaces, open Addons & Extensions, and explicitly activate Kassenbuch DE. The activation is persisted per workspace. The Kassenbuch link should appear in the addon sidebar group; open `/kassenbuch`, create a named register with its currency and optional description, then explicitly record the actual opening date and amount with confirmation before posting cash movements. Balances are calculated independently per register and currency. Reload and verify persisted entries. Switch to the second workspace and verify its activation and ledger remain independent. Archive a register; its history remains readable/printable while posting is rejected. Reactivate to restore it.
 
 ## API/Route Authorization Checks
 
@@ -96,4 +97,4 @@ For a dedicated Vercel Preview deployment only, set `LEONETY_DEPLOYMENT_ENV=stag
 - No Docker command/daemon is available in the inspected environment.
 - No Supabase CLI config exists yet.
 - No runnable pre-2026 core schema bootstrap exists in the repository; the tracked baseline is empty and the legacy dump is non-executable context.
-- Therefore the three Kassenbuch/addon migrations have not been applied locally, real persistence has not been tested, and E2E could not be run. Production DBs were not contacted or changed.
+- Therefore the four Kassenbuch/addon migrations have not been applied locally, real persistence has not been tested, and E2E could not be run. Production DBs were not contacted or changed.
