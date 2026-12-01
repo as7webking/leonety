@@ -14,7 +14,10 @@ function isCalendarDate(value: string) {
 const schema = z.object({
   workspaceId: z.string().uuid(),
   registerId: z.string().uuid(),
-  closedThroughDate: z.string().refine(isCalendarDate),
+  periodType: z.enum(['daily', 'monthly']),
+  periodStart: z.string().refine(isCalendarDate),
+  periodEnd: z.string().refine(isCalendarDate),
+  reconciliationId: z.string().uuid().optional().nullable(),
   idempotencyKey: z.string().trim().min(1).max(180),
 })
 
@@ -24,10 +27,13 @@ export async function POST(request: Request) {
   const context = await getCashBookRequestContext(parsed.data.workspaceId)
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
 
-  const { data, error } = await context.supabase.rpc('cash_book_close_period_v1', {
+  const { data, error } = await context.supabase.rpc('cash_book_close_period_v2', {
     p_company_id: parsed.data.workspaceId,
     p_register_id: parsed.data.registerId,
-    p_closed_through_date: parsed.data.closedThroughDate,
+    p_period_type: parsed.data.periodType,
+    p_period_start: parsed.data.periodStart,
+    p_period_end: parsed.data.periodEnd,
+    p_reconciliation_id: parsed.data.reconciliationId ?? null,
     p_idempotency_key: parsed.data.idempotencyKey,
   })
   if (error) {
@@ -35,5 +41,5 @@ export async function POST(request: Request) {
     return NextResponse.json(failure, { status: failure.status })
   }
   if (!data) return NextResponse.json({ error: 'cash_book_write_unavailable' }, { status: 503 })
-  return NextResponse.json({ closedAt: data }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } })
+  return NextResponse.json({ closureId: data }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
 }

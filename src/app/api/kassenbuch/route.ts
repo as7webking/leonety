@@ -47,6 +47,10 @@ export async function GET(request: Request) {
   }))
 
   let entries: Record<string, unknown>[] = []
+  let reconciliations: Record<string, unknown>[] = []
+  let reconciliationAdjustments: Record<string, unknown>[] = []
+  let periodClosures: Record<string, unknown>[] = []
+  let controlsAvailable = true
   if (parsed.data.registerId) {
     const register = registerSummaries.find((item) => item.id === parsed.data.registerId)
     if (!register) return NextResponse.json({ error: 'register_not_found' }, { status: 404 })
@@ -68,13 +72,42 @@ export async function GET(request: Request) {
       }
     })) return NextResponse.json({ error: 'cash_book_amount_out_of_range' }, { status: 503 })
     entries = data ?? []
+
+    const [reconciliationResult, adjustmentResult, closureResult] = await Promise.all([
+      context.supabase.from('cash_book_reconciliations')
+        .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
+        .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+        .order('count_date', { ascending: false }).order('counted_at', { ascending: false }).order('id', { ascending: false }),
+      context.supabase.from('cash_book_reconciliation_adjustments')
+        .select('id, company_id, register_id, reconciliation_id, ledger_entry_id, adjustment_date, entry_kind, amount_minor, description, reason, created_at, created_by, idempotency_key')
+        .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+        .order('created_at', { ascending: false }).order('id', { ascending: false }),
+      context.supabase.from('cash_book_period_closures')
+        .select('id, company_id, register_id, period_type, period_start, period_end, opening_balance_minor, income_total_minor, expense_total_minor, closing_balance_minor, reconciliation_id, reconciliation_status, closed_at, closed_by, idempotency_key')
+        .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+        .order('period_start', { ascending: false }).order('closed_at', { ascending: false }).order('id', { ascending: false }),
+    ])
+    const migrationMissing = (error: { code?: string } | null) => error?.code === '42P01' || error?.code === 'PGRST205'
+    if (migrationMissing(reconciliationResult.error) || migrationMissing(adjustmentResult.error) || migrationMissing(closureResult.error)) {
+      controlsAvailable = false
+    } else if (reconciliationResult.error || adjustmentResult.error || closureResult.error) {
+      return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
+    } else {
+      reconciliations = reconciliationResult.data ?? []
+      reconciliationAdjustments = adjustmentResult.data ?? []
+      periodClosures = closureResult.data ?? []
+    }
   }
 
   return NextResponse.json({
     workspaceId: parsed.data.workspaceId,
     workspaceName: context.company.name,
     enabled: context.activation?.enabled === true,
+    controlsAvailable,
     registers: registerSummaries,
     entries,
+    reconciliations,
+    reconciliationAdjustments,
+    periodClosures,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
