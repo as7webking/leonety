@@ -9,7 +9,7 @@ const registry = readFileSync(new URL('./addons/registry.ts', import.meta.url), 
 const workflowTranslations = readFileSync(new URL('./cash-book-workflow-i18n.ts', import.meta.url), 'utf8')
 
 test('register APIs use authenticated workspace context and guarded management RPCs', () => {
-  assert.match(registerApi, /getCashBookRequestContext\(parsed\.data\.workspaceId\)/)
+  assert.equal((registerApi.match(/getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/g) ?? []).length, 3)
   assert.match(registerApi, /cash_book_create_register_details_v1/)
   assert.match(registerApi, /cash_book_update_register_v1/)
   assert.match(registerApi, /cash_book_set_register_active_v1/)

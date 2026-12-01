@@ -36,9 +36,8 @@ export async function POST(request: Request) {
   if (!fields.success || !(file instanceof File)) return NextResponse.json({ error: 'invalid_receipt' }, { status: 400 })
   if (file.size < 1 || file.size > CASH_BOOK_RECEIPT_MAX_BYTES) return NextResponse.json({ error: 'receipt_too_large' }, { status: 413 })
 
-  const context = await getCashBookRequestContext(fields.data.workspaceId)
+  const context = await getCashBookRequestContext(fields.data.workspaceId, true, true)
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
-  if (context.activation?.enabled !== true) return NextResponse.json({ error: 'addon_disabled' }, { status: 403 })
 
   const { data: entry, error: entryError } = await context.supabase.from('cash_book_entries')
     .select('id').eq('company_id', fields.data.workspaceId)

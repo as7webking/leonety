@@ -20,7 +20,7 @@ const activeSchema = z.object({
 export async function POST(request: Request) {
   const parsed = createSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'invalid_register' }, { status: 400 })
-  const context = await getCashBookRequestContext(parsed.data.workspaceId)
+  const context = await getCashBookRequestContext(parsed.data.workspaceId, true, true)
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
 
   const { data, error } = await context.supabase.rpc('cash_book_create_register_details_v1', {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const parsed = updateSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'invalid_register' }, { status: 400 })
-  const context = await getCashBookRequestContext(parsed.data.workspaceId)
+  const context = await getCashBookRequestContext(parsed.data.workspaceId, true, true)
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
 
   const { error } = await context.supabase.rpc('cash_book_update_register_v1', {
@@ -53,7 +53,7 @@ export async function PUT(request: Request) {
 export async function PATCH(request: Request) {
   const parsed = activeSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'invalid_register' }, { status: 400 })
-  const context = await getCashBookRequestContext(parsed.data.workspaceId)
+  const context = await getCashBookRequestContext(parsed.data.workspaceId, true, true)
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
 
   const { error } = await context.supabase.rpc('cash_book_set_register_active_v1', {

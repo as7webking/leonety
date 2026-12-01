@@ -26,7 +26,7 @@ test('receipt metadata is workspace scoped, one-per-entry, read-only and immutab
 })
 
 test('receipt routes authenticate workspace access, validate bytes and use short signed links', () => {
-  assert.match(uploadApi, /getCashBookRequestContext\(fields\.data\.workspaceId\)/)
+  assert.match(uploadApi, /getCashBookRequestContext\(fields\.data\.workspaceId, true, true\)/)
   assert.match(uploadApi, /detectCashBookReceiptMime\(bytes\)/)
   assert.match(uploadApi, /upsert: false/)
   assert.match(uploadApi, /cash_book_attach_receipt_v1/)

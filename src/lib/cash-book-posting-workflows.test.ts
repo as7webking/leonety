@@ -30,7 +30,7 @@ test('corrections use the atomic v2 RPC and period closure uses its guarded RPC'
   assert.match(correctionApi, /cash_book_correct_entry_v2/)
   assert.match(correctionApi, /p_correction_reason/)
   assert.match(closeApi, /cash_book_close_period_v2/)
-  assert.match(closeApi, /getCashBookRequestContext\(parsed\.data\.workspaceId\)/)
+  assert.match(closeApi, /getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/)
   assert.match(page, /cashBook\.confirmClosePeriod/)
   assert.match(page, /cashBook\.posted/)
 })

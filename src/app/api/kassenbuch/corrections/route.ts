@@ -28,7 +28,7 @@ const correctionSchema = z.object({
 export async function POST(request: Request) {
   const parsed = correctionSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'invalid_correction' }, { status: 400 })
-  const context = await getCashBookRequestContext(parsed.data.workspaceId)
+  const context = await getCashBookRequestContext(parsed.data.workspaceId, true, true)
   if ('error' in context) return NextResponse.json({ error: context.error }, { status: context.status })
 
   const { data, error } = await context.supabase.rpc('cash_book_correct_entry_v2', {

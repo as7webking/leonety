@@ -11,13 +11,13 @@ const print = readFileSync(new URL('../components/cash-book/cash-book-reconcilia
 const translations = readFileSync(new URL('./cash-book-workflow-i18n.ts', import.meta.url), 'utf8')
 
 test('cash-count and close APIs use the authenticated workspace and guarded database RPCs', () => {
-  assert.match(countApi, /getCashBookRequestContext\(parsed\.data\.workspaceId\)/)
+  assert.match(countApi, /getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/)
   assert.match(countApi, /cash_book_reconcile_v1/)
   assert.match(countApi, /countedBalanceMinor: z\.number\(\)\.int\(\)\.safe\(\)\.nonnegative\(\)/)
-  assert.match(closeApi, /getCashBookRequestContext\(parsed\.data\.workspaceId\)/)
+  assert.match(closeApi, /getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/)
   assert.match(closeApi, /cash_book_close_period_v2/)
   assert.match(adjustmentApi, /cash_book_adjust_reconciliation_v1/)
-  assert.match(adjustmentApi, /getCashBookRequestContext\(parsed\.data\.workspaceId\)/)
+  assert.match(adjustmentApi, /getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/)
   assert.match(readApi, /cash_book_reconciliations/)
   assert.match(readApi, /cash_book_period_closures/)
   assert.match(readApi, /PGRST205/)
