@@ -16,6 +16,7 @@ import { calculateCashCountDifference } from '@/lib/cash-book-controls'
 import { buildCashBookCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
+import { clearCashBookIdempotencyKey, getCashBookIdempotencyKey } from '@/lib/cash-book-idempotency'
 import { CashBookPrintDocument } from '@/components/cash-book/cash-book-print-document'
 import { CashBookReconciliationPrintDocument, type CashBookReconciliationPrintModel } from '@/components/cash-book/cash-book-reconciliation-print-document'
 import { CashBookPeriodClosurePrintDocument } from '@/components/cash-book/cash-book-period-closure-print-document'
@@ -566,11 +567,21 @@ export default function CashBookAddonPage() {
   const canPost = Boolean(enabled && selectedRegister?.active && !pending)
 
   function getIdempotencyKey(scope: string, signature: string) {
-    const current = idempotencyRef.current.get(scope)
-    if (current?.signature === signature) return current.key
-    const key = crypto.randomUUID()
-    idempotencyRef.current.set(scope, { signature, key })
-    return key
+    return getCashBookIdempotencyKey(
+      scope,
+      signature,
+      idempotencyRef.current,
+      () => typeof window === 'undefined' ? undefined : window.sessionStorage,
+      () => crypto.randomUUID(),
+    )
+  }
+
+  function clearIdempotencyKey(scope: string) {
+    clearCashBookIdempotencyKey(
+      scope,
+      idempotencyRef.current,
+      () => typeof window === 'undefined' ? undefined : window.sessionStorage,
+    )
   }
 
   async function mutate(url: string, payload: Record<string, unknown>, idempotencyScope?: string, method: 'POST' | 'PUT' = 'POST') {
@@ -585,10 +596,11 @@ export default function CashBookAddonPage() {
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) {
+        if (idempotencyScope && result?.error === 'cash_book_conflict') clearIdempotencyKey(idempotencyScope)
         setError(typeof result?.error === 'string' ? result.error : 'write')
         throw new Error('write_failed')
       }
-      if (idempotencyScope) idempotencyRef.current.delete(idempotencyScope)
+      if (idempotencyScope) clearIdempotencyKey(idempotencyScope)
       setMessage('saved')
       if (currentCompanyId) {
         if (url.endsWith('/registers')) {
@@ -844,10 +856,11 @@ export default function CashBookAddonPage() {
       const response = await fetch('/api/kassenbuch/receipts', { method: 'POST', body })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) {
+        if (result?.error === 'cash_book_conflict') clearIdempotencyKey(scope)
         setError(typeof result?.error === 'string' ? result.error : 'receipt_upload_failed')
         return
       }
-      idempotencyRef.current.delete(scope)
+      clearIdempotencyKey(scope)
       setMessage('saved')
       await loadEntries(currentCompanyId, selectedRegister.id)
     } catch {

@@ -70,6 +70,7 @@ export async function POST(request: Request) {
   const result = Array.isArray(data) ? data[0] : null
   if (error || !result?.receipt_id || !result?.storage_path) {
     await storage.remove([storagePath])
+    if (error?.code === '23505') return NextResponse.json({ error: 'cash_book_conflict' }, { status: 409 })
     return NextResponse.json({ error: isCashBookReceiptMigrationError(error) ? 'receipt_migration_required' : 'receipt_save_failed' }, { status: 503 })
   }
   if (result.storage_path !== storagePath) await storage.remove([storagePath])

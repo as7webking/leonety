@@ -5,6 +5,7 @@ import test from 'node:test'
 const migration = readFileSync(new URL('../../supabase/migrations/20261128120000.sql', import.meta.url), 'utf8')
 const foundation = readFileSync(new URL('../../supabase/migrations/20261128110000.sql', import.meta.url), 'utf8')
 const page = readFileSync(new URL('../app/(app)/kassenbuch/page.tsx', import.meta.url), 'utf8')
+const idempotency = readFileSync(new URL('./cash-book-idempotency.ts', import.meta.url), 'utf8')
 const api = readFileSync(new URL('../app/api/kassenbuch/entries/route.ts', import.meta.url), 'utf8')
 const server = readFileSync(new URL('./cash-book-server.ts', import.meta.url), 'utf8')
 const registry = readFileSync(new URL('./addons/registry.ts', import.meta.url), 'utf8')
@@ -75,7 +76,11 @@ test('corrections append a reversal and replacement atomically without updating 
 
 test('page retries reuse the same idempotency key for unchanged posting data', () => {
   assert.match(page, /idempotencyRef = useRef\(new Map/)
-  assert.match(page, /current\?\.signature === signature/)
+  assert.match(page, /getCashBookIdempotencyKey\(/)
+  assert.match(page, /window\.sessionStorage/)
+  assert.match(idempotency, /current\?\.signature === signature/)
+  assert.match(idempotency, /getItem\(storageKey\(scope\)\)/)
+  assert.doesNotMatch(idempotency, /setItem\(storageKey\(scope\), signature\)/)
   assert.match(page, /getIdempotencyKey\(scope, signature\)/)
   assert.match(api, /cash_book_post_entry_v2/)
 })
