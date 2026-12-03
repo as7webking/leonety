@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useCompany } from '@/contexts/company-context'
 import { builtInAddonRegistry } from '@/lib/addons/registry'
+import type { BuiltInAddonLifecycle } from '@/lib/addons/registry'
 
 type Activation = {
   addonId: string
@@ -11,6 +12,7 @@ type Activation = {
   canEnable: boolean
   canOpen: boolean
   canManage: boolean
+  lifecycle: BuiltInAddonLifecycle
 }
 
 type Snapshot = {

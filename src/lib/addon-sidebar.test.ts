@@ -34,12 +34,18 @@ test('sidebar addon links are limited to available registry routes returned for 
   assert.deepEqual(planned, [])
   const nonProductionEnabled = getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry, ['kassenbuch-de'])
   assert.deepEqual(nonProductionEnabled.map((item) => item.href), ['/kassenbuch'])
+  assert.deepEqual(getEnabledAddonNavigationItems(
+    ['kassenbuch-de'],
+    [{ ...builtInAddonRegistry[0], status: 'unavailable' }],
+    ['kassenbuch-de'],
+  ), [])
   assert.equal(builtInAddonRegistry[0].route, '/kassenbuch')
   assert.equal(builtInAddonRegistry[0].status, 'planned')
 
   const registrySource = readFileSync(new URL('./addons/registry.ts', import.meta.url), 'utf8')
   const navigationSource = readFileSync(new URL('../components/app-shell/navigation-items.ts', import.meta.url), 'utf8')
-  assert.match(navigationSource, /addon\.status === 'available' \|\| runtimeAvailable\.has\(addon\.id\)/)
+  assert.match(navigationSource, /addon\.status === 'planned' && runtimeAvailable\.has\(addon\.id\)/)
+  assert.match(navigationSource, /addon\.navigation/)
   assert.match(registrySource, /resolveWorkspaceAddonActivationStates/)
 })
 
@@ -64,6 +70,7 @@ test('catalog is authenticated and consumes persisted workspace activation state
   assert.match(api, /auth\.getUser\(\)/)
   assert.match(api, /\.eq\('owner_id', userId\)/)
   assert.match(api, /\.upsert\([\s\S]*onConflict: 'company_id,addon_id'/)
+  assert.match(api, /hasRequiredAddonPermissions\(addon, \['workspace:owner'\]\)/)
   assert.match(api, /canChangeWorkspaceAddonActivation\(addon, parsed\.data\.enabled\)/)
   assert.match(api, /activations\.filter\(\(activation\) => activation\.canOpen\)/)
   assert.match(page, /activation\.canOpen/)

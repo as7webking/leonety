@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
+import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -86,6 +86,10 @@ export async function PATCH(request: Request) {
     if (access.error) {
       const status = access.error === 'workspace_access_denied' ? 403 : 503
       return NextResponse.json({ error: access.error }, { status })
+    }
+
+    if (!hasRequiredAddonPermissions(addon, ['workspace:owner'])) {
+      return NextResponse.json({ error: 'addon_permission_denied' }, { status: 403 })
     }
 
     if (!canChangeWorkspaceAddonActivation(addon, parsed.data.enabled)) {

@@ -44,7 +44,7 @@ export function isKassenbuchDeNonProductionEnabled(environment: AddonRuntimeEnvi
 type AddonRuntimeDefinition = {
   id: string
   route: string | null
-  status: 'planned' | 'available'
+  status: 'planned' | 'available' | 'unavailable'
 }
 
 export function getRuntimeAddonRegistry<T extends AddonRuntimeDefinition>(
@@ -61,7 +61,7 @@ export function getRuntimeAddonRegistry<T extends AddonRuntimeDefinition>(
 }
 
 export function isAddonRuntimeAvailable(addon: AddonRuntimeDefinition, environment: AddonRuntimeEnvironment) {
-  return (addon.status === 'available' || (addon.id === 'kassenbuch-de' && isKassenbuchDeNonProductionEnabled(environment)))
+  return (addon.status === 'available' || (addon.status === 'planned' && addon.id === 'kassenbuch-de' && isKassenbuchDeNonProductionEnabled(environment)))
     && addon.route !== null
 }
 

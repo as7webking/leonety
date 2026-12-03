@@ -2,29 +2,49 @@ export const addonIds = ['kassenbuch-de'] as const
 
 export type BuiltInAddonId = typeof addonIds[number]
 export type BuiltInAddonCategory = 'finance' | 'operations' | 'productivity'
+export type BuiltInAddonPermission = 'workspace:owner'
+export type BuiltInAddonLifecycle =
+  | 'available'
+  | 'activated'
+  | 'deactivated'
+  | 'planned'
+  | 'unavailable'
+  | 'restricted-by-entitlement'
 
 export type BuiltInAddonDefinition = {
   id: BuiltInAddonId
-  version: 1
+  version: string
+  author: string
   category: BuiltInAddonCategory
   titleKey: string
   descriptionKey: string
   defaultEnabled: false
   route: string | null
-  requiredEntitlement: string | null
-  status: 'planned' | 'available'
+  navigation: { section: 'addons'; icon: 'boxes' } | null
+  requiredPermissions: readonly BuiltInAddonPermission[]
+  requiredEntitlements: readonly string[]
+  countsTowardActivationLimit: boolean
+  dependencies: readonly BuiltInAddonId[]
+  documentationReference: string | null
+  status: 'planned' | 'available' | 'unavailable'
 }
 
 export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
   {
     id: 'kassenbuch-de',
-    version: 1,
+    version: '1.0.0',
+    author: 'Leonety',
     category: 'finance',
     titleKey: 'addons.kassenbuchDe.title',
     descriptionKey: 'addons.kassenbuchDe.description',
     defaultEnabled: false,
     route: '/kassenbuch',
-    requiredEntitlement: null,
+    navigation: { section: 'addons', icon: 'boxes' },
+    requiredPermissions: ['workspace:owner'],
+    requiredEntitlements: [],
+    countsTowardActivationLimit: false,
+    dependencies: [],
+    documentationReference: null,
     status: 'planned',
   },
 ]
@@ -44,6 +64,14 @@ export type WorkspaceAddonCapabilities = {
   available: boolean
   canEnable: boolean
   canOpen: boolean
+  lifecycle: BuiltInAddonLifecycle
+}
+
+export function hasRequiredAddonPermissions(
+  addon: BuiltInAddonDefinition,
+  grantedPermissions: readonly BuiltInAddonPermission[],
+) {
+  return addon.requiredPermissions.every((permission) => grantedPermissions.includes(permission))
 }
 
 export type WorkspaceAddonActivationState = WorkspaceAddonCapabilities & {
@@ -55,14 +83,25 @@ export function getWorkspaceAddonCapabilities(
   addon: BuiltInAddonDefinition,
   enabled: boolean,
   entitledAddonIds: readonly string[] = [],
+  hasActivationRecord = enabled,
 ): WorkspaceAddonCapabilities {
   const available = addon.status === 'available' && addon.route !== null
-  const entitled = addon.requiredEntitlement === null || entitledAddonIds.includes(addon.requiredEntitlement)
+  const entitled = addon.requiredEntitlements.every((entitlement) => entitledAddonIds.includes(entitlement))
+  const lifecycle: BuiltInAddonLifecycle = addon.status === 'planned'
+    ? 'planned'
+    : addon.status === 'unavailable' || addon.route === null
+      ? 'unavailable'
+      : !entitled
+        ? 'restricted-by-entitlement'
+        : enabled
+          ? 'activated'
+          : hasActivationRecord ? 'deactivated' : 'available'
 
   return {
     available,
     canEnable: available && entitled,
     canOpen: enabled && available && entitled,
+    lifecycle,
   }
 }
 
@@ -77,6 +116,7 @@ export function canChangeWorkspaceAddonActivation(
 export function resolveWorkspaceAddonActivationStates(
   rows: readonly { addon_id: string; enabled: boolean }[],
   registry: readonly BuiltInAddonDefinition[] = builtInAddonRegistry,
+  entitledAddonIds: readonly string[] = [],
 ): WorkspaceAddonActivationState[] {
   const stored = new Map(rows.map((row) => [row.addon_id, row.enabled]))
   return registry.map((addon) => {
@@ -84,7 +124,7 @@ export function resolveWorkspaceAddonActivationStates(
     return {
       addonId: addon.id,
       enabled,
-      ...getWorkspaceAddonCapabilities(addon, enabled),
+      ...getWorkspaceAddonCapabilities(addon, enabled, entitledAddonIds, stored.has(addon.id)),
     }
   })
 }

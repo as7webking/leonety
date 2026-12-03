@@ -10,6 +10,14 @@ import { builtInAddonRegistry } from '@/lib/addons/registry'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 
 type AddonId = (typeof builtInAddonRegistry)[number]['id']
+const lifecycleLabelKeys = {
+  available: 'addons.status.available',
+  activated: 'addons.status.enabled',
+  deactivated: 'addons.status.disabled',
+  planned: 'addons.status.planned',
+  unavailable: 'addons.status.unavailable',
+  'restricted-by-entitlement': 'addons.status.restricted',
+} as const
 
 export default function AddonsPage() {
   const { currentCompany, currentCompanyId, loading } = useCompany()
@@ -69,6 +77,9 @@ export default function AddonsPage() {
               <h2 className="text-base font-semibold text-slate-950">{t(addon.titleKey)}</h2>
               <p className="mt-1 text-sm text-slate-600">{t(addon.descriptionKey)}</p>
               <p className="mt-2 text-xs font-medium text-slate-500">{t(`addons.category.${addon.category}`)}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {t('addons.metadata').replace('{version}', addon.version).replace('{author}', addon.author)}
+              </p>
               {currentCompany && !loading && !activationLoading && !error && (() => {
                 const activation = activations.find((item) => item.addonId === addon.id)
                 if (!activation) return null
@@ -77,9 +88,7 @@ export default function AddonsPage() {
                 return (
                   <>
                     <p className="mt-3 text-sm text-slate-600">
-                      {activation.available
-                        ? activation.enabled ? t('addons.status.enabled') : t('addons.status.disabled')
-                        : t('addons.status.planned')}
+                      {t(lifecycleLabelKeys[activation.lifecycle])}
                       {!activation.available && activation.enabled ? ` · ${t('addons.enabledButUnavailable')}` : ''}
                     </p>
                     {saveError && <p className="mt-2 text-sm text-rose-700" role="alert">{t('addons.saveFailed')}</p>}
@@ -107,7 +116,12 @@ export default function AddonsPage() {
               })()}
             </div>
             <span className="inline-flex w-fit shrink-0 items-center rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600">
-              {activationLoading || error ? t('addons.status.unknown') : t(activations.find((item) => item.addonId === addon.id)?.available ? 'addons.status.available' : 'addons.status.planned')}
+              {(() => {
+                const activation = activations.find((item) => item.addonId === addon.id)
+                if (activationLoading || error || !activation) return t('addons.status.unknown')
+                if (activation.available) return t('addons.status.available')
+                return t(activation.lifecycle === 'unavailable' ? 'addons.status.unavailable' : 'addons.status.planned')
+              })()}
             </span>
           </section>
         ))}

@@ -94,11 +94,12 @@ export function getEnabledAddonNavigationItems(
 ): NavigationItem[] {
   const enabled = new Set(enabledAddonIds)
   const runtimeAvailable = new Set(runtimeAvailableAddonIds)
-  return registry.flatMap((addon) =>
-    (addon.status === 'available' || runtimeAvailable.has(addon.id)) && addon.route && enabled.has(addon.id)
-      ? [{ href: addon.route, labelKey: addon.titleKey, icon: Boxes }]
-      : [],
-  )
+  const addonIcons = { boxes: Boxes } as const
+  return registry.flatMap((addon) => {
+    const available = addon.status === 'available' || (addon.status === 'planned' && runtimeAvailable.has(addon.id))
+    if (!available || !addon.route || !addon.navigation || !enabled.has(addon.id)) return []
+    return [{ href: addon.route, labelKey: addon.titleKey, icon: addonIcons[addon.navigation.icon] }]
+  })
 }
 
 function isVisibleInMode(item: NavigationItem, mode: AppMode) {
