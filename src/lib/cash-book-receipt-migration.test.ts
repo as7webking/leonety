@@ -17,7 +17,8 @@ test('receipt migration uses a private bucket and blocks direct user Storage acc
 })
 
 test('receipt metadata is workspace scoped, one-per-entry, read-only and immutable', () => {
-  assert.match(migration, /cash_book_assert_access\(company_id, false\)/)
+  assert.match(migration, /cash_book_can_read_v1\(company_id\)/)
+  assert.doesNotMatch(migration, /using \(public\.cash_book_assert_access\(company_id, false\)\)/)
   assert.match(migration, /unique \(company_id, register_id, entry_id\)/)
   assert.match(migration, /before update or delete on public\.cash_book_receipt_attachments/)
   assert.match(migration, /grant select on table public\.cash_book_receipt_attachments to authenticated/)

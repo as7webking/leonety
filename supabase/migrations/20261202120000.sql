@@ -16,17 +16,18 @@ begin
     from pg_catalog.pg_proc p
     where p.oid = access_function
       and p.prosecdef
+      and p.prorettype = 'void'::regtype
       and p.prosrc ilike '%owner_id = auth.uid()%'
       and p.prosrc ilike '%workspace_addon_activations%'
-      and p.prosrc ilike '%p_require_enabled and not addon_enabled%'
+      and p.prosrc ilike '%p_require_enabled and not exists%'
   ) then
-    raise exception 'cash_book_assert_access differs from the reviewed implementation; inspect schema drift before replacing it';
+    raise exception 'cash_book_assert_access differs from the verified void-returning implementation; inspect schema drift before replacing it';
   end if;
 end;
 $preflight$;
 
 create or replace function public.cash_book_assert_access(p_company_id uuid, p_require_enabled boolean)
-returns boolean
+returns void
 language plpgsql
 security definer
 set search_path = ''
@@ -61,7 +62,6 @@ begin
   if p_require_enabled and not addon_enabled then
     raise exception 'Kassenbuch addon is disabled for this workspace' using errcode = '42501';
   end if;
-  return true;
 end;
 $function$;
 

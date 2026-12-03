@@ -76,7 +76,7 @@ create index cash_book_receipt_attachments_history
 alter table public.cash_book_receipt_attachments enable row level security;
 create policy cash_book_receipt_attachments_owner_read
   on public.cash_book_receipt_attachments for select to authenticated
-  using (public.cash_book_assert_access(company_id, false));
+  using (public.cash_book_can_read_v1(company_id));
 
 revoke all on table public.cash_book_receipt_attachments from public, anon, authenticated, service_role;
 grant select on table public.cash_book_receipt_attachments to authenticated;

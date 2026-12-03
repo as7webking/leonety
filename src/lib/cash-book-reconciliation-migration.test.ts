@@ -14,6 +14,11 @@ test('cash count and period-history migration is additive, prepared and fails cl
   assert.doesNotMatch(migration, /delete\s+from\s+public\.cash_book_entries|update\s+public\.cash_book_entries/i)
 })
 
+test('read policies use the deployed boolean helper, not the void authorization procedure', () => {
+  assert.equal((migration.match(/using \(public\.cash_book_can_read_v1\(company_id\)\)/g) ?? []).length, 3)
+  assert.doesNotMatch(migration, /using \(public\.cash_book_assert_access\(company_id, false\)\)/)
+})
+
 test('cash counts are exact, require reasons for differences and never change ledger rows', () => {
   const reconcile = migration.slice(migration.indexOf('create function public.cash_book_reconcile_v1'), migration.indexOf('create function public.cash_book_adjust_reconciliation_v1'))
   assert.match(reconcile, /cash_book_assert_access\(p_company_id, true\)/)

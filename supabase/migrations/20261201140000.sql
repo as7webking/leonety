@@ -181,13 +181,13 @@ alter table public.cash_book_period_closures enable row level security;
 
 create policy cash_book_reconciliations_owner_read
   on public.cash_book_reconciliations for select to authenticated
-  using (public.cash_book_assert_access(company_id, false));
+  using (public.cash_book_can_read_v1(company_id));
 create policy cash_book_reconciliation_adjustments_owner_read
   on public.cash_book_reconciliation_adjustments for select to authenticated
-  using (public.cash_book_assert_access(company_id, false));
+  using (public.cash_book_can_read_v1(company_id));
 create policy cash_book_period_closures_owner_read
   on public.cash_book_period_closures for select to authenticated
-  using (public.cash_book_assert_access(company_id, false));
+  using (public.cash_book_can_read_v1(company_id));
 
 revoke all on table public.cash_book_reconciliations from public, anon, authenticated, service_role;
 revoke all on table public.cash_book_reconciliation_adjustments from public, anon, authenticated, service_role;
