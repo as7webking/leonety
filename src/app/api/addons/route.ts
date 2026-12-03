@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { resolveAccountAccessForUser } from '@/lib/account-access-server'
+import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
 import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
+import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
 export const runtime = 'nodejs'
@@ -96,18 +99,36 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'addon_not_available' }, { status: 409 })
     }
 
-    const { data, error } = await auth.client
-      .from('workspace_addon_activations')
-      .upsert({
-        company_id: parsed.data.workspaceId,
-        addon_id: addon.id,
-        enabled: parsed.data.enabled,
-      }, { onConflict: 'company_id,addon_id' })
-      .select('addon_id, enabled')
-      .single()
+    const account = await resolveAccountAccessForUser(auth.user.id, auth.user.email, { readOnly: true })
+    if (!account.companyIds.includes(parsed.data.workspaceId)) {
+      return NextResponse.json({ error: 'workspace_access_denied' }, { status: 403 })
+    }
 
-    if (error || !data) throw error ?? new Error('activation_not_persisted')
-    return NextResponse.json({ activation: { addonId: data.addon_id, enabled: data.enabled } }, { headers: { 'Cache-Control': 'private, no-store' } })
+    const limit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
+    const registeredAddonIds = runtimeRegistry.map((entry) => entry.id)
+    const standardAddonIds = runtimeRegistry
+      .filter((entry) => entry.status === 'available' && entry.route && entry.countsTowardActivationLimit)
+      .map((entry) => entry.id)
+    const adminClient = createSupabaseAdminClient()
+    const { data, error } = await adminClient.rpc('set_workspace_addon_activation_with_limit_v1', {
+      p_owner_id: auth.user.id,
+      p_actor_id: auth.user.id,
+      p_company_id: parsed.data.workspaceId,
+      p_addon_id: addon.id,
+      p_enabled: parsed.data.enabled,
+      p_activation_limit: limit,
+      p_registered_addon_ids: registeredAddonIds,
+      p_standard_addon_ids: standardAddonIds,
+    })
+
+    if (error) throw error
+    const result = data as { ok?: boolean; code?: string; enabled?: boolean } | null
+    if (result?.code === 'addon_activation_limit_reached') {
+      return NextResponse.json({ error: result.code }, { status: 409 })
+    }
+    if (!result?.ok || result.enabled !== parsed.data.enabled) throw new Error('activation_not_persisted')
+
+    return NextResponse.json({ activation: { addonId: addon.id, enabled: parsed.data.enabled } }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('[addons] activation write failed', { message: error instanceof Error ? error.message : 'Unknown error' })
     return NextResponse.json({ error: 'addon_activation_failed' }, { status: 503 })

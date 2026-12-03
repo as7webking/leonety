@@ -42,7 +42,7 @@ export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
     navigation: { section: 'addons', icon: 'boxes' },
     requiredPermissions: ['workspace:owner'],
     requiredEntitlements: [],
-    countsTowardActivationLimit: false,
+    countsTowardActivationLimit: true,
     dependencies: [],
     documentationReference: null,
     status: 'planned',

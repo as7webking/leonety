@@ -22,7 +22,7 @@ const lifecycleLabelKeys = {
 export default function AddonsPage() {
   const { currentCompany, currentCompanyId, loading } = useCompany()
   const { t } = useI18n()
-  const { activations, loading: activationLoading, error, saveError, refresh, setEnabled } = useWorkspaceAddons()
+  const { activations, loading: activationLoading, error, saveError, activationLimitReached, refresh, setEnabled } = useWorkspaceAddons()
   const [pendingAddonId, setPendingAddonId] = useState<string | null>(null)
   const [deactivationTarget, setDeactivationTarget] = useState<AddonId | null>(null)
 
@@ -69,6 +69,9 @@ export default function AddonsPage() {
         <p className="rounded-md border border-slate-200 px-4 py-3 text-sm text-slate-600" role="status">
           {t('addons.catalog.empty')}
         </p>
+      )}
+      {currentCompany && activationLimitReached && (
+        <p className="mb-4 text-sm text-amber-800" role="alert">{t('addons.activationLimitReached')}</p>
       )}
       <div className="divide-y divide-slate-200 border-y border-slate-200">
         {builtInAddonRegistry.map((addon) => (

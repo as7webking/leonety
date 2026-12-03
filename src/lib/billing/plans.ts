@@ -10,6 +10,7 @@ export interface PlanDefinition {
   plan: AppPlan
   monthlyPriceEur: number
   workspaceLimit: number | null
+  standardAddonActivationLimit: number | null
   trialDays: number
   recommended?: boolean
 }
@@ -19,18 +20,21 @@ export const planDefinitions: Record<AppPlan, PlanDefinition> = {
     plan: 'free',
     monthlyPriceEur: 0,
     workspaceLimit: 1,
+    standardAddonActivationLimit: 1,
     trialDays: 0,
   },
   starter: {
     plan: 'starter',
     monthlyPriceEur: 11.99,
     workspaceLimit: 2,
+    standardAddonActivationLimit: 1,
     trialDays: 7,
   },
   pro: {
     plan: 'pro',
     monthlyPriceEur: 29.99,
     workspaceLimit: null,
+    standardAddonActivationLimit: null,
     trialDays: 7,
     recommended: true,
   },
@@ -38,8 +42,14 @@ export const planDefinitions: Record<AppPlan, PlanDefinition> = {
     plan: 'business',
     monthlyPriceEur: 49.99,
     workspaceLimit: null,
+    standardAddonActivationLimit: null,
     trialDays: 7,
   },
+}
+
+export function getStandardAddonActivationLimit(plan: AppPlan, subscriptionStatus?: string) {
+  if (subscriptionStatus === 'trialing') return 2
+  return planDefinitions[plan].standardAddonActivationLimit
 }
 
 export function isPaidAppPlan(value: unknown): value is PaidAppPlan {

@@ -28,7 +28,7 @@ test('Kassenbuch date shortcuts are localized in every supported locale', () => 
 })
 
 test('addon catalog lifecycle labels and metadata placeholders exist in every supported locale', () => {
-  const keys = ['addons.status.unavailable', 'addons.status.restricted', 'addons.metadata'] as const
+  const keys = ['addons.status.unavailable', 'addons.status.restricted', 'addons.metadata', 'addons.activationLimitReached'] as const
   for (const locale of ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const) {
     for (const key of keys) {
       assert.ok(addonFoundationDictionaries[locale][key].trim(), `${locale} is missing ${key}`)

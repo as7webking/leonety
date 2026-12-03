@@ -23,6 +23,7 @@ type Snapshot = {
   loading: boolean
   error: boolean
   saveError: boolean
+  activationLimitReached: boolean
 }
 
 interface WorkspaceAddonContextValue extends Snapshot {
@@ -33,7 +34,7 @@ interface WorkspaceAddonContextValue extends Snapshot {
 const WorkspaceAddonContext = createContext<WorkspaceAddonContextValue | null>(null)
 
 function emptySnapshot(workspaceId: string | null, loading: boolean): Snapshot {
-  return { workspaceId, activations: [], enabledAddonIds: [], availableAddonIds: [], loading, error: false, saveError: false }
+  return { workspaceId, activations: [], enabledAddonIds: [], availableAddonIds: [], loading, error: false, saveError: false, activationLimitReached: false }
 }
 
 export function WorkspaceAddonProvider({ children }: { children: React.ReactNode }) {
@@ -58,7 +59,7 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
 
     const controller = new AbortController()
     setSnapshot((current) => current.workspaceId === workspaceId
-      ? { ...current, loading: true, error: false, saveError: false }
+      ? { ...current, loading: true, error: false, saveError: false, activationLimitReached: false }
       : emptySnapshot(workspaceId, true))
     void fetch(`/api/addons?workspaceId=${encodeURIComponent(workspaceId)}`, {
       cache: 'no-store',
@@ -77,7 +78,7 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
         ? result.enabledAddonIds.filter((id: unknown): id is string => typeof id === 'string' && builtInAddonRegistry.some((addon) => addon.id === id))
         : []
       const availableAddonIds = activations.filter((activation) => activation.available).map((activation) => activation.addonId)
-      setSnapshot({ workspaceId, activations, enabledAddonIds, availableAddonIds, loading: false, error: false, saveError: false })
+      setSnapshot({ workspaceId, activations, enabledAddonIds, availableAddonIds, loading: false, error: false, saveError: false, activationLimitReached: false })
     }).catch(() => {
       if (controller.signal.aborted || requestVersion.current !== version || workspaceIdRef.current !== workspaceId) return
       setSnapshot({ ...emptySnapshot(workspaceId, false), error: true })
@@ -89,6 +90,7 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
   const setEnabled = useCallback(async (addonId: string, enabled: boolean) => {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId) throw new Error('workspace_required')
+    let activationLimitReached = false
     try {
       const response = await fetch('/api/addons', {
         method: 'PATCH',
@@ -97,6 +99,7 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
       })
       const result = await response.json().catch(() => null)
       if (!response.ok || result?.activation?.addonId !== addonId || result.activation.enabled !== enabled) {
+        activationLimitReached = result?.error === 'addon_activation_limit_reached'
         throw new Error(typeof result?.error === 'string' ? result.error : 'addon_activation_failed')
       }
       if (workspaceIdRef.current !== workspaceId) return
@@ -108,12 +111,14 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
         const enabledAddonIds = activations
           .filter((activation) => activation.enabled && activation.canEnable)
           .map((activation) => activation.addonId)
-        return { ...current, activations, enabledAddonIds, saveError: false }
+        return { ...current, activations, enabledAddonIds, saveError: false, activationLimitReached: false }
       })
       void refresh()
     } catch (error) {
       if (workspaceIdRef.current === workspaceId) {
-        setSnapshot((current) => current.workspaceId === workspaceId ? { ...current, saveError: true } : current)
+        setSnapshot((current) => current.workspaceId === workspaceId
+          ? { ...current, saveError: !activationLimitReached, activationLimitReached }
+          : current)
       }
       throw error
     }
