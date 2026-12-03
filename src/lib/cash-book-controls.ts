@@ -7,6 +7,28 @@ export interface CashBookPeriodSnapshot {
   closingBalanceMinor: string
 }
 
+export type CashBookDatePreset = 'today' | 'current_month' | 'previous_month'
+
+export function getCashBookDatePresetRange(preset: CashBookDatePreset, today: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error('cash_book_period_invalid')
+  const [year, month, day] = today.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.toISOString().slice(0, 10) !== today) throw new Error('cash_book_period_invalid')
+
+  if (preset === 'today') return { start: today, end: today }
+  if (preset === 'current_month') return { start: `${today.slice(0, 7)}-01`, end: today }
+
+  const previousMonth = new Date(Date.UTC(year, month - 2, 1))
+  const previousYear = previousMonth.getUTCFullYear()
+  const previousMonthNumber = previousMonth.getUTCMonth() + 1
+  const monthStart = `${previousYear}-${String(previousMonthNumber).padStart(2, '0')}-01`
+  const monthEnd = new Date(Date.UTC(previousYear, previousMonthNumber, 0)).getUTCDate()
+  return {
+    start: monthStart,
+    end: `${monthStart.slice(0, 7)}-${String(monthEnd).padStart(2, '0')}`,
+  }
+}
+
 export function calculateCashCountDifference(expectedBalanceMinor: number | string, countedBalanceMinor: number | string) {
   const expected = BigInt(expectedBalanceMinor)
   const counted = BigInt(countedBalanceMinor)

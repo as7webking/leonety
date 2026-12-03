@@ -12,7 +12,7 @@ import { currencyOptions } from '@/lib/currency'
 import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
-import { calculateCashCountDifference } from '@/lib/cash-book-controls'
+import { calculateCashCountDifference, getCashBookDatePresetRange, type CashBookDatePreset } from '@/lib/cash-book-controls'
 import { buildCashBookCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
@@ -447,11 +447,17 @@ export default function CashBookAddonPage() {
   const balance = useMemo(() => domainRegister
     ? buildCashBookBalance(domainRegister, domainEntries)
     : null, [domainEntries, domainRegister])
+  const registerOpeningBalance = balance?.rows.find((row) => row.entry.kind === 'opening')?.entry.amountMinor
   const needsOpeningBalance = balance?.rows.length === 0
   const postingKind: CashBookEntry['kind'] = needsOpeningBalance ? 'opening' : kind
   const periodValid = Boolean(fromDate && toDate && fromDate <= toDate)
   const periodRows = balance?.rows.filter((row) => periodValid && row.entry.date >= fromDate && row.entry.date <= toDate) ?? []
   const periodBalance = balance && periodValid ? getCashBookPeriodBalance(balance, fromDate, toDate) : null
+  function applyDatePreset(preset: CashBookDatePreset) {
+    const range = getCashBookDatePresetRange(preset, localDate())
+    setFromDate(range.start)
+    setToDate(range.end)
+  }
   const receiptAttachmentsByEntry = useMemo(() => receiptAttachments.reduce<Record<string, string[]>>((result, attachment) => {
     result[attachment.entry_id] = [...(result[attachment.entry_id] ?? []), attachment.original_filename]
     return result
@@ -950,9 +956,13 @@ export default function CashBookAddonPage() {
             <h2 className="text-base font-semibold text-slate-950 sm:col-span-2 lg:col-span-4">{t('cashBook.newEntry')}</h2>
             {needsOpeningBalance
               ? <p className="text-sm text-slate-600 sm:col-span-2 lg:col-span-4">{t('cashBook.openingRequired')}</p>
-              : <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={kind} onChange={(event) => setKind(event.target.value as CashBookEntry['kind'])}>
-                <option value="income">{t('cashBook.incomeKind')}</option><option value="expense">{t('cashBook.expenseKind')}</option>
-              </select></label>}
+              : <fieldset className="grid content-start gap-1.5">
+                <legend className="text-sm font-medium text-slate-700">{t('cashBook.kind')}</legend>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant={kind === 'income' ? 'default' : 'outline'} aria-pressed={kind === 'income'} onClick={() => setKind('income')}>{t('cashBook.incomeKind')}</Button>
+                  <Button type="button" size="sm" variant={kind === 'expense' ? 'default' : 'outline'} aria-pressed={kind === 'expense'} onClick={() => setKind('expense')}>{t('cashBook.expenseKind')}</Button>
+                </div>
+              </fieldset>}
             <label className={labelClass}>{t(needsOpeningBalance ? 'cashBook.openingDate' : 'kassenbuch.date')}<input className={inputClass} type="date" value={entryDate} min={needsOpeningBalance ? undefined : nextDate(selectedRegister.closed_through_date) ?? selectedRegister.opening_date ?? undefined} onChange={(event) => setEntryDate(event.target.value)} required /></label>
             <label className={labelClass}>{t(needsOpeningBalance ? 'cashBook.openingBalance' : 'cashBook.amount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
             <label className={labelClass}>{t('cashBook.receiptNumber')}<input className={inputClass} value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} maxLength={120} /></label>
@@ -966,6 +976,11 @@ export default function CashBookAddonPage() {
           <section className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className={labelClass}>{t('cashBook.from')}<input className={inputClass} type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
             <label className={labelClass}>{t('cashBook.to')}<input className={inputClass} type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
+            <div role="group" aria-label={t('cashBook.periodPresets')} className="flex flex-wrap items-end gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => applyDatePreset('today')}>{t('cashBook.presetToday')}</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => applyDatePreset('current_month')}>{t('cashBook.presetCurrentMonth')}</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => applyDatePreset('previous_month')}>{t('cashBook.presetPreviousMonth')}</Button>
+            </div>
             <label className={labelClass}>{t('cashBook.search')}<input className={inputClass} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></label>
             <label className={labelClass}>{t('cashBook.sort')}<select className={inputClass} value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}>
               <option value="date_asc">{t('cashBook.sortDateOldest')}</option><option value="date_desc">{t('cashBook.sortDateNewest')}</option>
@@ -981,7 +996,8 @@ export default function CashBookAddonPage() {
             </div>
           </section>
           {!periodValid && <p className="mb-3 text-sm text-rose-700" role="alert">{t('cashBook.periodInvalid')}</p>}
-          {periodBalance && <dl className="mb-4 grid gap-3 rounded-md border border-slate-200 p-3 text-sm sm:grid-cols-2">
+          {periodBalance && <dl className="mb-4 grid gap-3 rounded-md border border-slate-200 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {registerOpeningBalance !== undefined && <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.openingBalance')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(registerOpeningBalance, selectedRegister.currency, intlLocale)}</dd></div>}
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.openingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
           </dl>}

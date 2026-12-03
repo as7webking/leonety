@@ -3,7 +3,7 @@ import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { buildCashBookBalance, type CashBookEntry, type CashBookRegister } from './cash-book.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { buildCashBookPeriodSnapshot, calculateCashCountDifference } from './cash-book-controls.ts'
+import { buildCashBookPeriodSnapshot, calculateCashCountDifference, getCashBookDatePresetRange } from './cash-book-controls.ts'
 
 const register: CashBookRegister = { id: 'r', workspaceId: 'w', currency: 'EUR', active: true }
 const entry = (overrides: Partial<CashBookEntry>): CashBookEntry => ({
@@ -16,6 +16,14 @@ test('cash-count difference is exact, signed and bounded', () => {
   assert.equal(calculateCashCountDifference('1000000000000000', '999999999999999'), '-1')
   assert.equal(calculateCashCountDifference('100', '125'), '25')
   assert.throws(() => calculateCashCountDifference('9007199254740992', '1'), /out_of_range/)
+})
+
+test('daily workflow date presets return local date-only boundaries, including year rollover', () => {
+  assert.deepEqual(getCashBookDatePresetRange('today', '2026-03-08'), { start: '2026-03-08', end: '2026-03-08' })
+  assert.deepEqual(getCashBookDatePresetRange('current_month', '2026-03-08'), { start: '2026-03-01', end: '2026-03-08' })
+  assert.deepEqual(getCashBookDatePresetRange('previous_month', '2026-03-08'), { start: '2026-02-01', end: '2026-02-28' })
+  assert.deepEqual(getCashBookDatePresetRange('previous_month', '2026-01-03'), { start: '2025-12-01', end: '2025-12-31' })
+  assert.throws(() => getCashBookDatePresetRange('today', '2026-02-30'), /period_invalid/)
 })
 
 test('period snapshots separate opening, net income, expenses and closing balances', () => {

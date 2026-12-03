@@ -9,3 +9,18 @@ test('French Kassenbuch disabled-state copy uses localized addon terminology', (
   assert.match(message, /^Ce module est désactivé\./)
   assert.doesNotMatch(message, /\baddon\b/i)
 })
+
+test('Kassenbuch date shortcuts are localized in every supported locale', () => {
+  const keys = [
+    'cashBook.periodPresets',
+    'cashBook.presetToday',
+    'cashBook.presetCurrentMonth',
+    'cashBook.presetPreviousMonth',
+  ] as const
+
+  for (const locale of ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const) {
+    for (const key of keys) {
+      assert.ok(cashBookWorkflowDictionaries[locale][key].trim(), `${locale} is missing ${key}`)
+    }
+  }
+})
