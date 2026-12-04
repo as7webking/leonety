@@ -24,6 +24,7 @@ type Snapshot = {
   error: boolean
   saveError: boolean
   activationLimitReached: boolean
+  activationUsage: { limit: number | null; used: number; remaining: number | null } | null
 }
 
 interface WorkspaceAddonContextValue extends Snapshot {
@@ -34,7 +35,7 @@ interface WorkspaceAddonContextValue extends Snapshot {
 const WorkspaceAddonContext = createContext<WorkspaceAddonContextValue | null>(null)
 
 function emptySnapshot(workspaceId: string | null, loading: boolean): Snapshot {
-  return { workspaceId, activations: [], enabledAddonIds: [], availableAddonIds: [], loading, error: false, saveError: false, activationLimitReached: false }
+  return { workspaceId, activations: [], enabledAddonIds: [], availableAddonIds: [], loading, error: false, saveError: false, activationLimitReached: false, activationUsage: null }
 }
 
 export function WorkspaceAddonProvider({ children }: { children: React.ReactNode }) {
@@ -66,7 +67,11 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
       signal: controller.signal,
     }).then(async (response) => {
       const result = await response.json().catch(() => null)
-      if (!response.ok || result?.workspaceId !== workspaceId || !Array.isArray(result.activations)) {
+      const usage = result?.activationUsage
+      if (!response.ok || result?.workspaceId !== workspaceId || !Array.isArray(result.activations)
+        || !usage || !(usage.limit === null || (Number.isInteger(usage.limit) && usage.limit >= 0))
+        || !Number.isInteger(usage.used) || usage.used < 0
+        || !(usage.remaining === null || (Number.isInteger(usage.remaining) && usage.remaining >= 0))) {
         throw new Error('addon_status_unavailable')
       }
       if (requestVersion.current !== version || workspaceIdRef.current !== workspaceId) return
@@ -78,7 +83,7 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
         ? result.enabledAddonIds.filter((id: unknown): id is string => typeof id === 'string' && builtInAddonRegistry.some((addon) => addon.id === id))
         : []
       const availableAddonIds = activations.filter((activation) => activation.available).map((activation) => activation.addonId)
-      setSnapshot({ workspaceId, activations, enabledAddonIds, availableAddonIds, loading: false, error: false, saveError: false, activationLimitReached: false })
+      setSnapshot({ workspaceId, activations, enabledAddonIds, availableAddonIds, loading: false, error: false, saveError: false, activationLimitReached: false, activationUsage: usage })
     }).catch(() => {
       if (controller.signal.aborted || requestVersion.current !== version || workspaceIdRef.current !== workspaceId) return
       setSnapshot({ ...emptySnapshot(workspaceId, false), error: true })

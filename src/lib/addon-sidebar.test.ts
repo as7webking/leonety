@@ -70,7 +70,7 @@ test('catalog is authenticated and consumes persisted workspace activation state
   assert.match(page, /addons\.deactivateConfirm\.description/)
   assert.match(page, /destructive/)
   assert.match(api, /auth\.getUser\(\)/)
-  assert.match(api, /\.eq\('owner_id', userId\)/)
+  assert.match(api, /account\.companyIds\.includes\(parsed\.data\.workspaceId\)/)
   assert.match(api, /\.rpc\('set_workspace_addon_activation_with_limit_v1'/)
   assert.match(api, /createSupabaseAdminClient/)
   assert.doesNotMatch(api, /from\('workspace_addon_activations'\)[\s\S]{0,250}\.upsert\(/)

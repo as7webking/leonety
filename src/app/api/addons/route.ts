@@ -16,17 +16,10 @@ const activationSchema = z.object({
   enabled: z.boolean(),
 })
 
-async function getOwnedWorkspace(client: Awaited<ReturnType<typeof createServerSupabaseClient>>, workspaceId: string, userId: string) {
-  const { data, error } = await client
-    .from('companies')
-    .select('id')
-    .eq('id', workspaceId)
-    .eq('owner_id', userId)
-    .maybeSingle()
-
-  if (error) return { error: 'workspace_check_failed' as const }
-  if (!data) return { error: 'workspace_access_denied' as const }
-  return { workspace: data }
+function getEligibleStandardAddonIds(registry: typeof builtInAddonRegistry) {
+  return registry
+    .filter((entry) => entry.status === 'available' && entry.route && entry.countsTowardActivationLimit)
+    .map((entry) => entry.id)
 }
 
 async function authenticate() {
@@ -44,10 +37,9 @@ export async function GET(request: Request) {
 
     const auth = await authenticate()
     if ('response' in auth) return auth.response
-    const access = await getOwnedWorkspace(auth.client, parsedWorkspaceId.data, auth.user.id)
-    if (access.error) {
-      const status = access.error === 'workspace_access_denied' ? 403 : 503
-      return NextResponse.json({ error: access.error }, { status })
+    const account = await resolveAccountAccessForUser(auth.user.id, auth.user.email, { readOnly: true })
+    if (!account.companyIds.includes(parsedWorkspaceId.data)) {
+      return NextResponse.json({ error: 'workspace_access_denied' }, { status: 403 })
     }
 
     const { data, error } = await auth.client
@@ -57,6 +49,24 @@ export async function GET(request: Request) {
 
     if (error) throw error
     const runtimeRegistry = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
+    const standardAddonIds = getEligibleStandardAddonIds(runtimeRegistry)
+    const activationLimit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
+    let activeStandardAddonCount = 0
+    if (account.companyIds.length > 0 && standardAddonIds.length > 0) {
+      const { count, error: countError } = await createSupabaseAdminClient()
+        .from('workspace_addon_activations')
+        .select('addon_id', { count: 'exact', head: true })
+        .in('company_id', account.companyIds)
+        .in('addon_id', standardAddonIds)
+        .eq('enabled', true)
+      if (countError) throw countError
+      activeStandardAddonCount = count ?? 0
+    }
+    const activationUsage = {
+      limit: activationLimit,
+      used: activeStandardAddonCount,
+      remaining: activationLimit === null ? null : Math.max(0, activationLimit - activeStandardAddonCount),
+    }
     const activations = resolveWorkspaceAddonActivationStates(data ?? [], runtimeRegistry).map((activation) => ({
       ...activation,
       canManage: true,
@@ -66,6 +76,7 @@ export async function GET(request: Request) {
       workspaceId: parsedWorkspaceId.data,
       activations,
       enabledAddonIds: activations.filter((activation) => activation.canOpen).map((activation) => activation.addonId),
+      activationUsage,
     }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('[addons] activation read failed', { message: error instanceof Error ? error.message : 'Unknown error' })
@@ -85,11 +96,6 @@ export async function PATCH(request: Request) {
 
     const auth = await authenticate()
     if ('response' in auth) return auth.response
-    const access = await getOwnedWorkspace(auth.client, parsed.data.workspaceId, auth.user.id)
-    if (access.error) {
-      const status = access.error === 'workspace_access_denied' ? 403 : 503
-      return NextResponse.json({ error: access.error }, { status })
-    }
 
     if (!hasRequiredAddonPermissions(addon, ['workspace:owner'])) {
       return NextResponse.json({ error: 'addon_permission_denied' }, { status: 403 })
@@ -106,9 +112,7 @@ export async function PATCH(request: Request) {
 
     const limit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
     const registeredAddonIds = runtimeRegistry.map((entry) => entry.id)
-    const standardAddonIds = runtimeRegistry
-      .filter((entry) => entry.status === 'available' && entry.route && entry.countsTowardActivationLimit)
-      .map((entry) => entry.id)
+    const standardAddonIds = getEligibleStandardAddonIds(runtimeRegistry)
     const adminClient = createSupabaseAdminClient()
     const { data, error } = await adminClient.rpc('set_workspace_addon_activation_with_limit_v1', {
       p_owner_id: auth.user.id,
