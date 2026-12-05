@@ -83,7 +83,7 @@ test('routes and addon activation API share the gated runtime and retain server 
   assert.match(layout, /notFound\(\)/)
   assert.match(api, /getRuntimeAddonRegistry\(process\.env, builtInAddonRegistry\)/)
   assert.match(api, /auth\.getUser\(\)/)
-  assert.match(api, /\.eq\('owner_id', userId\)/)
+  assert.match(api, /account\.companyIds\.includes\(parsed\.data\.workspaceId\)/)
   assert.match(cashBookServer, /getRuntimeAddonRegistry\(process\.env, builtInAddonRegistry\)/)
   assert.match(cashBookServer, /\.eq\('owner_id', authData\.user\.id\)/)
   assert.match(cashBookServer, /workspace_addon_activations/)
