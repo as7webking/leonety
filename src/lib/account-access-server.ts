@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { buildAccountAccess, getAccountAccess, type AccountAccess } from '@/lib/account-access'
-import { getPlanRank, type AppPlan } from '@/lib/billing/plans'
+import { compareSubscriptionEntitlement, getPlanRank, type AppPlan } from '@/lib/billing/plans'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 
 interface CompanyRow {
@@ -102,7 +102,7 @@ export async function resolveAccountAccessForUser(
     .sort((left, right) => getPlanRank(right.tier) - getPlanRank(left.tier))[0]
   const paidSubscription = ((subscriptionRows ?? []) as BillingSubscriptionRow[])
     .filter((subscription) => isEntitledSubscription(subscription))
-    .sort((left, right) => getPlanRank(right.plan) - getPlanRank(left.plan))[0]
+    .sort(compareSubscriptionEntitlement)[0]
   const storedAccess = ((appAccessRows ?? []) as AppAccessRow[])
     .filter((access) => !access.manual_override && isActivePaidAccess(access))
     .sort((left, right) => getPlanRank(right.tier) - getPlanRank(left.tier))[0]

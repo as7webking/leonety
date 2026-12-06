@@ -2,7 +2,7 @@ import 'server-only'
 import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
-import { getPlanFromProviderPriceId, getProviderApiKey, getWebhookSecret } from './server-config'
+import { getPaddleApiBaseUrl, getPlanFromProviderPriceId, getProviderApiKey, getWebhookSecret } from './server-config'
 import { isBillingProvider, type BillingProvider, type PaidAppPlan } from './plans'
 import { verifyBillingWebhookSignature } from './webhook-security'
 
@@ -21,6 +21,7 @@ interface NormalizedSubscription {
   currentPeriodStart: string | null
   currentPeriodEnd: string | null
   cancelAtPeriodEnd: boolean
+  providerEventAt: string | null
   customerEmail: string | null
 }
 
@@ -110,7 +111,7 @@ function getFirstStripePriceId(subscription: JsonRecord) {
   return stringOrNull(price?.id)
 }
 
-function normalizeStripeSubscription(subscription: JsonRecord, fallbackMetadata: JsonRecord = {}): NormalizedSubscription | null {
+function normalizeStripeSubscription(subscription: JsonRecord, fallbackMetadata: JsonRecord = {}, providerEventAt: string | null = null): NormalizedSubscription | null {
   const subscriptionMetadata = objectOrNull(subscription.metadata) ?? {}
   const metadata = {
     ...fallbackMetadata,
@@ -134,11 +135,12 @@ function normalizeStripeSubscription(subscription: JsonRecord, fallbackMetadata:
     currentPeriodStart: toIsoFromUnix(subscription.current_period_start),
     currentPeriodEnd: toIsoFromUnix(subscription.current_period_end),
     cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+    providerEventAt,
     customerEmail: stringOrNull(subscription.customer_email),
   }
 }
 
-function normalizePaddleSubscription(subscription: JsonRecord): NormalizedSubscription | null {
+function normalizePaddleSubscription(subscription: JsonRecord, providerEventAt: string | null): NormalizedSubscription | null {
   const customData = objectOrNull(subscription.custom_data) ?? {}
   const firstItem = Array.isArray(subscription.items) ? objectOrNull(subscription.items[0]) : null
   const price = firstItem ? getObject(firstItem, 'price') : null
@@ -162,6 +164,7 @@ function normalizePaddleSubscription(subscription: JsonRecord): NormalizedSubscr
     currentPeriodStart: stringOrNull(billingPeriod?.starts_at),
     currentPeriodEnd: stringOrNull(billingPeriod?.ends_at),
     cancelAtPeriodEnd: scheduledChange?.action === 'cancel',
+    providerEventAt: stringOrNull(subscription.updated_at) ?? providerEventAt,
     customerEmail: null,
   }
 }
@@ -189,7 +192,7 @@ function normalizeStripePayment(invoice: JsonRecord): NormalizedPayment | null {
 
 async function fetchStripeSubscription(subscriptionId: string) {
   const apiKey = getProviderApiKey('stripe')
-  if (!apiKey) return null
+  if (!apiKey) throw new Error('Stripe API key is required to resolve current subscription state')
 
   const response = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
     headers: {
@@ -197,8 +200,23 @@ async function fetchStripeSubscription(subscriptionId: string) {
     },
   })
 
-  if (!response.ok) return null
-  return await response.json().catch(() => null) as JsonRecord | null
+  if (!response.ok) throw new Error(`Stripe subscription lookup failed (${response.status})`)
+  const subscription = objectOrNull(await response.json().catch(() => null))
+  if (!subscription) throw new Error('Stripe subscription response is invalid')
+  return subscription
+}
+
+async function fetchPaddleSubscription(subscriptionId: string) {
+  const apiKey = getProviderApiKey('paddle')
+  if (!apiKey) throw new Error('Paddle API key is required to resolve current subscription state')
+  const response = await fetch(`${getPaddleApiBaseUrl()}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  })
+  if (!response.ok) throw new Error(`Paddle subscription lookup failed (${response.status})`)
+  const payload = objectOrNull(await response.json().catch(() => null))
+  const canonical = payload ? getObject(payload, 'data') : null
+  if (!canonical) throw new Error('Paddle subscription response is invalid')
+  return canonical
 }
 
 async function upsertCustomer(provider: BillingProvider, subscription: NormalizedSubscription) {
@@ -240,23 +258,20 @@ async function upsertSubscription(provider: BillingProvider, subscription: Norma
 
   const billingCustomerId = await getBillingCustomerId(provider, subscription.providerCustomerId)
   const supabase = createSupabaseAdminClient()
-  const { error } = await supabase
-    .from('billing_subscriptions')
-    .upsert({
-      company_id: subscription.companyId,
-      billing_customer_id: billingCustomerId,
-      provider,
-      provider_subscription_id: subscription.providerSubscriptionId,
-      provider_price_id: subscription.providerPriceId,
-      plan: subscription.plan,
-      status: subscription.status,
-      current_period_start: subscription.currentPeriodStart,
-      current_period_end: subscription.currentPeriodEnd,
-      cancel_at_period_end: subscription.cancelAtPeriodEnd,
-      updated_at: new Date().toISOString(),
-    }, {
-      onConflict: 'provider,provider_subscription_id',
-    })
+  if (!subscription.providerEventAt) throw new Error('Billing event timestamp is missing')
+  const { error } = await supabase.rpc('apply_billing_subscription_event_v1', {
+    p_company_id: subscription.companyId,
+    p_provider: provider,
+    p_provider_subscription_id: subscription.providerSubscriptionId,
+    p_billing_customer_id: billingCustomerId,
+    p_provider_price_id: subscription.providerPriceId,
+    p_plan: subscription.plan,
+    p_status: subscription.status,
+    p_current_period_start: subscription.currentPeriodStart,
+    p_current_period_end: subscription.currentPeriodEnd,
+    p_cancel_at_period_end: subscription.cancelAtPeriodEnd,
+    p_provider_event_at: subscription.providerEventAt,
+  })
 
   if (error) throw error
 }
@@ -340,6 +355,7 @@ async function processStripeEvent(event: JsonRecord, requestId: string) {
   const eventType = stringOrNull(event.type) ?? ''
   const data = getObject(event, 'data')
   const object = data ? getObject(data, 'object') : null
+  const providerEventAt = toIsoFromUnix(event.created)
 
   if (!object) {
     safeLog('warn', 'Stripe event missing data object', { requestId, eventType })
@@ -351,7 +367,7 @@ async function processStripeEvent(event: JsonRecord, requestId: string) {
     if (!subscriptionId) return
 
     const subscription = await fetchStripeSubscription(subscriptionId)
-    const normalized = subscription ? normalizeStripeSubscription(subscription, objectOrNull(object.metadata) ?? {}) : null
+    const normalized = subscription ? normalizeStripeSubscription(subscription, objectOrNull(object.metadata) ?? {}, providerEventAt) : null
     if (!normalized) {
       safeLog('warn', 'Could not normalize checkout subscription', { requestId, eventType })
       return
@@ -362,7 +378,10 @@ async function processStripeEvent(event: JsonRecord, requestId: string) {
   }
 
   if (eventType.startsWith('customer.subscription.')) {
-    const normalized = normalizeStripeSubscription(object)
+    const subscriptionId = stringOrNull(object.id)
+    if (!subscriptionId) return
+    const canonical = await fetchStripeSubscription(subscriptionId)
+    const normalized = normalizeStripeSubscription(canonical, objectOrNull(object.metadata) ?? {}, providerEventAt)
     if (!normalized) {
       safeLog('warn', 'Could not normalize Stripe subscription', { requestId, eventType })
       return
@@ -390,7 +409,10 @@ async function processPaddleEvent(event: JsonRecord, requestId: string) {
   }
 
   if (eventType.startsWith('subscription.')) {
-    const normalized = normalizePaddleSubscription(object)
+    const subscriptionId = stringOrNull(object.id)
+    if (!subscriptionId) return
+    const canonical = await fetchPaddleSubscription(subscriptionId)
+    const normalized = normalizePaddleSubscription(canonical, stringOrNull(event.occurred_at))
     if (!normalized) {
       safeLog('warn', 'Could not normalize Paddle subscription', { requestId, eventType })
       return

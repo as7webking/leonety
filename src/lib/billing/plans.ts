@@ -72,3 +72,25 @@ export function getPlanRank(plan: AppPlan) {
       return 0
   }
 }
+
+export function compareSubscriptionEntitlement(
+  left: { plan: AppPlan; status: string; current_period_end: string | null },
+  right: { plan: AppPlan; status: string; current_period_end: string | null },
+) {
+  const planRank = getPlanRank(right.plan) - getPlanRank(left.plan)
+  if (planRank !== 0) return planRank
+
+  const leftLimit = getStandardAddonActivationLimit(left.plan, left.status)
+  const rightLimit = getStandardAddonActivationLimit(right.plan, right.status)
+  if (leftLimit !== rightLimit) {
+    if (leftLimit === null) return -1
+    if (rightLimit === null) return 1
+    return rightLimit - leftLimit
+  }
+
+  if (left.current_period_end === right.current_period_end) return 0
+  if (left.current_period_end === null) return -1
+  if (right.current_period_end === null) return 1
+  const endOrder = new Date(right.current_period_end).getTime() - new Date(left.current_period_end).getTime()
+  return Number.isNaN(endOrder) ? 0 : endOrder
+}
