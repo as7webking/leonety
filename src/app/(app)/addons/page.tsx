@@ -8,6 +8,7 @@ import { useI18n } from '@/contexts/i18n-context'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
 import { builtInAddonRegistry, type BuiltInAddonCategory } from '@/lib/addons/registry'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { getAddonActivationKey } from '@/lib/addon-entitlements'
 
 type AddonId = (typeof builtInAddonRegistry)[number]['id']
 type CatalogFilter = 'all' | 'active' | 'inactive' | 'planned'
@@ -46,19 +47,30 @@ export default function AddonsPage() {
     saveError,
     activationLimitReached,
     activationUsage,
+    operationalSelectionRequired,
+    selectedActivationKeys,
+    operationalChoices,
     refresh,
     setEnabled,
+    setOperationalSelection,
   } = useWorkspaceAddons()
   const [pendingAddonId, setPendingAddonId] = useState<string | null>(null)
   const [deactivationTarget, setDeactivationTarget] = useState<AddonId | null>(null)
   const [catalogFilter, setCatalogFilter] = useState<CatalogFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState<BuiltInAddonCategory | 'all'>('all')
   const [search, setSearch] = useState('')
+  const [selectionDraft, setSelectionDraft] = useState<string[]>([])
+  const [selectionSaving, setSelectionSaving] = useState(false)
+  const [selectionError, setSelectionError] = useState(false)
 
   useEffect(() => {
     setDeactivationTarget(null)
     setPendingAddonId(null)
   }, [currentCompanyId])
+
+  useEffect(() => {
+    setSelectionDraft(selectedActivationKeys)
+  }, [selectedActivationKeys, currentCompanyId])
 
   const targetAddon = builtInAddonRegistry.find((addon) => addon.id === deactivationTarget)
   const targetActivation = activations.find((activation) => activation.addonId === deactivationTarget)
@@ -90,6 +102,20 @@ export default function AddonsPage() {
       // The provider exposes the safe localized failure state.
     } finally {
       setPendingAddonId(null)
+    }
+  }
+
+  async function saveOperationalSelection() {
+    setSelectionSaving(true)
+    setSelectionError(false)
+    try {
+      await setOperationalSelection(operationalChoices
+        .filter((choice) => selectionDraft.includes(getAddonActivationKey(choice)))
+        .map(({ workspaceId, addonId }) => ({ workspaceId, addonId })))
+    } catch {
+      setSelectionError(true)
+    } finally {
+      setSelectionSaving(false)
     }
   }
 
@@ -143,6 +169,50 @@ export default function AddonsPage() {
               {t('addons.activationUsage.upgrade')}
             </Link>
           )}
+        </section>
+      )}
+      {currentCompany && !activationLoading && !error && activationUsage && operationalSelectionRequired && (
+        <section className="mb-5 border-b border-amber-300 bg-amber-50 px-4 py-4" aria-labelledby="addon-operational-selection-title">
+          <h2 id="addon-operational-selection-title" className="text-sm font-semibold text-amber-950">{t('addons.entitlementSelection.title')}</h2>
+          <p className="mt-1 text-sm text-amber-900">{t('addons.entitlementSelection.description')}</p>
+          <p className="mt-1 text-xs text-amber-900">{interpolate(t('addons.entitlementSelection.count'), {
+            selected: selectionDraft.length,
+            limit: activationUsage.limit ?? 0,
+          })}</p>
+          <div className="mt-3 divide-y divide-amber-200 border-y border-amber-200">
+            {operationalChoices.map((choice) => {
+              const key = getAddonActivationKey(choice)
+              const checked = selectionDraft.includes(key)
+              const addon = builtInAddonRegistry.find((entry) => entry.id === choice.addonId)
+              const atLimit = activationUsage.limit !== null && selectionDraft.length >= activationUsage.limit
+              return (
+                <label key={key} className="flex min-h-12 items-center gap-3 py-2 text-sm text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={selectionSaving || (!checked && atLimit)}
+                    onChange={(event) => setSelectionDraft((current) => event.target.checked
+                      ? [...current, key]
+                      : current.filter((item) => item !== key))}
+                    className="size-4 shrink-0 accent-slate-900"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{addon ? t(addon.titleKey) : choice.addonId}</span>
+                    <span className="block text-xs text-slate-600">{choice.workspaceName}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+          {selectionError && <p className="mt-2 text-sm text-rose-800" role="alert">{t('addons.entitlementSelection.saveFailed')}</p>}
+          <button
+            type="button"
+            disabled={selectionSaving || selectionDraft.length > (activationUsage.limit ?? 0)}
+            onClick={() => void saveOperationalSelection()}
+            className="mt-3 inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {selectionSaving ? t('addons.entitlementSelection.saving') : t('addons.entitlementSelection.save')}
+          </button>
         </section>
       )}
       <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(10rem,15rem)]">
@@ -219,6 +289,9 @@ export default function AddonsPage() {
                       {t(lifecycleLabelKeys[activation.lifecycle])}
                       {!activation.available && activation.enabled ? ` · ${t('addons.enabledButUnavailable')}` : ''}
                     </p>
+                    {activation.enabled && !activation.operational && (
+                      <p className="mt-1 text-sm text-amber-800" role="status">{t('addons.entitlementSelection.restricted')}</p>
+                    )}
                     {saveError && <p className="mt-2 text-sm text-rose-700" role="alert">{t('addons.saveFailed')}</p>}
                     <div className="mt-3 flex flex-wrap gap-2">
                       {canToggle && (
@@ -247,6 +320,7 @@ export default function AddonsPage() {
               {(() => {
                 const activation = activations.find((item) => item.addonId === addon.id)
                 if (activationLoading || error || !activation) return t('addons.status.unknown')
+                if (activation.enabled && !activation.operational) return t('addons.status.restricted')
                 if (activation.available) return t('addons.status.available')
                 return t(activation.lifecycle === 'unavailable' ? 'addons.status.unavailable' : 'addons.status.planned')
               })()}

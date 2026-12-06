@@ -3,6 +3,9 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { builtInAddonRegistry } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 import { getCashBookActivationError } from '@/lib/cash-book-activation'
+import { resolveAccountAccessForUser } from '@/lib/account-access-server'
+import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
+import { getAddonActivationKey, needsAddonEntitlementSelection } from '@/lib/addon-entitlements'
 
 export async function getCashBookRequestContext(
   workspaceId: string,
@@ -42,5 +45,47 @@ export async function getCashBookRequestContext(
   const activationError = getCashBookActivationError(activation, requireActivationRecord, requireEnabled)
   if (activationError) return activationError
 
-  return { supabase, user: authData.user, company, activation }
+  let operational = activation?.enabled === true
+  let operationalError: 'addon_entitlement_selection_required' | 'addon_restricted_by_entitlement' = 'addon_entitlement_selection_required'
+  if (activation?.enabled) {
+    try {
+      const account = await resolveAccountAccessForUser(authData.user.id, authData.user.email)
+      const limit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
+      const standardIds = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
+        .filter((item) => item.status === 'available' && item.route && item.countsTowardActivationLimit)
+        .map((item) => item.id)
+      if (limit !== null && standardIds.length > 0) {
+        const { data: activeRows, error: activeError } = await supabase.from('workspace_addon_activations')
+          .select('company_id, addon_id').in('company_id', account.companyIds)
+          .in('addon_id', standardIds).eq('enabled', true)
+        if (activeError) throw activeError
+        if (needsAddonEntitlementSelection(activeRows?.length ?? 0, limit)) {
+          const [{ data: state, error: stateError }, { data: choices, error: choicesError }] = await Promise.all([
+            supabase.from('workspace_addon_entitlement_selection_state').select('selected_limit')
+              .eq('owner_id', authData.user.id).maybeSingle<{ selected_limit: number }>(),
+            supabase.from('workspace_addon_entitlement_selections').select('company_id, addon_id')
+              .eq('owner_id', authData.user.id),
+          ])
+          if (stateError || choicesError) throw stateError ?? choicesError
+          const selected = new Set((choices ?? []).map((choice) => getAddonActivationKey({ workspaceId: choice.company_id, addonId: choice.addon_id })))
+          const key = getAddonActivationKey({ workspaceId, addonId: 'kassenbuch-de' })
+          if (state?.selected_limit === limit) {
+            operational = selected.has(key)
+            if (!operational) operationalError = 'addon_restricted_by_entitlement'
+          } else {
+            operational = false
+          }
+        }
+      }
+    } catch {
+      operational = false
+      if (requireEnabled) return { error: 'addon_entitlement_unavailable' as const, status: 503 as const }
+    }
+  }
+
+  if (requireEnabled && !operational) {
+    return { error: operationalError, status: operationalError === 'addon_entitlement_selection_required' ? 409 as const : 403 as const }
+  }
+
+  return { supabase, user: authData.user, company, activation, operational }
 }

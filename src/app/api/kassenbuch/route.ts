@@ -112,6 +112,7 @@ export async function GET(request: Request) {
     workspaceId: parsed.data.workspaceId,
     workspaceName: context.company.name,
     enabled: context.activation?.enabled === true,
+    operational: context.operational,
     controlsAvailable,
     registers: registerSummaries,
     entries,

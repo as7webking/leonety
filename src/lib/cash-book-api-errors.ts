@@ -5,6 +5,12 @@ export interface CashBookRpcErrorLike {
 
 export function cashBookWriteError(error: CashBookRpcErrorLike): { error: string; status: number } {
   const message = error.message ?? ''
+  if (error.code === '42501' && message.toLowerCase().includes('entitlement selection required')) {
+    return { error: 'addon_entitlement_selection_required', status: 409 }
+  }
+  if (error.code === '42501' && message.toLowerCase().includes('restricted by current entitlement')) {
+    return { error: 'addon_restricted_by_entitlement', status: 409 }
+  }
   if (error.code === '42501') return { error: 'workspace_access_denied', status: 403 }
   if (error.code === 'P0002') return { error: 'cash_book_register_not_found', status: 404 }
   if (error.code === '22023') return { error: 'cash_book_invalid_entry', status: 400 }

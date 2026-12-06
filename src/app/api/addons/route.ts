@@ -4,6 +4,7 @@ import { resolveAccountAccessForUser } from '@/lib/account-access-server'
 import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
 import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
+import { getAddonActivationKey, needsAddonEntitlementSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -51,16 +52,62 @@ export async function GET(request: Request) {
     const runtimeRegistry = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
     const standardAddonIds = getEligibleStandardAddonIds(runtimeRegistry)
     const activationLimit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
-    let activeStandardAddonCount = 0
+    let activeRows: { company_id: string; addon_id: string }[] = []
     if (account.companyIds.length > 0 && standardAddonIds.length > 0) {
-      const { count, error: countError } = await createSupabaseAdminClient()
+      const { data: activeData, error: countError } = await createSupabaseAdminClient()
         .from('workspace_addon_activations')
-        .select('addon_id', { count: 'exact', head: true })
+        .select('company_id, addon_id')
         .in('company_id', account.companyIds)
         .in('addon_id', standardAddonIds)
         .eq('enabled', true)
       if (countError) throw countError
-      activeStandardAddonCount = count ?? 0
+      activeRows = activeData ?? []
+    }
+    const activeStandardAddonCount = activeRows.length
+    let selectedKeys: string[] = []
+    let selectionResolved = false
+    if (needsAddonEntitlementSelection(activeStandardAddonCount, activationLimit)) {
+      const admin = createSupabaseAdminClient()
+      const [{ data: selectionState, error: stateError }, { data: selectionRows, error: selectionError }] = await Promise.all([
+        admin.from('workspace_addon_entitlement_selection_state')
+          .select('selected_limit').eq('owner_id', auth.user.id).maybeSingle<{ selected_limit: number }>(),
+        admin.from('workspace_addon_entitlement_selections')
+          .select('company_id, addon_id').eq('owner_id', auth.user.id),
+      ])
+      if (stateError || selectionError) throw stateError ?? selectionError
+      const activeKeys = new Set(activeRows.map((row) => getAddonActivationKey({ workspaceId: row.company_id, addonId: row.addon_id })))
+      selectedKeys = (selectionRows ?? [])
+        .map((row) => getAddonActivationKey({ workspaceId: row.company_id, addonId: row.addon_id }))
+        .filter((key) => activeKeys.has(key))
+      selectionResolved = selectionState?.selected_limit === activationLimit
+      const companyRows = activeStandardAddonCount > 0
+        ? await admin.from('companies').select('id, name').in('id', [...new Set(activeRows.map((row) => row.company_id))])
+        : { data: [], error: null }
+      if (companyRows.error) throw companyRows.error
+      const names = new Map((companyRows.data ?? []).map((company) => [company.id, company.name]))
+      const operationalKeys = resolveOperationalAddonKeys(activeRows.map((row) => ({ workspaceId: row.company_id, addonId: row.addon_id })), activationLimit, selectionResolved ? selectedKeys : [])
+      const operationalChoices = activeRows.map((row) => ({
+        workspaceId: row.company_id,
+        workspaceName: names.get(row.company_id) ?? '',
+        addonId: row.addon_id,
+        selected: operationalKeys.has(getAddonActivationKey({ workspaceId: row.company_id, addonId: row.addon_id })),
+      }))
+      const currentOperationalIds = operationalChoices
+        .filter((choice) => choice.workspaceId === parsedWorkspaceId.data && choice.selected)
+        .map((choice) => choice.addonId)
+      const currentStates = new Set(currentOperationalIds)
+      const activationsWithEntitlement = resolveWorkspaceAddonActivationStates(data ?? [], runtimeRegistry).map((activation) => ({
+        ...activation,
+        canManage: true,
+        operational: !activation.enabled || !activation.available || currentStates.has(activation.addonId),
+      }))
+      return NextResponse.json({
+        workspaceId: parsedWorkspaceId.data,
+        activations: activationsWithEntitlement,
+        enabledAddonIds: activationsWithEntitlement.filter((activation) => activation.canOpen).map((activation) => activation.addonId),
+        activationUsage: { limit: activationLimit, used: activeStandardAddonCount, remaining: Math.max(0, (activationLimit ?? 0) - activeStandardAddonCount) },
+        operationalSelection: { required: true, resolved: selectionResolved, selectedKeys, choices: operationalChoices },
+      }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
     const activationUsage = {
       limit: activationLimit,
@@ -70,6 +117,7 @@ export async function GET(request: Request) {
     const activations = resolveWorkspaceAddonActivationStates(data ?? [], runtimeRegistry).map((activation) => ({
       ...activation,
       canManage: true,
+      operational: true,
     }))
 
     return NextResponse.json({
@@ -77,6 +125,7 @@ export async function GET(request: Request) {
       activations,
       enabledAddonIds: activations.filter((activation) => activation.canOpen).map((activation) => activation.addonId),
       activationUsage,
+      operationalSelection: { required: false, resolved: true, selectedKeys: [], choices: [] },
     }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('[addons] activation read failed', { message: error instanceof Error ? error.message : 'Unknown error' })
@@ -105,7 +154,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'addon_not_available' }, { status: 409 })
     }
 
-    const account = await resolveAccountAccessForUser(auth.user.id, auth.user.email, { readOnly: true })
+    const account = await resolveAccountAccessForUser(auth.user.id, auth.user.email)
     if (!account.companyIds.includes(parsed.data.workspaceId)) {
       return NextResponse.json({ error: 'workspace_access_denied' }, { status: 403 })
     }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { AlertCircle, Archive, ChevronLeft, ChevronRight, Download, Eye, Pencil, Plus, Printer, Upload } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
@@ -174,6 +175,9 @@ function toDomainEntry(row: EntryRecord, currency: string): CashBookEntry {
 
 function cashBookErrorKey(error: string) {
   switch (error) {
+    case 'addon_entitlement_selection_required': return 'addons.entitlementSelection.restricted'
+    case 'addon_restricted_by_entitlement': return 'addons.entitlementSelection.restricted'
+    case 'addon_entitlement_unavailable': return 'cashBook.writeError'
     case 'cash_book_period_closed': return 'cashBook.periodClosed'
     case 'cash_book_invalid_date': return 'cashBook.invalidDate'
     case 'cash_book_negative_balance': return 'cashBook.negativeBalance'
@@ -207,6 +211,7 @@ export default function CashBookAddonPage() {
   const [receiptAttachmentsAvailable, setReceiptAttachmentsAvailable] = useState(false)
   const [selectedRegisterId, setSelectedRegisterId] = useState('')
   const [enabled, setEnabled] = useState(false)
+  const [canOperate, setCanOperate] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -306,6 +311,7 @@ export default function CashBookAddonPage() {
       if (workspaceIdRef.current !== workspaceId || registerRequestRef.current !== requestId) return
       setRegisters(result.registers ?? [])
       setEnabled(result.enabled === true)
+      setCanOperate(result.operational === true)
       setControlsAvailable(result.controlsAvailable === true)
       setSelectedRegisterId((current) => (result.registers ?? []).some((item: RegisterRecord) => item.id === current)
         ? current
@@ -326,6 +332,7 @@ export default function CashBookAddonPage() {
       setReceiptAttachments([])
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
+      setCanOperate(false)
       setError('load')
     } finally {
       if (workspaceIdRef.current === workspaceId && registerRequestRef.current === requestId) setLoading(false)
@@ -360,6 +367,7 @@ export default function CashBookAddonPage() {
       setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
       setControlsAvailable(result.controlsAvailable === true)
       setEnabled(result.enabled === true)
+      setCanOperate(result.operational === true)
     } catch {
       if (workspaceIdRef.current !== workspaceId || entriesRequestRef.current !== requestId) return
       setEntries([])
@@ -369,6 +377,7 @@ export default function CashBookAddonPage() {
       setReceiptAttachments([])
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
+      setCanOperate(false)
       setError('load')
     } finally {
       if (workspaceIdRef.current === workspaceId && entriesRequestRef.current === requestId) setLoading(false)
@@ -386,6 +395,7 @@ export default function CashBookAddonPage() {
     setControlsAvailable(false)
     setSelectedRegisterId('')
     setEnabled(false)
+    setCanOperate(false)
     setError('')
     setMessage('')
     setRegisterName('')
@@ -570,7 +580,7 @@ export default function CashBookAddonPage() {
       closedBy: selectedClosureForPrint.closed_by,
     }
     : null
-  const canPost = Boolean(enabled && selectedRegister?.active && !pending)
+  const canPost = Boolean(canOperate && selectedRegister?.active && !pending)
 
   function getIdempotencyKey(scope: string, signature: string) {
     return getCashBookIdempotencyKey(
@@ -910,11 +920,15 @@ export default function CashBookAddonPage() {
       {error && <div className="my-3 flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert"><span className="flex items-center gap-2"><AlertCircle className="h-4 w-4" />{t(cashBookErrorKey(error))}</span>{error === 'load' && <Button variant="outline" onClick={retry}>{t('addons.retry')}</Button>}</div>}
       {message && <p className="my-3 text-sm text-emerald-700" role="status">{t('cashBook.saved')}</p>}
       {currentCompany && !enabled && !error && <p className="my-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" role="status">{t('cashBook.disabledReadOnly')}</p>}
+      {currentCompany && enabled && !canOperate && !error && <p className="my-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+        <span>{t('addons.entitlementSelection.restricted')}</span>
+        <Link href="/app/addons" className="min-h-9 inline-flex items-center font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-900">{t('addons.entitlementSelection.manage')}</Link>
+      </p>}
 
       <section className="mb-8 border-b border-slate-200 pb-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-950">{t('cashBook.registers')}</h2>
-          {enabled && currentCompany && <Button type="button" onClick={openCreateRegister}><Plus aria-hidden="true" />{t('cashBook.addRegister')}</Button>}
+          {canOperate && currentCompany && <Button type="button" onClick={openCreateRegister}><Plus aria-hidden="true" />{t('cashBook.addRegister')}</Button>}
         </div>
         {registers.length === 0 && currentCompany && !loading && !error && <p className="text-sm text-slate-600">{t('cashBook.emptyRegisters')}</p>}
         {registers.length > 0 && <>
@@ -933,7 +947,7 @@ export default function CashBookAddonPage() {
                     <span className="block break-words font-semibold text-slate-950">{register.name}</span>
                     <span className="mt-1 block text-xs text-slate-600">{register.currency} · {t(register.active ? 'cashBook.active' : 'cashBook.archived')}</span>
                   </button>
-                  {enabled && <Button type="button" variant="outline" size="sm" onClick={() => openEditRegister(register)} aria-label={`${t('cashBook.editRegister')}: ${register.name}`}><Pencil aria-hidden="true" />{t('cashBook.editRegister')}</Button>}
+                  {canOperate && <Button type="button" variant="outline" size="sm" onClick={() => openEditRegister(register)} aria-label={`${t('cashBook.editRegister')}: ${register.name}`}><Pencil aria-hidden="true" />{t('cashBook.editRegister')}</Button>}
                 </div>
                 {register.description && <p className="mt-2 break-words text-sm text-slate-600">{register.description}</p>}
                 <dl className="mt-3 grid gap-1 text-sm">
@@ -941,7 +955,7 @@ export default function CashBookAddonPage() {
                   {register.opening_date && <div className="flex justify-between gap-3"><dt className="text-slate-600">{t('cashBook.openingDate')}</dt><dd className="whitespace-nowrap text-slate-800">{formatDate(register.opening_date, intlLocale)}</dd></div>}
                   {register.closed_through_date && <div className="flex justify-between gap-3"><dt className="text-slate-600">{t('cashBook.closedThrough')}</dt><dd className="whitespace-nowrap text-slate-800">{formatDate(register.closed_through_date, intlLocale)}</dd></div>}
                 </dl>
-                {enabled && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => register.active ? setArchiveTarget(register) : void toggleRegister(register)} disabled={pending}>
+                {canOperate && <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => register.active ? setArchiveTarget(register) : void toggleRegister(register)} disabled={pending}>
                   <Archive aria-hidden="true" />{t(register.active ? 'cashBook.archiveRegister' : 'cashBook.reactivateRegister')}
                 </Button>}
               </li>
@@ -1002,7 +1016,7 @@ export default function CashBookAddonPage() {
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
           </dl>}
           {controlsAvailable && <section className="mb-7 grid gap-5 border-y border-slate-200 py-5">
-            {enabled && selectedRegister.active && <form onSubmit={saveCashCount} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {canOperate && selectedRegister.active && <form onSubmit={saveCashCount} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="sm:col-span-2 lg:col-span-4">
                 <h2 className="text-base font-semibold text-slate-950">{t('cashBook.countTitle')}</h2>
                 <p className="mt-1 text-sm text-slate-600">{t('cashBook.countNoAdjustment')}</p>
@@ -1036,7 +1050,7 @@ export default function CashBookAddonPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => setPrintReconciliationId(item.id)}><Printer aria-hidden="true" />{t('cashBook.printCount')}</Button>
                   {adjustment && <span className="self-center text-sm text-slate-700">{t('cashBook.adjustmentPosted')}: {formatCashBookAmount(adjustment.amount_minor, selectedRegister.currency, intlLocale)} · {adjustment.ledger_entry_id}</span>}
-                  {!adjustment && item.discrepancy_minor !== '0' && enabled && selectedRegister.active && <Button type="button" variant="outline" size="sm" onClick={() => {
+                  {!adjustment && item.discrepancy_minor !== '0' && canOperate && selectedRegister.active && <Button type="button" variant="outline" size="sm" onClick={() => {
                     setAdjustmentTargetId(item.id)
                     setAdjustmentDate('')
                     setAdjustmentDescription('')
@@ -1054,7 +1068,7 @@ export default function CashBookAddonPage() {
               </article>})}
             </div>
 
-            {enabled && selectedRegister.active && <form className="grid gap-3 border-t border-slate-200 pt-5 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); setConfirmClosePeriod(true) }}>
+            {canOperate && selectedRegister.active && <form className="grid gap-3 border-t border-slate-200 pt-5 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); setConfirmClosePeriod(true) }}>
               <div className="sm:col-span-2 lg:col-span-4"><h2 className="text-base font-semibold text-slate-950">{t('cashBook.closingHistory')}</h2></div>
               <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={periodType} onChange={(event) => { setPeriodType(event.target.value as 'daily' | 'monthly'); setPeriodValue(''); setPeriodReconciliationId('') }}><option value="daily">{t('cashBook.dailyClose')}</option><option value="monthly">{t('cashBook.monthlyClose')}</option></select></label>
               <label className={labelClass}>{periodType === 'daily' ? t('cashBook.periodEnd') : t('cashBook.monthlyClose')}<input className={inputClass} type={periodType === 'daily' ? 'date' : 'month'} value={periodValue} max={periodType === 'daily' ? localDate() : localMonth()} onChange={(event) => { setPeriodValue(event.target.value); setPeriodReconciliationId('') }} required /></label>
@@ -1105,7 +1119,7 @@ export default function CashBookAddonPage() {
                 <td className="whitespace-nowrap p-2">{row.entry.receiptNumber ?? ''}</td>
                 <td className="p-2">{row.entry.receiptReference ?? ''}</td>
                 <td className="p-2"><div className="flex flex-wrap gap-1">
-                  {enabled && (row.entry.kind === 'income' || row.entry.kind === 'expense') && !balance.rows.some((item) => item.entry.reversesEntryId === row.entry.id) && <Button type="button" variant="outline" size="sm" onClick={() => {
+                  {canOperate && (row.entry.kind === 'income' || row.entry.kind === 'expense') && !balance.rows.some((item) => item.entry.reversesEntryId === row.entry.id) && <Button type="button" variant="outline" size="sm" onClick={() => {
                     setCorrectionTarget(entries.find((entry) => entry.id === row.entry.id) ?? null)
                     setCorrectionKind(row.entry.kind === 'expense' ? 'expense' : 'income')
                     setCorrectionAmount(cashBookMinorToInput(Math.abs(row.signedAmountMinor), selectedRegister.currency))
@@ -1118,7 +1132,7 @@ export default function CashBookAddonPage() {
                     <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}`} target="_blank" rel="noreferrer"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.viewReceipt')}</a>
                     <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}&download=1`}><Download className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.downloadReceipt')}</a>
                   </span>)}
-                  {enabled && selectedRegister.active && receiptAttachmentsAvailable && !receiptAttachments.some((attachment) => attachment.entry_id === row.entry.id) && <>
+                  {canOperate && selectedRegister.active && receiptAttachmentsAvailable && !receiptAttachments.some((attachment) => attachment.entry_id === row.entry.id) && <>
                     <input id={`cash-book-receipt-${row.entry.id}`} className="sr-only" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label={`${t('cashBook.uploadReceipt')}: ${row.entry.description}`} disabled={pending} onChange={(event) => void uploadReceipt(row.entry.id, event.currentTarget.files?.[0], event.currentTarget)} />
                     <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => document.getElementById(`cash-book-receipt-${row.entry.id}`)?.click()}><Upload className="h-4 w-4" aria-hidden="true" />{t('cashBook.uploadReceipt')}</Button>
                   </>}

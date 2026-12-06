@@ -47,6 +47,14 @@ test('catalog UX strings and activation-slot labels exist in all seven locales',
     'addons.activationUsage.remaining',
     'addons.activationUsage.full',
     'addons.activationUsage.upgrade',
+    'addons.entitlementSelection.title',
+    'addons.entitlementSelection.description',
+    'addons.entitlementSelection.count',
+    'addons.entitlementSelection.save',
+    'addons.entitlementSelection.saving',
+    'addons.entitlementSelection.saveFailed',
+    'addons.entitlementSelection.restricted',
+    'addons.entitlementSelection.manage',
   ] as const
   for (const locale of ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const) {
     for (const key of keys) assert.ok(addonFoundationDictionaries[locale][key].trim(), `${locale} missing ${key}`)

@@ -5,6 +5,8 @@ import { cashBookWriteError } from './cash-book-api-errors.ts'
 
 test('cash-book RPC failures map to safe client messages and useful HTTP status codes', () => {
   assert.deepEqual(cashBookWriteError({ code: '42501' }), { error: 'workspace_access_denied', status: 403 })
+  assert.deepEqual(cashBookWriteError({ code: '42501', message: 'Addon entitlement selection required' }), { error: 'addon_entitlement_selection_required', status: 409 })
+  assert.deepEqual(cashBookWriteError({ code: '42501', message: 'Addon restricted by current entitlement' }), { error: 'addon_restricted_by_entitlement', status: 409 })
   assert.deepEqual(cashBookWriteError({ code: '23514', message: 'Posting would create a negative balance' }), { error: 'cash_book_negative_balance', status: 409 })
   assert.deepEqual(cashBookWriteError({ code: '23514', message: 'balance out-of-range' }), { error: 'cash_book_balance_out_of_range', status: 409 })
   assert.deepEqual(cashBookWriteError({ code: '23514', message: 'entry date is before opening' }), { error: 'cash_book_invalid_date', status: 409 })
