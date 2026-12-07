@@ -5,13 +5,13 @@ import { buildCashBookCsv, sanitizeCashBookCsvText } from './cash-book-export.ts
 import type { CashBookPrintModel } from './cash-book-print.ts'
 
 const labels = Object.fromEntries([
-  'company register currency periodStart periodEnd openingBalance totalIncome totalExpenses closingBalance income expenses date balance text receiptNumber receiptReference correctionReference correctionReason attachments',
+  'company register currency periodStart periodEnd openingBalance totalIncome totalExpenses totalTransferIn totalTransferOut closingBalance income expenses date balance text receiptNumber receiptReference correctionReference correctionReason attachments',
 ].join(' ').split(' ').map((key) => [key, key])) as unknown as Parameters<typeof buildCashBookCsv>[1]
 
 const model: CashBookPrintModel = {
   workspaceName: 'Safe workspace', registerName: 'Front desk', currency: 'EUR',
   periodStart: '2026-01-01', periodEnd: '2026-01-31', openingBalanceMinor: 12345,
-  incomeTotalMinor: '2500', expenseTotalMinor: '100', closingBalanceMinor: 14745,
+  incomeTotalMinor: '2500', expenseTotalMinor: '100', transferInTotalMinor: '4500', transferOutTotalMinor: '200', closingBalanceMinor: 14745,
   rows: [
     { id: '1', date: '2026-01-03', incomeMinor: 2500, expenseMinor: null, balanceMinor: 14845, text: '=HYPERLINK("https://x")', receiptNumber: null, receiptReference: 'ref', correctionReference: null, correctionReason: null, receiptAttachments: ['receipt.pdf'] },
     { id: '2', date: '2026-01-04', incomeMinor: null, expenseMinor: 100, balanceMinor: 14745, text: 'Cash expense', receiptNumber: null, receiptReference: null, correctionReference: 'entry-1', correctionReason: 'Correction', receiptAttachments: [] },
@@ -23,6 +23,8 @@ test('CSV exports report metadata and every row in the selected-period model', (
   assert.match(csv, /^\ufeffcompany,Safe workspace/)
   assert.match(csv, /openingBalance,123\.45/)
   assert.match(csv, /totalExpenses,1\.00/)
+  assert.match(csv, /totalTransferIn,45\.00/)
+  assert.match(csv, /totalTransferOut,2\.00/)
   assert.match(csv, /receipt\.pdf/)
   assert.match(csv, /entry-1/)
   assert.equal((csv.match(/2026-01-0[34]/g) ?? []).length, 2)

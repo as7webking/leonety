@@ -63,6 +63,7 @@ export interface CashBookEntry {
   description: string
   idempotencyKey: string
   sourceKey?: string | null
+  transferId?: string | null
   receiptReference?: string | null
   receiptNumber?: string | null
   paymentMethod?: string | null
@@ -126,6 +127,7 @@ function sameIdempotentRequest(left: CashBookEntry, right: CashBookEntry) {
     && left.amountMinor === right.amountMinor
     && left.description === right.description
     && (left.sourceKey ?? null) === (right.sourceKey ?? null)
+    && (left.transferId ?? null) === (right.transferId ?? null)
     && (left.receiptReference ?? null) === (right.receiptReference ?? null)
     && (left.receiptNumber ?? null) === (right.receiptNumber ?? null)
     && (left.paymentMethod ?? null) === (right.paymentMethod ?? null)

@@ -5,6 +5,9 @@ export interface CashBookRpcErrorLike {
 
 export function cashBookWriteError(error: CashBookRpcErrorLike): { error: string; status: number } {
   const message = error.message ?? ''
+  if (message.toLowerCase().includes('transfer currencies must match')) {
+    return { error: 'cash_book_transfer_currency_mismatch', status: 400 }
+  }
   if (error.code === '42501' && message.toLowerCase().includes('entitlement selection required')) {
     return { error: 'addon_entitlement_selection_required', status: 409 }
   }

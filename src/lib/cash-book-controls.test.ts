@@ -35,10 +35,10 @@ test('period snapshots separate opening, net income, expenses and closing balanc
   ]
   const balance = buildCashBookBalance(register, rows)
   assert.deepEqual(buildCashBookPeriodSnapshot(balance, rows, '2026-03-01', '2026-03-01', '2026-03-31'), {
-    openingBalanceMinor: '50000', incomeTotalMinor: '2000', expenseTotalMinor: '500', closingBalanceMinor: '51500',
+    openingBalanceMinor: '50000', incomeTotalMinor: '2000', expenseTotalMinor: '500', transferInTotalMinor: '0', transferOutTotalMinor: '0', closingBalanceMinor: '51500',
   })
   assert.deepEqual(buildCashBookPeriodSnapshot(balance, rows, '2026-03-01', '2026-04-01', '2026-04-30'), {
-    openingBalanceMinor: '51500', incomeTotalMinor: '1000', expenseTotalMinor: '0', closingBalanceMinor: '52500',
+    openingBalanceMinor: '51500', incomeTotalMinor: '1000', expenseTotalMinor: '0', transferInTotalMinor: '0', transferOutTotalMinor: '0', closingBalanceMinor: '52500',
   })
 })
 
@@ -49,7 +49,7 @@ test('a first monthly period may contain a mid-month confirmed register opening'
   ]
   const balance = buildCashBookBalance(register, rows)
   assert.deepEqual(buildCashBookPeriodSnapshot(balance, rows, '2026-03-15', '2026-03-01', '2026-03-31'), {
-    openingBalanceMinor: '10000', incomeTotalMinor: '500', expenseTotalMinor: '0', closingBalanceMinor: '10500',
+    openingBalanceMinor: '10000', incomeTotalMinor: '500', expenseTotalMinor: '0', transferInTotalMinor: '0', transferOutTotalMinor: '0', closingBalanceMinor: '10500',
   })
 })
 
@@ -65,6 +65,20 @@ test('reversals adjust the original income or expense bucket without changing hi
   ]
   const balance = buildCashBookBalance(register, rows)
   assert.deepEqual(buildCashBookPeriodSnapshot(balance, rows, '2026-03-01', '2026-03-01', '2026-03-31'), {
-    openingBalanceMinor: '10000', incomeTotalMinor: '0', expenseTotalMinor: '100', closingBalanceMinor: '9900',
+    openingBalanceMinor: '10000', incomeTotalMinor: '0', expenseTotalMinor: '100', transferInTotalMinor: '0', transferOutTotalMinor: '0', closingBalanceMinor: '9900',
+  })
+})
+
+test('internal transfers stay out of income and expense totals while reconciling the register balance', () => {
+  const rows = [
+    entry({ id: 'open', kind: 'opening', date: '2026-03-01', amountMinor: 10000, openingConfirmed: true, paymentMethod: null }),
+    entry({ id: 'transfer-out', kind: 'expense', date: '2026-03-05', amountMinor: 2500, transferId: 'transfer-1' }),
+    entry({ id: 'transfer-in', kind: 'income', date: '2026-03-05', amountMinor: 2500, transferId: 'transfer-2' }),
+    entry({ id: 'income', kind: 'income', date: '2026-03-06', amountMinor: 500 }),
+  ]
+  const balance = buildCashBookBalance(register, rows)
+  assert.deepEqual(buildCashBookPeriodSnapshot(balance, rows, '2026-03-01', '2026-03-01', '2026-03-31'), {
+    openingBalanceMinor: '10000', incomeTotalMinor: '500', expenseTotalMinor: '0',
+    transferInTotalMinor: '2500', transferOutTotalMinor: '2500', closingBalanceMinor: '10500',
   })
 })

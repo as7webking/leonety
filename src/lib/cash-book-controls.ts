@@ -4,6 +4,8 @@ export interface CashBookPeriodSnapshot {
   openingBalanceMinor: string
   incomeTotalMinor: string
   expenseTotalMinor: string
+  transferInTotalMinor: string
+  transferOutTotalMinor: string
   closingBalanceMinor: string
 }
 
@@ -64,27 +66,36 @@ export function buildCashBookPeriodSnapshot(
   const effectiveStart = periodStart < openingDate ? openingDate : periodStart
   let income = BigInt(0)
   let expenses = BigInt(0)
+  let transferIn = BigInt(0)
+  let transferOut = BigInt(0)
   let closing = BigInt(0)
 
   for (const row of balance.rows) {
     if (row.entry.date <= periodEnd) closing = BigInt(row.balanceMinor)
     if (row.entry.date < effectiveStart || row.entry.date > periodEnd) continue
-    if (row.entry.kind === 'income') income += BigInt(row.entry.amountMinor)
-    if (row.entry.kind === 'expense') expenses += BigInt(row.entry.amountMinor)
-    if (row.entry.kind === 'reversal') {
+    if (row.entry.transferId) {
+      if (row.entry.kind === 'income') transferIn += BigInt(row.entry.amountMinor)
+      if (row.entry.kind === 'expense') transferOut += BigInt(row.entry.amountMinor)
+    } else if (row.entry.kind === 'income') income += BigInt(row.entry.amountMinor)
+    else if (row.entry.kind === 'expense') expenses += BigInt(row.entry.amountMinor)
+    else if (row.entry.kind === 'reversal') {
       const original = byId.get(row.entry.reversesEntryId ?? '')
-      if (original?.kind === 'income') income -= BigInt(row.entry.amountMinor)
-      if (original?.kind === 'expense') expenses -= BigInt(row.entry.amountMinor)
+      if (!original?.transferId && original?.kind === 'income') income -= BigInt(row.entry.amountMinor)
+      if (!original?.transferId && original?.kind === 'expense') expenses -= BigInt(row.entry.amountMinor)
+      if (original?.transferId && original.kind === 'income') transferIn -= BigInt(row.entry.amountMinor)
+      if (original?.transferId && original.kind === 'expense') transferOut -= BigInt(row.entry.amountMinor)
     }
   }
 
-  if (periodOpening + income - expenses !== closing) {
+  if (periodOpening + income - expenses + transferIn - transferOut !== closing) {
     throw new Error('cash_book_period_totals_inconsistent')
   }
   return {
     openingBalanceMinor: periodOpening.toString(),
     incomeTotalMinor: income.toString(),
     expenseTotalMinor: expenses.toString(),
+    transferInTotalMinor: transferIn.toString(),
+    transferOutTotalMinor: transferOut.toString(),
     closingBalanceMinor: closing.toString(),
   }
 }

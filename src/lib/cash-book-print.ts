@@ -23,6 +23,8 @@ export interface CashBookPrintModel {
   openingBalanceMinor: number
   incomeTotalMinor: string
   expenseTotalMinor: string
+  transferInTotalMinor: string
+  transferOutTotalMinor: string
   closingBalanceMinor: number
   rows: CashBookPrintRow[]
 }
@@ -36,6 +38,8 @@ export interface PeriodClosurePrintModel {
   openingBalanceMinor: string
   incomeTotalMinor: string
   expenseTotalMinor: string
+  transferInTotalMinor: string
+  transferOutTotalMinor: string
   closingBalanceMinor: string
   reconciliationStatus: 'not_reconciled' | 'matched' | 'discrepancy'
   closedAt: string
@@ -68,6 +72,8 @@ export function buildCashBookPrintModel(params: {
   let closingBalanceMinor = 0
   let incomeTotalMinor = BigInt(0)
   let expenseTotalMinor = BigInt(0)
+  let transferInTotalMinor = BigInt(0)
+  let transferOutTotalMinor = BigInt(0)
   const rows: CashBookPrintRow[] = []
 
   for (const row of balance.rows) {
@@ -79,8 +85,13 @@ export function buildCashBookPrintModel(params: {
     const incomeMinor = !isOpening && row.signedAmountMinor > 0 ? row.signedAmountMinor : null
     const expenseMinor = !isOpening && row.signedAmountMinor < 0 ? Math.abs(row.signedAmountMinor) : null
     const receipt = row.entry.receiptReference?.trim() || null
-    if (incomeMinor !== null) incomeTotalMinor += BigInt(incomeMinor)
-    if (expenseMinor !== null) expenseTotalMinor += BigInt(expenseMinor)
+    if (row.entry.transferId) {
+      if (incomeMinor !== null) transferInTotalMinor += BigInt(incomeMinor)
+      if (expenseMinor !== null) transferOutTotalMinor += BigInt(expenseMinor)
+    } else {
+      if (incomeMinor !== null) incomeTotalMinor += BigInt(incomeMinor)
+      if (expenseMinor !== null) expenseTotalMinor += BigInt(expenseMinor)
+    }
 
     rows.push({
       id: row.entry.id,
@@ -106,6 +117,8 @@ export function buildCashBookPrintModel(params: {
     openingBalanceMinor,
     incomeTotalMinor: incomeTotalMinor.toString(),
     expenseTotalMinor: expenseTotalMinor.toString(),
+    transferInTotalMinor: transferInTotalMinor.toString(),
+    transferOutTotalMinor: transferOutTotalMinor.toString(),
     closingBalanceMinor,
     rows,
   }

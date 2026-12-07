@@ -15,7 +15,7 @@ export function parseCashBookAmount(value: string, currency: string): number {
   return Number(minor)
 }
 
-export function cashBookMinorToInput(amountMinor: number, currency: string) {
+export function cashBookMinorToInput(amountMinor: number | string, currency: string) {
   const digits = cashBookCurrencyDigits(currency)
   const minor = BigInt(amountMinor)
   const scale = BigInt(10) ** BigInt(digits)

@@ -51,19 +51,37 @@ export async function GET(request: Request) {
   let reconciliationAdjustments: Record<string, unknown>[] = []
   let periodClosures: Record<string, unknown>[] = []
   let receiptAttachments: Record<string, unknown>[] = []
+  let transfers: Record<string, unknown>[] = []
+  let transfersAvailable = true
   let controlsAvailable = true
   let receiptAttachmentsAvailable = true
   if (parsed.data.registerId) {
     const register = registerSummaries.find((item) => item.id === parsed.data.registerId)
     if (!register) return NextResponse.json({ error: 'register_not_found' }, { status: 404 })
-    const { data, error } = await context.supabase
+    type EntryReadResult = {
+      data: (Record<string, unknown> & { amount_minor: string | number })[] | null
+      error: { code?: string; message?: string } | null
+    }
+    let entryResult = await context.supabase
       .from('cash_book_entries')
-      .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason')
+      .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason, transfer_id')
       .eq('company_id', parsed.data.workspaceId)
       .eq('register_id', parsed.data.registerId)
       .order('entry_date', { ascending: true })
       .order('created_at', { ascending: true })
-      .order('id', { ascending: true })
+      .order('id', { ascending: true }) as unknown as EntryReadResult
+    if (entryResult.error?.code === '42703' && entryResult.error.message?.includes('transfer_id')) {
+      transfersAvailable = false
+      entryResult = await context.supabase
+        .from('cash_book_entries')
+        .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason')
+        .eq('company_id', parsed.data.workspaceId)
+        .eq('register_id', parsed.data.registerId)
+        .order('entry_date', { ascending: true })
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true }) as unknown as EntryReadResult
+    }
+    const { data, error } = entryResult
     if (error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
     if ((data ?? []).some((entry) => {
       try {
@@ -75,7 +93,7 @@ export async function GET(request: Request) {
     })) return NextResponse.json({ error: 'cash_book_amount_out_of_range' }, { status: 503 })
     entries = data ?? []
 
-    const [reconciliationResult, adjustmentResult, closureResult, receiptResult] = await Promise.all([
+    const [reconciliationResult, adjustmentResult, closureResult, receiptResult, transferResult] = await Promise.all([
       context.supabase.from('cash_book_reconciliations')
         .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
@@ -85,16 +103,24 @@ export async function GET(request: Request) {
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('created_at', { ascending: false }).order('id', { ascending: false }),
       context.supabase.from('cash_book_period_closures')
-        .select('id, company_id, register_id, period_type, period_start, period_end, opening_balance_minor, income_total_minor, expense_total_minor, closing_balance_minor, reconciliation_id, reconciliation_status, closed_at, closed_by, idempotency_key')
+        .select('id, company_id, register_id, period_type, period_start, period_end, opening_balance_minor, income_total_minor, expense_total_minor, transfer_in_total_minor, transfer_out_total_minor, closing_balance_minor, reconciliation_id, reconciliation_status, closed_at, closed_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('period_start', { ascending: false }).order('closed_at', { ascending: false }).order('id', { ascending: false }),
       context.supabase.from('cash_book_receipt_attachments')
         .select('id, company_id, register_id, entry_id, original_filename, content_type, size_bytes, uploaded_at, uploaded_by')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('uploaded_at', { ascending: false }).order('id', { ascending: false }),
+      context.supabase.from('cash_book_transfers')
+        .select('id, company_id, source_register_id, destination_register_id, transfer_date, amount_minor, description, receipt_reference, created_at, created_by, idempotency_key, outgoing_entry_id, incoming_entry_id, reversal_of_transfer_id, correction_reason')
+        .eq('company_id', parsed.data.workspaceId)
+        .or(`source_register_id.eq.${parsed.data.registerId},destination_register_id.eq.${parsed.data.registerId}`)
+        .order('transfer_date', { ascending: false }).order('created_at', { ascending: false }),
     ])
     const migrationMissing = (error: { code?: string } | null) => error?.code === '42P01' || error?.code === 'PGRST205'
-    if (migrationMissing(reconciliationResult.error) || migrationMissing(adjustmentResult.error) || migrationMissing(closureResult.error)) {
+    const transferClosureColumnsMissing = closureResult.error?.code === '42703'
+      && /transfer_(in|out)_total_minor/.test(closureResult.error.message ?? '')
+    if (migrationMissing(reconciliationResult.error) || migrationMissing(adjustmentResult.error)
+      || migrationMissing(closureResult.error) || transferClosureColumnsMissing) {
       controlsAvailable = false
     } else if (reconciliationResult.error || adjustmentResult.error || closureResult.error) {
       return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
@@ -106,6 +132,9 @@ export async function GET(request: Request) {
     if (migrationMissing(receiptResult.error)) receiptAttachmentsAvailable = false
     else if (receiptResult.error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
     else receiptAttachments = receiptResult.data ?? []
+    if (transferResult.error?.code === '42P01' || transferResult.error?.code === 'PGRST205') transfersAvailable = false
+    else if (transferResult.error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
+    else transfers = transferResult.data ?? []
   }
 
   return NextResponse.json({
@@ -121,5 +150,7 @@ export async function GET(request: Request) {
     periodClosures,
     receiptAttachments,
     receiptAttachmentsAvailable,
+    transfers,
+    transfersAvailable,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
 }

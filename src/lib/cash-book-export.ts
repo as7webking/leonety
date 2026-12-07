@@ -11,6 +11,8 @@ export interface CashBookCsvLabels {
   openingBalance: string
   totalIncome: string
   totalExpenses: string
+  totalTransferIn: string
+  totalTransferOut: string
   closingBalance: string
   income: string
   expenses: string
@@ -60,6 +62,8 @@ export function buildCashBookCsv(model: CashBookPrintModel, labels: CashBookCsvL
     [labels.openingBalance, decimalAmount(model.openingBalanceMinor, model.currency)],
     [labels.totalIncome, decimalAmount(model.incomeTotalMinor, model.currency)],
     [labels.totalExpenses, decimalAmount(model.expenseTotalMinor, model.currency)],
+    [labels.totalTransferIn, decimalAmount(model.transferInTotalMinor, model.currency)],
+    [labels.totalTransferOut, decimalAmount(model.transferOutTotalMinor, model.currency)],
     [labels.closingBalance, decimalAmount(model.closingBalanceMinor, model.currency)],
     [],
   )
