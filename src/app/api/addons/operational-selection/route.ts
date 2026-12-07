@@ -4,6 +4,7 @@ import { resolveAccountAccessForUser } from '@/lib/account-access-server'
 import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
 import { builtInAddonRegistry, hasRequiredAddonPermissions } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
+import { getEligibleStandardAddonIds } from '@/lib/addon-entitlements'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -30,10 +31,11 @@ export async function PUT(request: Request) {
     if (activationLimit === null) return NextResponse.json({ error: 'addon_selection_not_required' }, { status: 409 })
 
     const runtimeRegistry = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
-    const eligibleIds = new Set<string>(runtimeRegistry
-      .filter((addon) => addon.status === 'available' && addon.route && addon.countsTowardActivationLimit
-        && hasRequiredAddonPermissions(addon, ['workspace:owner']))
-      .map((addon) => addon.id))
+    const eligibleIds = new Set<string>(getEligibleStandardAddonIds(runtimeRegistry)
+      .filter((addonId) => {
+        const addon = runtimeRegistry.find((entry) => entry.id === addonId)
+        return addon !== undefined && hasRequiredAddonPermissions(addon, ['workspace:owner'])
+      }))
     if (parsed.data.selected.some((item) => !account.companyIds.includes(item.workspaceId) || !eligibleIds.has(item.addonId))) {
       return NextResponse.json({ error: 'addon_selection_invalid_scope' }, { status: 403 })
     }

@@ -4,7 +4,7 @@ import { resolveAccountAccessForUser } from '@/lib/account-access-server'
 import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
 import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
-import { getAddonActivationKey, needsAddonEntitlementSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
+import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -16,12 +16,6 @@ const activationSchema = z.object({
   addonId: z.string().min(1).max(80),
   enabled: z.boolean(),
 })
-
-function getEligibleStandardAddonIds(registry: typeof builtInAddonRegistry) {
-  return registry
-    .filter((entry) => entry.status === 'available' && entry.route && entry.countsTowardActivationLimit)
-    .map((entry) => entry.id)
-}
 
 async function authenticate() {
   const client = await createServerSupabaseClient()
@@ -63,7 +57,10 @@ export async function GET(request: Request) {
       if (countError) throw countError
       activeRows = activeData ?? []
     }
-    const activeStandardAddonCount = activeRows.length
+    const activeStandardAddonCount = countActiveStandardAddons(
+      activeRows.map((row) => ({ workspaceId: row.company_id, addonId: row.addon_id, enabled: true })),
+      standardAddonIds,
+    )
     let selectedKeys: string[] = []
     let selectionResolved = false
     if (needsAddonEntitlementSelection(activeStandardAddonCount, activationLimit)) {

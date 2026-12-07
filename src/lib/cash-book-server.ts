@@ -5,7 +5,7 @@ import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 import { getCashBookActivationError } from '@/lib/cash-book-activation'
 import { resolveAccountAccessForUser } from '@/lib/account-access-server'
 import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
-import { getAddonActivationKey, needsAddonEntitlementSelection } from '@/lib/addon-entitlements'
+import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection } from '@/lib/addon-entitlements'
 
 export async function getCashBookRequestContext(
   workspaceId: string,
@@ -51,15 +51,17 @@ export async function getCashBookRequestContext(
     try {
       const account = await resolveAccountAccessForUser(authData.user.id, authData.user.email)
       const limit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
-      const standardIds = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
-        .filter((item) => item.status === 'available' && item.route && item.countsTowardActivationLimit)
-        .map((item) => item.id)
+      const standardIds = getEligibleStandardAddonIds(getRuntimeAddonRegistry(process.env, builtInAddonRegistry))
       if (limit !== null && standardIds.length > 0) {
         const { data: activeRows, error: activeError } = await supabase.from('workspace_addon_activations')
           .select('company_id, addon_id').in('company_id', account.companyIds)
           .in('addon_id', standardIds).eq('enabled', true)
         if (activeError) throw activeError
-        if (needsAddonEntitlementSelection(activeRows?.length ?? 0, limit)) {
+        const activeCount = countActiveStandardAddons(
+          (activeRows ?? []).map((row) => ({ workspaceId: row.company_id, addonId: row.addon_id, enabled: true })),
+          standardIds,
+        )
+        if (needsAddonEntitlementSelection(activeCount, limit)) {
           const [{ data: state, error: stateError }, { data: choices, error: choicesError }] = await Promise.all([
             supabase.from('workspace_addon_entitlement_selection_state').select('selected_limit')
               .eq('owner_id', authData.user.id).maybeSingle<{ selected_limit: number }>(),
