@@ -12,6 +12,16 @@ export interface CashBookPrintRow {
   correctionReference: string | null
   correctionReason: string | null
   receiptAttachments: string[]
+  receiptDocuments: CashBookPrintReceipt[]
+}
+
+export interface CashBookPrintReceipt {
+  filename: string
+  receiptDate: string | null
+  externalReceiptNumber: string | null
+  description: string | null
+  supersedesReceiptId: string | null
+  changeReason: string | null
 }
 
 export interface CashBookPrintModel {
@@ -54,6 +64,7 @@ export function buildCashBookPrintModel(params: {
   periodStart: string
   periodEnd: string
   receiptAttachmentsByEntry?: Readonly<Record<string, readonly string[]>>
+  receiptDocumentsByEntry?: Readonly<Record<string, readonly CashBookPrintReceipt[]>>
 }): CashBookPrintModel {
   const { balance, periodStart, periodEnd } = params
   const validDate = (value: string) => {
@@ -105,6 +116,7 @@ export function buildCashBookPrintModel(params: {
       correctionReference: row.entry.reversesEntryId ?? null,
       correctionReason: row.entry.correctionReason?.trim() || null,
       receiptAttachments: [...(params.receiptAttachmentsByEntry?.[row.entry.id] ?? [])],
+      receiptDocuments: [...(params.receiptDocumentsByEntry?.[row.entry.id] ?? [])],
     })
   }
 

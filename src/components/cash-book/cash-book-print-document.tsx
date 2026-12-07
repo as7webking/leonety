@@ -66,7 +66,14 @@ export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) 
                 {row.receiptReference && <span className={styles.receipt}>{t('cashBook.receipt')}: {row.receiptReference}</span>}
                 {row.correctionReference && <span className={styles.receipt}>{t('cashBook.correctionReference')}: {row.correctionReference}</span>}
                 {row.correctionReason && <span className={styles.receipt}>{t('cashBook.correctionReason')}: {row.correctionReason}</span>}
-                {row.receiptAttachments.map((name) => <span className={styles.receipt} key={name}>{t('cashBook.attachment')}: {name}</span>)}
+                <span className={styles.receipt}>{t('cashBook.internalPostingReference')}: {row.id}</span>
+                {row.receiptDocuments.map((receipt) => <span className={styles.receipt} key={`${receipt.filename}:${receipt.receiptDate ?? ''}`}>
+                  {receipt.receiptDate && `${t('cashBook.receiptDate')}: ${formatDate(receipt.receiptDate, locale)} · `}
+                  {receipt.externalReceiptNumber && `${t('cashBook.externalReceiptNumber')}: ${receipt.externalReceiptNumber} · `}
+                  {receipt.description ?? receipt.filename}
+                  {receipt.supersedesReceiptId && ` · ${t('cashBook.replacesReceipt')}: ${receipt.supersedesReceiptId}`}
+                  {receipt.changeReason && ` · ${receipt.changeReason}`}
+                </span>)}
               </td>
             </tr>
           )) : <tr><td colSpan={5}>{t('cashBook.noEntries')}</td></tr>}

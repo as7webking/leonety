@@ -109,6 +109,11 @@ type ReceiptAttachmentRecord = {
   size_bytes: number
   uploaded_at: string
   uploaded_by: string
+  receipt_date: string | null
+  external_receipt_number: string | null
+  receipt_description: string | null
+  supersedes_receipt_id: string | null
+  change_reason: string | null
 }
 
 type TransferRecord = {
@@ -207,6 +212,9 @@ function cashBookErrorKey(error: string) {
     case 'receipt_migration_required': return 'cashBook.receiptMigrationRequired'
     case 'receipt_type_unsupported': return 'cashBook.receiptTypeUnsupported'
     case 'receipt_too_large': return 'cashBook.receiptTooLarge'
+    case 'receipt_replacement_reason_required':
+    case 'invalid_receipt_replacement': return 'cashBook.receiptReplacementReasonRequired'
+    case 'receipt_replacement_one_file': return 'cashBook.receiptReplacementOneFile'
     case 'receipt_upload_failed':
     case 'receipt_save_failed': return 'cashBook.receiptUploadFailed'
     default: return error === 'load' ? 'cashBook.loadingError' : 'cashBook.writeError'
@@ -518,13 +526,28 @@ export default function CashBookAddonPage() {
     setFromDate(range.start)
     setToDate(range.end)
   }
-  const receiptAttachmentsByEntry = useMemo(() => receiptAttachments.reduce<Record<string, string[]>>((result, attachment) => {
-    result[attachment.entry_id] = [...(result[attachment.entry_id] ?? []), attachment.original_filename]
+  const receiptsByEntry = useMemo(() => receiptAttachments.reduce<Record<string, ReceiptAttachmentRecord[]>>((result, attachment) => {
+    result[attachment.entry_id] = [...(result[attachment.entry_id] ?? []), attachment]
     return result
   }, {}), [receiptAttachments])
+  const receiptAttachmentsByEntry = useMemo(() => Object.fromEntries(Object.entries(receiptsByEntry)
+    .map(([entryId, attachments]) => [entryId, attachments.map((attachment) => attachment.original_filename)])), [receiptsByEntry])
+  const receiptDocumentsByEntry = useMemo(() => Object.fromEntries(Object.entries(receiptsByEntry)
+    .map(([entryId, attachments]) => [entryId, attachments.map((attachment) => ({
+      filename: attachment.original_filename,
+      receiptDate: attachment.receipt_date,
+      externalReceiptNumber: attachment.external_receipt_number,
+      description: attachment.receipt_description,
+      supersedesReceiptId: attachment.supersedes_receipt_id,
+      changeReason: attachment.change_reason,
+    }))])), [receiptsByEntry])
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase(locale)
   const searchedRows = periodRows.filter(({ entry }) => !normalizedSearch || [
-    entry.description, entry.receiptNumber, entry.receiptReference, entry.date, entry.kind,
+    entry.id, entry.description, entry.receiptNumber, entry.receiptReference, entry.date, entry.kind,
+    ...(receiptsByEntry[entry.id] ?? []).flatMap((receipt) => [
+      receipt.original_filename, receipt.receipt_date, receipt.external_receipt_number,
+      receipt.receipt_description, receipt.change_reason,
+    ]),
   ].some((value) => value?.toLocaleLowerCase(locale).includes(normalizedSearch)))
   const sortedRows = [...searchedRows].sort((left, right) => {
     const dateCompare = left.entry.date.localeCompare(right.entry.date)
@@ -561,6 +584,7 @@ export default function CashBookAddonPage() {
       periodStart: fromDate,
       periodEnd: toDate,
       receiptAttachmentsByEntry,
+      receiptDocumentsByEntry,
     })
     : null
   const countAmountMinor = selectedRegister && countedAmount.trim()
@@ -960,34 +984,64 @@ export default function CashBookAddonPage() {
     return Boolean(saved)
   }
 
-  async function uploadReceipt(entryId: string, file: File | undefined, input: HTMLInputElement) {
-    if (!currentCompanyId || !selectedRegister || !file) return
-    input.value = ''
-    const scope = `receipt:${currentCompanyId}:${selectedRegister.id}:${entryId}`
-    const signature = JSON.stringify({ name: file.name, size: file.size, type: file.type, lastModified: file.lastModified })
-    const body = new FormData()
-    body.set('workspaceId', currentCompanyId)
-    body.set('registerId', selectedRegister.id)
-    body.set('entryId', entryId)
-    body.set('idempotencyKey', getIdempotencyKey(scope, signature))
-    body.set('file', file)
+  async function uploadReceipt(entryId: string, form: HTMLFormElement) {
+    if (!currentCompanyId || !selectedRegister) return
+    const formData = new FormData(form)
+    const files = formData.getAll('files').filter((value): value is File => value instanceof File && value.size > 0)
+    if (!files.length) return
+    const metadata = {
+      receiptDate: String(formData.get('receiptDate') ?? ''),
+      externalReceiptNumber: String(formData.get('externalReceiptNumber') ?? '').trim(),
+      receiptDescription: String(formData.get('receiptDescription') ?? '').trim(),
+      supersedesReceiptId: String(formData.get('supersedesReceiptId') ?? ''),
+      changeReason: String(formData.get('changeReason') ?? '').trim(),
+    }
+    if (Boolean(metadata.supersedesReceiptId) !== Boolean(metadata.changeReason)) {
+      setError('receipt_replacement_reason_required')
+      return
+    }
+    if (metadata.supersedesReceiptId && files.length > 1) {
+      setError('receipt_replacement_one_file')
+      return
+    }
     setPending(true)
     setError('')
     setMessage('')
+    let uploaded = 0
+    let uploadError = ''
     try {
-      const response = await fetch('/api/kassenbuch/receipts', { method: 'POST', body })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        if (result?.error === 'cash_book_conflict') clearIdempotencyKey(scope)
-        setError(typeof result?.error === 'string' ? result.error : 'receipt_upload_failed')
-        return
+      for (const file of files) {
+        const scope = `receipt:${currentCompanyId}:${selectedRegister.id}:${entryId}:${file.name}:${file.size}:${file.lastModified}`
+        const signature = JSON.stringify({ ...metadata, name: file.name, size: file.size, type: file.type, lastModified: file.lastModified })
+        const body = new FormData()
+        body.set('workspaceId', currentCompanyId)
+        body.set('registerId', selectedRegister.id)
+        body.set('entryId', entryId)
+        body.set('idempotencyKey', getIdempotencyKey(scope, signature))
+        body.set('receiptDate', metadata.receiptDate)
+        body.set('externalReceiptNumber', metadata.externalReceiptNumber)
+        body.set('receiptDescription', metadata.receiptDescription)
+        body.set('supersedesReceiptId', metadata.supersedesReceiptId)
+        body.set('changeReason', metadata.changeReason)
+        body.set('file', file)
+        const response = await fetch('/api/kassenbuch/receipts', { method: 'POST', body })
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          if (result?.error === 'cash_book_conflict') clearIdempotencyKey(scope)
+          uploadError = typeof result?.error === 'string' ? result.error : 'receipt_upload_failed'
+          break
+        }
+        uploaded += 1
       }
-      clearIdempotencyKey(scope)
-      setMessage('saved')
-      await loadEntries(currentCompanyId, selectedRegister.id)
     } catch {
-      setError('receipt_upload_failed')
+      uploadError = 'receipt_upload_failed'
     } finally {
+      if (uploaded) await loadEntries(currentCompanyId, selectedRegister.id)
+      if (uploadError) setError(uploadError)
+      else if (uploaded) {
+        setMessage('saved')
+        form.reset()
+      }
       setPending(false)
     }
   }
@@ -1002,7 +1056,10 @@ export default function CashBookAddonPage() {
       totalTransferOut: t('cashBook.csvTransferOut'), closingBalance: t('cashBook.csvClosing'),
       income: t('cashBook.csvIncome'), expenses: t('cashBook.csvExpenses'), date: t('cashBook.csvDate'),
       balance: t('cashBook.csvBalance'), text: t('cashBook.csvText'), receiptNumber: t('cashBook.csvReceiptNumber'),
-      receiptReference: t('cashBook.csvReceiptReference'), correctionReference: t('cashBook.csvCorrectionReference'),
+      receiptReference: t('cashBook.csvReceiptReference'), postingReference: t('cashBook.internalPostingReference'),
+      receiptDate: t('cashBook.receiptDate'), externalReceiptNumber: t('cashBook.externalReceiptNumber'),
+      receiptDescription: t('cashBook.receiptDescription'), replacesReceipt: t('cashBook.replacesReceipt'),
+      receiptChangeReason: t('cashBook.receiptChangeReason'), correctionReference: t('cashBook.csvCorrectionReference'),
       correctionReason: t('cashBook.csvCorrectionReason'), attachments: t('cashBook.csvAttachments'),
     })
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
@@ -1262,12 +1319,17 @@ export default function CashBookAddonPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-sm">
               <thead><tr className="border-y border-slate-300 text-left"><th className="p-2">{t('cashBook.incomeKind')}</th><th className="p-2">{t('cashBook.expenseKind')}</th><th className="p-2">{t('kassenbuch.date')}</th><th className="p-2">{t('cashBook.closing')}</th><th className="p-2">{t('cashBook.entryDescription')}</th><th className="p-2">{t('cashBook.receiptNumber')}</th><th className="p-2">{t('cashBook.receiptReference')}</th><th className="p-2" /></tr></thead>
-              <tbody>{visibleRows.map((row) => <tr key={row.entry.id} className="border-b border-slate-200 align-top">
+              <tbody>{visibleRows.map((row) => {
+                const rowReceipts = receiptsByEntry[row.entry.id] ?? []
+                const supersededReceiptIds = new Set(rowReceipts.map((receipt) => receipt.supersedes_receipt_id).filter((id): id is string => Boolean(id)))
+                const missingReceipt = (row.entry.kind === 'income' || row.entry.kind === 'expense')
+                  && !row.entry.receiptNumber && !row.entry.receiptReference && rowReceipts.length === 0
+                return <tr key={row.entry.id} className="border-b border-slate-200 align-top">
                 <td className="whitespace-nowrap p-2 text-right">{row.entry.kind !== 'opening' && row.signedAmountMinor > 0 ? formatCashBookAmount(row.signedAmountMinor, selectedRegister.currency, intlLocale) : ''}</td>
                 <td className="whitespace-nowrap p-2 text-right">{row.entry.kind !== 'opening' && row.signedAmountMinor < 0 ? formatCashBookAmount(-row.signedAmountMinor, selectedRegister.currency, intlLocale) : ''}</td>
                 <td className="whitespace-nowrap p-2">{formatDate(row.entry.date, intlLocale)}<span className="mt-1 block text-xs text-slate-500">{t('cashBook.posted')} · {formatPostedAt(row.entry.createdAt, intlLocale)}</span></td>
                 <td className="whitespace-nowrap p-2 text-right">{formatCashBookAmount(row.balanceMinor, selectedRegister.currency, intlLocale)}</td>
-                <td className="min-w-40 p-2">{row.entry.description}{row.entry.correctionReason && <p className="text-xs text-slate-500">{row.entry.correctionReason}</p>}</td>
+                <td className="min-w-40 p-2">{row.entry.description}<p className="break-all text-xs text-slate-500">{t('cashBook.internalPostingReference')}: {row.entry.id}</p>{row.entry.correctionReason && <p className="text-xs text-slate-500">{row.entry.correctionReason}</p>}</td>
                 <td className="whitespace-nowrap p-2">{row.entry.receiptNumber ?? ''}</td>
                 <td className="p-2">{row.entry.receiptReference ?? ''}</td>
                 <td className="p-2"><div className="flex flex-wrap gap-1">
@@ -1280,16 +1342,35 @@ export default function CashBookAddonPage() {
                     setCorrectionReceiptReference(row.entry.receiptReference ?? '')
                     setCorrectionDate('')
                   }}>{t('cashBook.correct')}</Button>}
-                  {receiptAttachments.filter((attachment) => attachment.entry_id === row.entry.id).map((attachment) => <span className="flex flex-wrap gap-1" key={attachment.id}>
-                    <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}`} target="_blank" rel="noreferrer"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.viewReceipt')}</a>
-                    <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}&download=1`}><Download className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.downloadReceipt')}</a>
-                  </span>)}
-                  {canOperate && selectedRegister.active && receiptAttachmentsAvailable && !receiptAttachments.some((attachment) => attachment.entry_id === row.entry.id) && <>
-                    <input id={`cash-book-receipt-${row.entry.id}`} className="sr-only" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label={`${t('cashBook.uploadReceipt')}: ${row.entry.description}`} disabled={pending} onChange={(event) => void uploadReceipt(row.entry.id, event.currentTarget.files?.[0], event.currentTarget)} />
-                    <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => document.getElementById(`cash-book-receipt-${row.entry.id}`)?.click()}><Upload className="h-4 w-4" aria-hidden="true" />{t('cashBook.uploadReceipt')}</Button>
-                  </>}
+                  {missingReceipt && <p className="w-full text-xs font-medium text-amber-800">{t('cashBook.receiptMissing')}</p>}
+                  {rowReceipts.map((attachment) => {
+                    const successor = rowReceipts.find((candidate) => candidate.supersedes_receipt_id === attachment.id)
+                    return <article className="grid w-full gap-1 border-t border-slate-200 py-2" key={attachment.id}>
+                      <p className="break-all text-xs font-medium text-slate-700">{attachment.receipt_description || attachment.original_filename}</p>
+                      <p className="break-all text-xs text-slate-500">{attachment.original_filename}{attachment.receipt_date ? ` · ${t('cashBook.receiptDate')}: ${formatDate(attachment.receipt_date, intlLocale)}` : ''}{attachment.external_receipt_number ? ` · ${t('cashBook.externalReceiptNumber')}: ${attachment.external_receipt_number}` : ''}</p>
+                      {attachment.supersedes_receipt_id && <p className="break-all text-xs text-slate-500">{t('cashBook.replacesReceipt')}: {attachment.supersedes_receipt_id}{attachment.change_reason ? ` · ${attachment.change_reason}` : ''}</p>}
+                      {successor && <p className="break-all text-xs text-slate-500">{t('cashBook.receiptReplacedBy')}: {successor.id}</p>}
+                      <span className="flex flex-wrap gap-1">
+                        <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}`} target="_blank" rel="noreferrer"><Eye className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.viewReceipt')}</a>
+                        <a className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-2 text-xs font-medium text-slate-800 hover:bg-slate-50" href={`/api/kassenbuch/receipts/${attachment.id}?workspaceId=${encodeURIComponent(currentCompanyId ?? '')}&download=1`}><Download className="h-3.5 w-3.5" aria-hidden="true" />{t('cashBook.downloadReceipt')}</a>
+                      </span>
+                    </article>
+                  })}
+                  {canOperate && selectedRegister.active && receiptAttachmentsAvailable && <details className="w-full border-t border-slate-200 pt-2">
+                    <summary className="min-h-9 cursor-pointer py-2 text-xs font-medium text-slate-800">{t('cashBook.uploadReceipt')}</summary>
+                    <form className="grid min-w-56 gap-2 py-2" onSubmit={(event) => { event.preventDefault(); void uploadReceipt(row.entry.id, event.currentTarget) }}>
+                      <label className={labelClass}>{t('cashBook.receiptDate')}<input className={inputClass} name="receiptDate" type="date" required /></label>
+                      <label className={labelClass}>{t('cashBook.externalReceiptNumber')}<input className={inputClass} name="externalReceiptNumber" maxLength={120} /></label>
+                      <label className={labelClass}>{t('cashBook.receiptDescription')}<input className={inputClass} name="receiptDescription" maxLength={1000} required /></label>
+                      {rowReceipts.some((receipt) => !supersededReceiptIds.has(receipt.id)) && <label className={labelClass}>{t('cashBook.replacesReceipt')}<select className={inputClass} name="supersedesReceiptId" defaultValue=""><option value="">{t('cashBook.receiptAddition')}</option>{rowReceipts.filter((receipt) => !supersededReceiptIds.has(receipt.id)).map((receipt) => <option key={receipt.id} value={receipt.id}>{receipt.original_filename}</option>)}</select></label>}
+                      <label className={labelClass}>{t('cashBook.receiptChangeReason')}<input className={inputClass} name="changeReason" maxLength={1000} /></label>
+                      <label className={labelClass}>{t('cashBook.receiptAttachment')}<input className={inputClass} name="files" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" aria-label={`${t('cashBook.uploadReceipt')}: ${row.entry.description}`} disabled={pending} required /></label>
+                      <p className="text-xs text-slate-500">{t('cashBook.receiptPrivateHint')}</p>
+                      <Button type="submit" variant="outline" size="sm" disabled={pending}><Upload className="h-4 w-4" aria-hidden="true" />{t('cashBook.uploadReceipt')}</Button>
+                    </form>
+                  </details>}
                 </div></td>
-              </tr>)}{visibleRows.length === 0 && <tr><td colSpan={8} className="p-4 text-center text-slate-500">{searchQuery.trim() ? t('cashBook.noMatchingEntries') : t('cashBook.noEntries')}</td></tr>}</tbody>
+              </tr>})}{visibleRows.length === 0 && <tr><td colSpan={8} className="p-4 text-center text-slate-500">{searchQuery.trim() ? t('cashBook.noMatchingEntries') : t('cashBook.noEntries')}</td></tr>}</tbody>
             </table>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

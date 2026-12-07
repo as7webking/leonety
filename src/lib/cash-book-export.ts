@@ -21,6 +21,12 @@ export interface CashBookCsvLabels {
   text: string
   receiptNumber: string
   receiptReference: string
+  postingReference: string
+  receiptDate: string
+  externalReceiptNumber: string
+  receiptDescription: string
+  replacesReceipt: string
+  receiptChangeReason: string
   correctionReference: string
   correctionReason: string
   attachments: string
@@ -51,7 +57,9 @@ export function buildCashBookCsv(model: CashBookPrintModel, labels: CashBookCsvL
   const rows: unknown[][] = [[
     labels.income, labels.expenses, labels.date, labels.balance, labels.text,
     labels.receiptNumber, labels.receiptReference, labels.correctionReference,
-    labels.correctionReason, labels.attachments,
+    labels.correctionReason, labels.postingReference, labels.receiptDate,
+    labels.externalReceiptNumber, labels.receiptDescription, labels.replacesReceipt,
+    labels.receiptChangeReason, labels.attachments,
   ]]
   rows.unshift(
     [labels.company, sanitizeCashBookCsvText(model.workspaceName)],
@@ -78,6 +86,12 @@ export function buildCashBookCsv(model: CashBookPrintModel, labels: CashBookCsvL
       sanitizeCashBookCsvText(row.receiptReference ?? ''),
       sanitizeCashBookCsvText(row.correctionReference ?? ''),
       sanitizeCashBookCsvText(row.correctionReason ?? ''),
+      sanitizeCashBookCsvText(row.id),
+      sanitizeCashBookCsvText(row.receiptDocuments.map((receipt) => receipt.receiptDate ?? '').filter(Boolean).join('; ')),
+      sanitizeCashBookCsvText(row.receiptDocuments.map((receipt) => receipt.externalReceiptNumber ?? '').filter(Boolean).join('; ')),
+      sanitizeCashBookCsvText(row.receiptDocuments.map((receipt) => receipt.description ?? '').filter(Boolean).join('; ')),
+      sanitizeCashBookCsvText(row.receiptDocuments.map((receipt) => receipt.supersedesReceiptId ?? '').filter(Boolean).join('; ')),
+      sanitizeCashBookCsvText(row.receiptDocuments.map((receipt) => receipt.changeReason ?? '').filter(Boolean).join('; ')),
       sanitizeCashBookCsvText(row.receiptAttachments.join('; ')),
     ])
   }

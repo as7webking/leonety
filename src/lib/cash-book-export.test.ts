@@ -5,7 +5,7 @@ import { buildCashBookCsv, sanitizeCashBookCsvText } from './cash-book-export.ts
 import type { CashBookPrintModel } from './cash-book-print.ts'
 
 const labels = Object.fromEntries([
-  'company register currency periodStart periodEnd openingBalance totalIncome totalExpenses totalTransferIn totalTransferOut closingBalance income expenses date balance text receiptNumber receiptReference correctionReference correctionReason attachments',
+  'company register currency periodStart periodEnd openingBalance totalIncome totalExpenses totalTransferIn totalTransferOut closingBalance income expenses date balance text receiptNumber receiptReference correctionReference correctionReason postingReference receiptDate externalReceiptNumber receiptDescription replacesReceipt receiptChangeReason attachments',
 ].join(' ').split(' ').map((key) => [key, key])) as unknown as Parameters<typeof buildCashBookCsv>[1]
 
 const model: CashBookPrintModel = {
@@ -13,8 +13,8 @@ const model: CashBookPrintModel = {
   periodStart: '2026-01-01', periodEnd: '2026-01-31', openingBalanceMinor: 12345,
   incomeTotalMinor: '2500', expenseTotalMinor: '100', transferInTotalMinor: '4500', transferOutTotalMinor: '200', closingBalanceMinor: 14745,
   rows: [
-    { id: '1', date: '2026-01-03', incomeMinor: 2500, expenseMinor: null, balanceMinor: 14845, text: '=HYPERLINK("https://x")', receiptNumber: null, receiptReference: 'ref', correctionReference: null, correctionReason: null, receiptAttachments: ['receipt.pdf'] },
-    { id: '2', date: '2026-01-04', incomeMinor: null, expenseMinor: 100, balanceMinor: 14745, text: 'Cash expense', receiptNumber: null, receiptReference: null, correctionReference: 'entry-1', correctionReason: 'Correction', receiptAttachments: [] },
+    { id: '1', date: '2026-01-03', incomeMinor: 2500, expenseMinor: null, balanceMinor: 14845, text: '=HYPERLINK("https://x")', receiptNumber: null, receiptReference: 'ref', correctionReference: null, correctionReason: null, receiptAttachments: ['receipt.pdf'], receiptDocuments: [{ filename: 'receipt.pdf', receiptDate: '2026-01-03', externalReceiptNumber: 'EXT-1', description: 'Sale receipt', supersedesReceiptId: null, changeReason: null }] },
+    { id: '2', date: '2026-01-04', incomeMinor: null, expenseMinor: 100, balanceMinor: 14745, text: 'Cash expense', receiptNumber: null, receiptReference: null, correctionReference: 'entry-1', correctionReason: 'Correction', receiptAttachments: [], receiptDocuments: [] },
   ],
 }
 
@@ -26,8 +26,9 @@ test('CSV exports report metadata and every row in the selected-period model', (
   assert.match(csv, /totalTransferIn,45\.00/)
   assert.match(csv, /totalTransferOut,2\.00/)
   assert.match(csv, /receipt\.pdf/)
+  assert.match(csv, /,1,2026-01-03,EXT-1,Sale receipt/)
   assert.match(csv, /entry-1/)
-  assert.equal((csv.match(/2026-01-0[34]/g) ?? []).length, 2)
+  assert.equal((csv.match(/2026-01-0[34]/g) ?? []).length, 3)
 })
 
 test('CSV text fields are protected against spreadsheet formulas while numeric negatives stay numeric', () => {
