@@ -458,7 +458,7 @@ export default function CashBookAddonPage() {
     ? buildCashBookBalance(domainRegister, domainEntries)
     : null, [domainEntries, domainRegister])
   const registerOpeningBalance = balance?.rows.find((row) => row.entry.kind === 'opening')?.entry.amountMinor
-  const needsOpeningBalance = balance?.rows.length === 0
+  const needsOpeningBalance = Boolean(balance && selectedRegister && !selectedRegister.has_entries && balance.rows.length === 0)
   const postingKind: CashBookEntry['kind'] = needsOpeningBalance ? 'opening' : kind
   const periodValid = Boolean(fromDate && toDate && fromDate <= toDate)
   const periodRows = balance?.rows.filter((row) => periodValid && row.entry.date >= fromDate && row.entry.date <= toDate) ?? []
@@ -580,7 +580,7 @@ export default function CashBookAddonPage() {
       closedBy: selectedClosureForPrint.closed_by,
     }
     : null
-  const canPost = Boolean(canOperate && selectedRegister?.active && !pending)
+  const canPost = Boolean(canOperate && selectedRegister?.active && !pending && !loading && !error)
 
   function getIdempotencyKey(scope: string, signature: string) {
     return getCashBookIdempotencyKey(
@@ -735,6 +735,7 @@ export default function CashBookAddonPage() {
       openingConfirmed,
     }, scope)
     if (created) {
+      if (needsOpeningBalance) setMessage('setup_complete')
       setAmount('')
       setDescription('')
       setReceiptNumber('')
@@ -918,7 +919,7 @@ export default function CashBookAddonPage() {
       {(workspaceLoading || loading) && <p className="py-3 text-sm text-slate-600" role="status">{t('addons.loading')}</p>}
       {!workspaceLoading && !currentCompany && <p className="py-3 text-sm text-slate-600" role="status">{t('cashBook.noRegisterAccess')}</p>}
       {error && <div className="my-3 flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert"><span className="flex items-center gap-2"><AlertCircle className="h-4 w-4" />{t(cashBookErrorKey(error))}</span>{error === 'load' && <Button variant="outline" onClick={retry}>{t('addons.retry')}</Button>}</div>}
-      {message && <p className="my-3 text-sm text-emerald-700" role="status">{t('cashBook.saved')}</p>}
+      {message && <p className="my-3 text-sm text-emerald-700" role="status">{t(message === 'setup_complete' ? 'cashBook.setupComplete' : 'cashBook.saved')}</p>}
       {currentCompany && !enabled && !error && <p className="my-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" role="status">{t('cashBook.disabledReadOnly')}</p>}
       {currentCompany && enabled && !canOperate && !error && <p className="my-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
         <span>{t('addons.entitlementSelection.restricted')}</span>
@@ -928,9 +929,15 @@ export default function CashBookAddonPage() {
       <section className="mb-8 border-b border-slate-200 pb-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-950">{t('cashBook.registers')}</h2>
-          {canOperate && currentCompany && <Button type="button" onClick={openCreateRegister}><Plus aria-hidden="true" />{t('cashBook.addRegister')}</Button>}
+          {canOperate && currentCompany && <Button type="button" onClick={openCreateRegister}><Plus aria-hidden="true" />{t(registers.length === 0 ? 'cashBook.firstSetupAction' : 'cashBook.addRegister')}</Button>}
         </div>
-        {registers.length === 0 && currentCompany && !loading && !error && <p className="text-sm text-slate-600">{t('cashBook.emptyRegisters')}</p>}
+        {registers.length === 0 && currentCompany && !loading && !error && (canOperate
+          ? <div className="max-w-3xl border-l-2 border-slate-300 pl-4">
+            <h3 className="text-sm font-semibold text-slate-950">{t('cashBook.firstSetupTitle')}</h3>
+            <p className="mt-1 text-sm text-slate-600">{t('cashBook.firstSetupDescription')}</p>
+            <p className="mt-2 text-sm text-slate-600">{t('cashBook.setupReceiptNumberNote')}</p>
+          </div>
+          : <p className="text-sm text-slate-600">{t('cashBook.emptyRegisters')}</p>)}
         {registers.length > 0 && <>
           <label className={`${labelClass} mb-4 max-w-xl`}>
             {t('cashBook.selectRegister')}
@@ -967,9 +974,9 @@ export default function CashBookAddonPage() {
       {selectedRegister && balance && (
         <>
           {canPost && <form onSubmit={postEntry} className="mb-8 grid gap-3 border-b border-slate-200 pb-6 sm:grid-cols-2 lg:grid-cols-4">
-            <h2 className="text-base font-semibold text-slate-950 sm:col-span-2 lg:col-span-4">{t('cashBook.newEntry')}</h2>
+            <h2 className="text-base font-semibold text-slate-950 sm:col-span-2 lg:col-span-4">{t(needsOpeningBalance ? 'cashBook.openingSetupTitle' : 'cashBook.newEntry')}</h2>
             {needsOpeningBalance
-              ? <p className="text-sm text-slate-600 sm:col-span-2 lg:col-span-4">{t('cashBook.openingRequired')}</p>
+              ? <div className="space-y-1 text-sm text-slate-600 sm:col-span-2 lg:col-span-4"><p>{t('cashBook.openingRequired')}</p><p>{t('cashBook.openingSetupDescription')}</p></div>
               : <fieldset className="grid content-start gap-1.5">
                 <legend className="text-sm font-medium text-slate-700">{t('cashBook.kind')}</legend>
                 <div className="flex flex-wrap gap-2">
