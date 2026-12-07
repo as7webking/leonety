@@ -1,0 +1,153 @@
+import { expect, test } from '@playwright/test'
+
+declare global {
+  interface Window {
+    __e2ePrintCalls: number
+  }
+}
+
+const email = process.env.E2E_TEST_EMAIL!
+const password = process.env.E2E_TEST_PASSWORD!
+const localMutationOptIn = process.env.E2E_TARGET === 'local' && process.env.E2E_ALLOW_MUTATIONS === 'YES'
+const desktopOnly = (projectName: string) => projectName === 'chromium-desktop'
+
+async function signIn(page: import('@playwright/test').Page) {
+  await page.goto('/login')
+  await page.locator('input[name="email"]').fill(email)
+  await page.locator('input[name="password"]').fill(password)
+  await page.locator('form button[type="submit"]').click()
+  await page.waitForURL((url) => url.pathname === '/app/dashboard')
+}
+
+test.describe('isolated core business workflows', () => {
+  test.skip(!localMutationOptIn, 'Business-record mutations run only on explicitly opted-in local Supabase.')
+
+  test('creates and archives synthetic clients and products through existing workflows', async ({ page }, testInfo) => {
+    test.skip(!desktopOnly(testInfo.project.name), 'Run one mutation workflow per disposable local database.')
+    page.on('dialog', (dialog) => dialog.accept())
+    const marker = `e2e-${crypto.randomUUID()}`
+    const clientName = `${marker}-client`
+    const productName = `${marker}-product`
+
+    await signIn(page)
+    try {
+      await page.goto('/app/clients/new')
+      const clientForm = page.locator('main form').last()
+      await clientForm.locator('input[type="text"]').first().fill(clientName)
+      await clientForm.locator('input[type="email"]').fill(`${marker}@example.invalid`)
+      await clientForm.locator('button[type="submit"]').click()
+      await expect(page.getByText(clientName, { exact: true })).toBeVisible()
+      await page.reload()
+      await expect(page.getByText(clientName, { exact: true })).toBeVisible()
+
+      await page.goto('/app/products/new')
+      const productForm = page.locator('main form').last()
+      await productForm.locator('input[required]').first().fill(productName)
+      await productForm.locator('input[type="number"]').nth(1).fill('19.95')
+      await productForm.locator('button[type="submit"]').click()
+      await expect(page.getByRole('status')).toContainText(/created|erstellt|создан|oluştur|створено|utworz|créé/i)
+
+      await page.goto('/app/products')
+      await page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).first().fill(productName)
+      await expect(page.getByText(productName, { exact: true })).toBeVisible()
+      await page.getByRole('button', { name: /archive|archiv|архив|arşiv|архів|archiwiz|archiver/i }).first().click()
+      await expect(page.getByText(productName, { exact: true })).toBeVisible()
+
+      await page.goto('/app/clients')
+      await page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).fill(clientName)
+      await expect(page.getByText(clientName, { exact: true })).toBeVisible()
+      await page.getByRole('button', { name: /archive|archiv|архив|arşiv|архів|archiwiz|archiver/i }).first().click()
+      await page.getByRole('button', { name: /inactive|inaktiv|неактив|etkin değil|nieaktywn|inactif/i }).click()
+      await expect(page.getByText(clientName, { exact: true })).toBeVisible()
+    } finally {
+      await page.goto('/app/products').catch(() => undefined)
+      const productSearch = page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).first()
+      if (await productSearch.count()) {
+        await productSearch.fill(productName)
+        const archive = page.getByRole('button', { name: /archive|archiv|архив|arşiv|архів|archiwiz|archiver/i }).first()
+        if (await archive.count()) await archive.click()
+      }
+      await page.goto('/app/clients').catch(() => undefined)
+      const clientSearch = page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).first()
+      if (await clientSearch.count()) {
+        await clientSearch.fill(clientName)
+        const archive = page.getByRole('button', { name: /archive|archiv|архив|arşiv|архів|archiwiz|archiver/i }).first()
+        if (await archive.count()) await archive.click()
+      }
+    }
+  })
+
+  test('edits a draft invoice, issues it and verifies its content controls remain read-only', async ({ page }, testInfo) => {
+    test.skip(!desktopOnly(testInfo.project.name), 'Run irreversible document lifecycle once per disposable local database.')
+    const marker = `e2e-${crypto.randomUUID()}`
+    const clientName = `${marker}-invoice-client`
+    const firstItem = `${marker}-draft-item`
+    const issuedItem = `${marker}-issued-item`
+    await signIn(page)
+    await page.goto('/app/invoices')
+    await page.getByRole('button', { name: /add invoice|rechnung hinzufügen|добавить счёт|fatura ekle|додати рахунок|dodaj fakturę|ajouter une facture/i }).click()
+
+    let form = page.locator('main form').last()
+    await form.locator('input[type="text"]').first().fill(clientName)
+    await form.locator('fieldset input[required]').last().fill(firstItem)
+    await form.locator('fieldset input[type="number"]').nth(1).fill('12.50')
+    const invoiceNumber = await form.locator('label').filter({ hasText: /invoice number|rechnungsnummer|номер счёта|fatura numarası|numer faktury|numéro de facture/i }).locator('input').inputValue()
+    await form.locator('button[type="submit"]').click()
+    await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: /edit|bearbeiten|изменить|düzenle|редагувати|edytuj|modifier/i }).first().click()
+    form = page.locator('main form').last()
+    await form.locator('fieldset input[required]').last().fill(issuedItem)
+    await form.locator('button[type="submit"]').click()
+    await expect(page.getByText(issuedItem, { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: /edit|bearbeiten|изменить|düzenle|редагувати|edytuj|modifier/i }).first().click()
+    form = page.locator('main form').last()
+    const statusSelect = form.locator('label').filter({ hasText: /status|zustand|статус|durum|stan|état/i }).getByRole('button', { name: /draft|entwurf|черновик|taslak|szkic|brouillon/i })
+    await statusSelect.click()
+    await page.getByRole('option', { name: /sent|gesendet|отправлен|gönderildi|wysłan|envoyée/i }).click()
+    await form.locator('button[type="submit"]').click()
+
+    await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /edit|bearbeiten|изменить|düzenle|редагувати|edytuj|modifier/i }).first().click()
+    form = page.locator('main form').last()
+    await expect(form.getByRole('status')).toContainText(/read.only|nicht bearbeitbar|только для чтения|salt okunur|tylko do odczytu|lecture seule/i)
+    await expect(form.locator('fieldset')).toBeDisabled()
+    await expect(form.locator('input[required]').first()).toBeDisabled()
+  })
+
+  test('edits a draft contract, finalizes it, creates a new version and prints the finalized snapshot', async ({ page }, testInfo) => {
+    test.skip(!desktopOnly(testInfo.project.name), 'Run irreversible document lifecycle once per disposable local database.')
+    const marker = `e2e-${crypto.randomUUID()}`
+    const draftTitle = `${marker}-contract-draft`
+    const editedTitle = `${marker}-contract-final`
+    await page.addInitScript(() => {
+      window.__e2ePrintCalls = 0
+      window.print = () => { window.__e2ePrintCalls += 1 }
+    })
+    await signIn(page)
+
+    await page.goto('/app/contracts/new')
+    const titleInput = page.locator('main label').filter({ hasText: /contract title|vertragsname|название договора|sözleşme başlığı|nazwa umowy|titre du contrat/i }).getByRole('textbox')
+    await titleInput.fill(draftTitle)
+    await page.getByRole('button', { name: /save draft|entwurf speichern|сохранить черновик|taslağı kaydet|zapisz szkic|enregistrer le brouillon/i }).click()
+    await expect(page.getByText(draftTitle, { exact: true })).toBeVisible()
+
+    await page.getByRole('link', { name: /saved contracts|gespeicherte verträge|сохранённые договоры|kaydedilen sözleşmeler|zapisane umowy|contrats enregistrés/i }).click()
+    await expect(page.getByText(draftTitle, { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: /edit|bearbeiten|изменить|düzenle|редагувати|edytuj|modifier/i }).first().click()
+    await page.locator('main label').filter({ hasText: /contract title|vertragsname|название договора|sözleşme başlığı|nazwa umowy|titre du contrat/i }).getByRole('textbox').fill(editedTitle)
+    await page.getByRole('button', { name: /save draft|entwurf speichern|сохранить черновик|taslağı kaydet|zapisz szkic|enregistrer le brouillon/i }).click()
+    await expect(page.getByText(editedTitle, { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: /finalize|abschließen|завершить|sonlandır|finalize|finaliser/i }).click()
+    await expect(page.getByText(/finalized|abgeschlossen|завершен|sonlandırıldı|sfinalizowan|finalisé/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /new version|neue version|новая версия|yeni sürüm|nowa wersja|nouvelle version/i })).toBeVisible()
+
+    await page.getByRole('button', { name: /export pdf|pdf exportieren|экспорт pdf|pdf dışa aktar|eksportuj pdf|exporter pdf/i }).click()
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('.print-area').length)).toBeGreaterThan(0)
+    await expect.poll(() => page.evaluate(() => window.__e2ePrintCalls)).toBe(1)
+    await page.getByRole('button', { name: /new version|neue version|новая версия|yeni sürüm|nowa wersja|nouvelle version/i }).click()
+    await expect(page.locator('main label').filter({ hasText: /contract title|vertragsname|название договора|sözleşme başlığı|nazwa umowy|titre du contrat/i }).getByRole('textbox')).toHaveValue(new RegExp(`${editedTitle}.*`))
+  })
+})

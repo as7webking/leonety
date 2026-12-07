@@ -1,9 +1,10 @@
 # Browser E2E
 
 Playwright tests cover the existing login flow, dashboard, responsive navigation,
-workspace switching, core business routes, visible finance date filters, and an explicitly
-opt-in local finance workflow. Each test uses a fresh browser context; no storage state,
-password or authentication token is written to the repository.
+workspace switching, core business routes, visible finance date filters, and explicitly
+opt-in local workflows for finance CRUD, clients/products, invoice issuance and contract
+finalization/versioning. Each test uses a fresh browser context; no storage state, password
+or authentication token is written to the repository.
 
 ## Local isolated setup
 
@@ -13,9 +14,8 @@ password or authentication token is written to the repository.
 2. Create one synthetic test account and at least two synthetic workspaces in that local
    project. Do not use a real customer account. The tests do not require pre-seeded
    financial rows.
-3. Set the required environment variables in the shell that will run Playwright. The
-   finance workflow that creates synthetic rows is gated by `E2E_ALLOW_MUTATIONS=YES` and
-   runs only in local mode:
+3. Set the required environment variables in the shell that will run Playwright. All
+   browser mutations are gated by `E2E_ALLOW_MUTATIONS=YES` and run only in local mode:
 
    ```sh
    export E2E_TARGET=local
@@ -50,23 +50,28 @@ with only synthetic accounts. Set `E2E_TARGET=staging`, `E2E_ALLOW_STAGING=YES`,
 same origins as `E2E_STAGING_BASE_URL` / `E2E_STAGING_SUPABASE_URL`. Both staging origins
 must use HTTPS. Verify the deployed staging app itself points to that isolated Supabase
 project before running; the browser runner cannot inspect deployment secrets. Production
-hosts are rejected. The data-mutation workflow is deliberately local-only and remains
+hosts are rejected. The data-mutation workflows are deliberately local-only and remain
 skipped for staging; staging runs navigation and read-only route checks only.
 
 ## Test data and cleanup
 
 Read-only scenarios authenticate, switch between existing workspaces and navigate. The
-opt-in local finance workflow creates one income and one expense, exercises edit, date
-filtering, selection, print/export and the derived Transactions view, then deletes the
-synthetic finance rows through the application UI in `finally` cleanup. Saved Views live
-only in the disposable browser context. Because process termination can interrupt cleanup,
-use a disposable local Supabase project and run `supabase db reset` after the test if residue
-is suspected. That command deletes all local test data; never point it at a remote project.
-No invoice issuance, contract finalization, Kassenbuch posting or other irreversible
-document operation is performed by this initial suite.
+finance workflow creates synthetic income/expense rows, exercises CRUD, date filters,
+sorting, page-size selection, row selection, print/export, Saved Views and Transactions,
+then deletes those finance rows in `finally`. The core-record workflow creates and archives
+a synthetic client/product. The document workflow issues an invoice and finalizes a
+contract, then creates a contract version; these records are intentionally immutable or
+historical and cannot always be cleaned up through the UI. Run those scenarios only against
+a disposable local Supabase project and execute `supabase db reset` after the run. This
+deletes all local test data; never point it at a remote project. Cleanup in `finally` is
+best-effort and may not run after process termination.
 
-Invoice/contract immutability and Kassenbuch posting need dedicated isolated fixtures and
-database-level scenarios; they are not claimed as browser-verified by this initial suite.
+Browser scenarios verify the issued invoice's read-only UI and the finalized contract's
+version/print workflow. They do not prove direct database mutation rejection, historical FX
+provider behavior, exact Dashboard aggregate reconciliation, addon activation persistence,
+or Kassenbuch posting/correction integrity. Those need dedicated isolated fixtures and
+database-level scenarios; do not report them as browser-verified. Kassenbuch remains planned
+and inaccessible; the browser smoke test checks that its route and write API stay closed.
 
 Screenshots, traces, videos and HTML reports are written under ignored `test-results/`
 and `playwright-report/` directories and must not be committed.
