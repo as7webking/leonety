@@ -43,6 +43,8 @@ test('all seven locales provide posting, correction, search, pagination and clos
       'sortTitleAsc', 'sortTitleDesc', 'pageSize', 'pageStatus', 'periodOpening', 'periodClosing',
       'posted', 'closePeriod', 'confirmClosePeriod', 'periodClosed', 'invalidDate', 'negativeBalance', 'conflict',
       'balanceOutOfRange',
+      'movementOwnerContribution', 'movementOwnerWithdrawal', 'movementCashToBank', 'movementCashFromBank',
+      'movementDiscrepancyIncrease', 'movementDiscrepancyDecrease', 'ownerMovementReviewRequired', 'transferReferenceRequired',
     ]) assert.ok(block.includes(`cashBook.${key}`), `${locale} missing cashBook.${key}`)
   }
 })

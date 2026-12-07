@@ -1,5 +1,47 @@
 export type CashBookEntryKind = 'opening' | 'income' | 'expense' | 'reversal'
 
+export type CashBookMovementType =
+  | 'opening_balance'
+  | 'cash_income'
+  | 'cash_expense'
+  | 'owner_contribution'
+  | 'owner_withdrawal'
+  | 'cash_to_bank'
+  | 'cash_from_bank'
+  | 'cash_discrepancy_increase'
+  | 'cash_discrepancy_decrease'
+  | 'reversal'
+
+export type CashBookReportingClass =
+  | 'opening_balance'
+  | 'cash_income_not_tax_classified'
+  | 'cash_expense_not_tax_classified'
+  | 'owner_equity_movement'
+  | 'internal_cash_transfer'
+  | 'cash_discrepancy'
+  | 'reversal'
+
+export interface CashBookMovementDefinition {
+  direction: -1 | 0 | 1
+  reportingClass: CashBookReportingClass
+  receiptReference: 'optional' | 'required'
+  entityRestriction: 'none' | 'professional_review_required'
+  enabledForPosting: boolean
+}
+
+export const cashBookMovementDefinitions: Record<CashBookMovementType, CashBookMovementDefinition> = {
+  opening_balance: { direction: 1, reportingClass: 'opening_balance', receiptReference: 'optional', entityRestriction: 'none', enabledForPosting: true },
+  cash_income: { direction: 1, reportingClass: 'cash_income_not_tax_classified', receiptReference: 'optional', entityRestriction: 'none', enabledForPosting: true },
+  cash_expense: { direction: -1, reportingClass: 'cash_expense_not_tax_classified', receiptReference: 'optional', entityRestriction: 'none', enabledForPosting: true },
+  owner_contribution: { direction: 1, reportingClass: 'owner_equity_movement', receiptReference: 'required', entityRestriction: 'professional_review_required', enabledForPosting: false },
+  owner_withdrawal: { direction: -1, reportingClass: 'owner_equity_movement', receiptReference: 'required', entityRestriction: 'professional_review_required', enabledForPosting: false },
+  cash_to_bank: { direction: -1, reportingClass: 'internal_cash_transfer', receiptReference: 'required', entityRestriction: 'none', enabledForPosting: false },
+  cash_from_bank: { direction: 1, reportingClass: 'internal_cash_transfer', receiptReference: 'required', entityRestriction: 'none', enabledForPosting: false },
+  cash_discrepancy_increase: { direction: 1, reportingClass: 'cash_discrepancy', receiptReference: 'required', entityRestriction: 'none', enabledForPosting: false },
+  cash_discrepancy_decrease: { direction: -1, reportingClass: 'cash_discrepancy', receiptReference: 'required', entityRestriction: 'none', enabledForPosting: false },
+  reversal: { direction: 0, reportingClass: 'reversal', receiptReference: 'optional', entityRestriction: 'none', enabledForPosting: false },
+}
+
 export interface CashBookRegister {
   id: string
   workspaceId: string
@@ -12,6 +54,7 @@ export interface CashBookEntry {
   registerId: string
   workspaceId: string
   kind: CashBookEntryKind
+  movementType?: CashBookMovementType | null
   date: string
   createdAt: string
   createdBy: string
@@ -76,6 +119,7 @@ function sameIdempotentRequest(left: CashBookEntry, right: CashBookEntry) {
   return left.registerId === right.registerId
     && left.workspaceId === right.workspaceId
     && left.kind === right.kind
+    && (left.movementType ?? null) === (right.movementType ?? null)
     && left.date === right.date
     && left.createdBy === right.createdBy
     && left.currency.toUpperCase() === right.currency.toUpperCase()
@@ -111,6 +155,24 @@ function assertEntryBasics(register: CashBookRegister, entry: CashBookEntry) {
     fail('invalid_receipt', 'Receipt number or reference exceeds the supported length.')
   }
 
+  if (entry.movementType) {
+    const definition = cashBookMovementDefinitions[entry.movementType]
+    if (!definition) fail('invalid_movement_type', 'Cash-book movement type is not supported.')
+    if (!definition.enabledForPosting) {
+      fail(entry.movementType.startsWith('owner_') ? 'owner_movement_review_required' : 'movement_type_not_enabled',
+        'This movement type is not enabled for posting until its accounting and database rules are approved.')
+    }
+    if (definition.receiptReference === 'required' && !entry.receiptReference?.trim()) {
+      fail('receipt_reference_required', 'This movement type requires a receipt or bank reference.')
+    }
+    const expectedKind = entry.movementType === 'opening_balance'
+      ? 'opening'
+      : entry.movementType === 'reversal'
+        ? 'reversal'
+        : definition.direction > 0 ? 'income' : 'expense'
+    if (entry.kind !== expectedKind) fail('movement_direction_mismatch', 'Movement direction does not match the entry kind.')
+  }
+
   if (entry.kind === 'opening') {
     if (entry.openingConfirmed !== true) {
       fail('opening_not_confirmed', 'Opening balance requires explicit confirmation.')
@@ -128,6 +190,9 @@ function assertEntryBasics(register: CashBookRegister, entry: CashBookEntry) {
 }
 
 function signedAmount(entry: CashBookEntry, original?: CashBookEntry) {
+  if (entry.movementType && entry.kind !== 'reversal') {
+    return entry.amountMinor * cashBookMovementDefinitions[entry.movementType].direction
+  }
   if (entry.kind === 'expense') return -entry.amountMinor
   if (entry.kind === 'reversal') {
     if (!original) fail('reversal_target_missing', 'The entry being reversed does not exist in this register.')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { appendCashBookEntry, buildCashBookBalance, CashBookDomainError, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from './cash-book.ts'
+import { appendCashBookEntry, buildCashBookBalance, cashBookMovementDefinitions, CashBookDomainError, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister, type CashBookMovementType } from './cash-book.ts'
 
 const register: CashBookRegister = {
   id: 'register-1',
@@ -212,4 +212,48 @@ test('allows reading a closed register but prevents adding new entries to it', (
   assert.equal(buildCashBookBalance(closedRegister, ledger).closingBalanceMinor, 1250)
   assert.deepEqual(appendCashBookEntry(closedRegister, ledger, existing), ledger)
   assertDomainError('register_inactive', () => appendCashBookEntry(closedRegister, [], entry({ id: 'new-entry' })))
+})
+
+test('defines stable movement identifiers with cash direction and neutral reporting classes', () => {
+  const expected: Record<CashBookMovementType, { direction: -1 | 0 | 1; reportingClass: string }> = {
+    opening_balance: { direction: 1, reportingClass: 'opening_balance' },
+    cash_income: { direction: 1, reportingClass: 'cash_income_not_tax_classified' },
+    cash_expense: { direction: -1, reportingClass: 'cash_expense_not_tax_classified' },
+    owner_contribution: { direction: 1, reportingClass: 'owner_equity_movement' },
+    owner_withdrawal: { direction: -1, reportingClass: 'owner_equity_movement' },
+    cash_to_bank: { direction: -1, reportingClass: 'internal_cash_transfer' },
+    cash_from_bank: { direction: 1, reportingClass: 'internal_cash_transfer' },
+    cash_discrepancy_increase: { direction: 1, reportingClass: 'cash_discrepancy' },
+    cash_discrepancy_decrease: { direction: -1, reportingClass: 'cash_discrepancy' },
+    reversal: { direction: 0, reportingClass: 'reversal' },
+  }
+  assert.deepEqual(Object.keys(cashBookMovementDefinitions).sort(), Object.keys(expected).sort())
+  for (const [type, definition] of Object.entries(expected)) {
+    assert.equal(cashBookMovementDefinitions[type as CashBookMovementType].direction, definition.direction)
+    assert.equal(cashBookMovementDefinitions[type as CashBookMovementType].reportingClass, definition.reportingClass)
+  }
+  assert.equal(cashBookMovementDefinitions.cash_income.reportingClass.includes('tax'), true)
+  assert.equal(cashBookMovementDefinitions.cash_expense.reportingClass.includes('tax'), true)
+})
+
+test('requires a receipt reference for bank movements and blocks types pending database/accounting approval', () => {
+  const opening = opened()
+  assertDomainError('movement_type_not_enabled', () => appendCashBookEntry(register, opening, entry({
+    id: 'deposit', idempotencyKey: 'deposit', kind: 'expense', movementType: 'cash_to_bank',
+    description: 'Cash deposit', receiptReference: 'bank-ref-1',
+  })))
+  assertDomainError('owner_movement_review_required', () => appendCashBookEntry(register, opening, entry({
+    id: 'owner-in', idempotencyKey: 'owner-in', movementType: 'owner_contribution',
+  })))
+  assert.equal(cashBookMovementDefinitions.cash_to_bank.receiptReference, 'required')
+  assert.equal(cashBookMovementDefinitions.cash_from_bank.receiptReference, 'required')
+  assert.equal(cashBookMovementDefinitions.owner_contribution.entityRestriction, 'professional_review_required')
+  assert.equal(cashBookMovementDefinitions.owner_withdrawal.enabledForPosting, false)
+})
+
+test('keeps ordinary cash income separate from tax and financial reporting treatment', () => {
+  const saved = appendCashBookEntry(register, opened(), entry({ movementType: 'cash_income' }))
+  assert.equal(buildCashBookBalance(register, saved).closingBalanceMinor, 1250)
+  assert.equal(cashBookMovementDefinitions.cash_income.enabledForPosting, true)
+  assert.equal(cashBookMovementDefinitions.cash_expense.enabledForPosting, true)
 })
