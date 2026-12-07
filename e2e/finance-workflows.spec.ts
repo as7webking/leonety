@@ -76,6 +76,28 @@ test.describe('synthetic finance workflow', () => {
     try {
       await createFinanceRecord('/app/income', incomeTitle)
 
+      const workspacePicker = page.locator('button[aria-haspopup="listbox"]:visible').first()
+      const sourceWorkspace = (await workspacePicker.innerText()).trim()
+      await workspacePicker.click()
+      const workspaceOptions = page.getByRole('option')
+      expect(await workspaceOptions.count(), 'Synthetic account must have two workspaces').toBeGreaterThanOrEqual(3)
+      let otherWorkspace = ''
+      for (let index = 0; index < await workspaceOptions.count(); index += 1) {
+        const option = workspaceOptions.nth(index)
+        const name = (await option.innerText()).trim()
+        if (name && name !== sourceWorkspace && !/add workspace|arbeitsbereich hinzufügen|добавить рабочее пространство/i.test(name)) {
+          otherWorkspace = name
+          await option.click()
+          break
+        }
+      }
+      expect(otherWorkspace, 'A second synthetic workspace must be available').not.toBe('')
+      await page.goto('/app/income')
+      await expect(page.getByText(incomeTitle, { exact: true })).toHaveCount(0)
+      await page.locator('button[aria-haspopup="listbox"]:visible').first().click()
+      await page.getByRole('option', { name: sourceWorkspace, exact: true }).click()
+      await expect(page.getByText(incomeTitle, { exact: true })).toBeVisible()
+
       const editButton = page.getByRole('button', { name: new RegExp(`(?:${editActionName.source}).*${incomeTitle}`, 'i') })
       await editButton.first().click()
       const editForm = page.locator('main form').last()
@@ -91,10 +113,25 @@ test.describe('synthetic finance workflow', () => {
       await dateFilters.nth(1).fill('')
       await expect(page.getByText(editedIncomeTitle, { exact: true })).toBeVisible()
 
+      const sortControl = page.locator('main button[aria-haspopup="listbox"]').filter({ hasText: /date|datum|дата|tarih|дата|data/i }).first()
+      await sortControl.click()
+      await page.getByRole('option', { name: /amount|betrag|сумма|tutar|kwota|montant/i }).click()
+      const pageSize = page.locator('main nav select').first()
+      await expect(pageSize.locator('option')).toHaveText(['10', '25', '50', '100'])
+      await pageSize.selectOption('10')
+      await expect(pageSize).toHaveValue('10')
+      await pageSize.selectOption('25')
+
       const rowSelection = page.getByRole('checkbox', { name: new RegExp(editedIncomeTitle) })
       await rowSelection.check()
       await expect(page.getByText(/1 selected|1 ausgewählt|выбрано: 1|1 seçildi|вибрано: 1|wybrano: 1|1 sélectionné/i)).toBeVisible()
-      await rowSelection.uncheck()
+      await page.getByRole('button', { name: /bulk edit|mass.*bearbeiten|массов.*измен|toplu düzenle|масов.*редаг|edycja zbiorcza|modification groupée/i }).click()
+      const bulkDialog = page.getByRole('dialog')
+      await bulkDialog.getByRole('checkbox').check()
+      await bulkDialog.getByRole('textbox').fill(editedIncomeTitle)
+      await bulkDialog.getByRole('button', { name: /update|aktualisieren|обновить|güncelle|оновити|aktualizuj|mettre à jour/i }).click()
+      await expect(bulkDialog).toHaveCount(0)
+      await expect(page.getByText(editedIncomeTitle, { exact: true })).toBeVisible()
 
       const printButton = page.getByRole('button', { name: /print|drucken|печать|yazdır|друк|drukuj|imprimer/i }).first()
       await printButton.click()

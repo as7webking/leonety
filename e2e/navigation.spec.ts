@@ -102,4 +102,18 @@ test('planned Kassenbuch stays unavailable unless explicitly enabled for non-pro
 
   const response = await page.goto('/app/kassenbuch')
   expect(response?.status()).toBe(404)
+
+  const writeResponse = await page.request.post('/api/kassenbuch/entries', {
+    data: {
+      workspaceId: '00000000-0000-4000-8000-000000000001',
+      registerId: '00000000-0000-4000-8000-000000000002',
+      kind: 'income',
+      date: '2026-01-01',
+      amountMinor: 100,
+      description: 'disabled-addon-probe',
+      idempotencyKey: crypto.randomUUID(),
+    },
+  })
+  expect(writeResponse.status()).toBe(404)
+  await expect(writeResponse.json()).resolves.toMatchObject({ error: 'addon_unavailable' })
 })
