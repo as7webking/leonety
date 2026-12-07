@@ -51,6 +51,7 @@ export async function GET(request: Request) {
   let reconciliationAdjustments: Record<string, unknown>[] = []
   let periodClosures: Record<string, unknown>[] = []
   let receiptAttachments: Record<string, unknown>[] = []
+  let receiptDetailsAvailable = true
   let transfers: Record<string, unknown>[] = []
   let transfersAvailable = true
   let controlsAvailable = true
@@ -93,7 +94,7 @@ export async function GET(request: Request) {
     })) return NextResponse.json({ error: 'cash_book_amount_out_of_range' }, { status: 503 })
     entries = data ?? []
 
-    const [reconciliationResult, adjustmentResult, closureResult, receiptResult, transferResult] = await Promise.all([
+    const [reconciliationResult, adjustmentResult, closureResult, receiptResult, receiptDetailsResult, transferResult] = await Promise.all([
       context.supabase.from('cash_book_reconciliations')
         .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
@@ -110,6 +111,10 @@ export async function GET(request: Request) {
         .select('id, company_id, register_id, entry_id, original_filename, content_type, size_bytes, uploaded_at, uploaded_by')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('uploaded_at', { ascending: false }).order('id', { ascending: false }),
+      context.supabase.from('cash_book_receipt_details')
+        .select('receipt_id, company_id, register_id, entry_id, receipt_date, external_receipt_number, receipt_description, supersedes_receipt_id, change_reason, created_at, created_by')
+        .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+        .order('receipt_date', { ascending: false }).order('created_at', { ascending: false }),
       context.supabase.from('cash_book_transfers')
         .select('id, company_id, source_register_id, destination_register_id, transfer_date, amount_minor, description, receipt_reference, created_at, created_by, idempotency_key, outgoing_entry_id, incoming_entry_id, reversal_of_transfer_id, correction_reason')
         .eq('company_id', parsed.data.workspaceId)
@@ -131,7 +136,21 @@ export async function GET(request: Request) {
     }
     if (migrationMissing(receiptResult.error)) receiptAttachmentsAvailable = false
     else if (receiptResult.error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
-    else receiptAttachments = receiptResult.data ?? []
+    else if (migrationMissing(receiptDetailsResult.error)) {
+      receiptAttachments = receiptResult.data ?? []
+      receiptDetailsAvailable = false
+      receiptAttachmentsAvailable = false
+    } else if (receiptDetailsResult.error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
+    else {
+      const detailsByReceipt = new Map((receiptDetailsResult.data ?? []).map((detail) => [detail.receipt_id, detail]))
+      receiptAttachments = (receiptResult.data ?? []).map((attachment) => ({
+        ...attachment,
+        ...(detailsByReceipt.get(attachment.id) ?? {
+          receipt_date: null, external_receipt_number: null, receipt_description: null,
+          supersedes_receipt_id: null, change_reason: null,
+        }),
+      }))
+    }
     if (transferResult.error?.code === '42P01' || transferResult.error?.code === 'PGRST205') transfersAvailable = false
     else if (transferResult.error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
     else transfers = transferResult.data ?? []
@@ -150,6 +169,7 @@ export async function GET(request: Request) {
     periodClosures,
     receiptAttachments,
     receiptAttachmentsAvailable,
+    receiptDetailsAvailable,
     transfers,
     transfersAvailable,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
