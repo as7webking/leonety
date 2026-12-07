@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T13:41:45.756Z",
+  "generatedAt": "2026-12-07T14:34:25.003Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -20,6 +20,7 @@
     "src/lib/authenticated-qa-i18n.ts",
     "src/lib/business-modules-i18n.ts",
     "src/lib/cash-book-module-i18n.ts",
+    "src/lib/cash-book-transfer-i18n.ts",
     "src/lib/cash-book-workflow-i18n.ts",
     "src/lib/client-crm-i18n.ts",
     "src/lib/client-status-i18n.ts",
@@ -60,50 +61,50 @@
   ],
   "coverage": {
     "en": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "de": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "ru": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "tr": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "uk": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "pl": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "fr": {
-      "translated": 3232,
-      "total": 3232,
+      "translated": 3250,
+      "total": 3250,
       "percent": 100,
       "missing": [],
       "usedMissing": []
@@ -269,7 +270,7 @@
     }
   ],
   "summary": {
-    "englishKeyCount": 3232,
+    "englishKeyCount": 3250,
     "authenticatedSourceFileCount": 101,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 26

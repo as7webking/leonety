@@ -51,6 +51,7 @@ type EntryRecord = {
   opening_confirmed: boolean
   reverses_entry_id: string | null
   correction_reason: string | null
+  transfer_id: string | null
 }
 
 type ReconciliationRecord = {
@@ -76,6 +77,8 @@ type PeriodClosureRecord = {
   opening_balance_minor: string
   income_total_minor: string
   expense_total_minor: string
+  transfer_in_total_minor: string
+  transfer_out_total_minor: string
   closing_balance_minor: string
   reconciliation_id: string | null
   reconciliation_status: 'not_reconciled' | 'matched' | 'discrepancy'
@@ -106,6 +109,20 @@ type ReceiptAttachmentRecord = {
   size_bytes: number
   uploaded_at: string
   uploaded_by: string
+}
+
+type TransferRecord = {
+  id: string
+  source_register_id: string
+  destination_register_id: string
+  transfer_date: string
+  amount_minor: string | number
+  description: string
+  receipt_reference: string
+  outgoing_entry_id: string
+  incoming_entry_id: string
+  reversal_of_transfer_id: string | null
+  correction_reason: string | null
 }
 
 function localDate() {
@@ -164,6 +181,7 @@ function toDomainEntry(row: EntryRecord, currency: string): CashBookEntry {
     amountMinor: Number(row.amount_minor),
     description: row.description,
     idempotencyKey: row.idempotency_key,
+    transferId: row.transfer_id,
     receiptNumber: row.receipt_number,
     receiptReference: row.receipt_reference,
     paymentMethod: row.entry_kind === 'income' || row.entry_kind === 'expense' ? 'cash' : null,
@@ -182,6 +200,7 @@ function cashBookErrorKey(error: string) {
     case 'cash_book_invalid_date': return 'cashBook.invalidDate'
     case 'cash_book_negative_balance': return 'cashBook.negativeBalance'
     case 'cash_book_balance_out_of_range': return 'cashBook.balanceOutOfRange'
+    case 'cash_book_transfer_currency_mismatch': return 'cashBook.transferCurrencyMismatch'
     case 'cash_book_conflict': return 'cashBook.conflict'
     case 'cash_book_register_inactive': return 'cashBook.registerInactive'
     case 'cash_book_invalid_entry': return 'cashBook.invalidEntry'
@@ -207,6 +226,8 @@ export default function CashBookAddonPage() {
   const [reconciliationAdjustments, setReconciliationAdjustments] = useState<ReconciliationAdjustmentRecord[]>([])
   const [periodClosures, setPeriodClosures] = useState<PeriodClosureRecord[]>([])
   const [receiptAttachments, setReceiptAttachments] = useState<ReceiptAttachmentRecord[]>([])
+  const [transfers, setTransfers] = useState<TransferRecord[]>([])
+  const [transfersAvailable, setTransfersAvailable] = useState(false)
   const [controlsAvailable, setControlsAvailable] = useState(false)
   const [receiptAttachmentsAvailable, setReceiptAttachmentsAvailable] = useState(false)
   const [selectedRegisterId, setSelectedRegisterId] = useState('')
@@ -227,6 +248,13 @@ export default function CashBookAddonPage() {
   const [description, setDescription] = useState('')
   const [receiptReference, setReceiptReference] = useState('')
   const [receiptNumber, setReceiptNumber] = useState('')
+  const [transferDestinationId, setTransferDestinationId] = useState('')
+  const [transferDate, setTransferDate] = useState('')
+  const [transferAmount, setTransferAmount] = useState('')
+  const [transferDescription, setTransferDescription] = useState('')
+  const [transferReceiptReference, setTransferReceiptReference] = useState('')
+  const [transferTarget, setTransferTarget] = useState<TransferRecord | null>(null)
+  const [transferCorrectionReason, setTransferCorrectionReason] = useState('')
   const [openingConfirmed, setOpeningConfirmed] = useState(false)
   const [fromDate, setFromDate] = useState(() => `${localDate().slice(0, 7)}-01`)
   const [toDate, setToDate] = useState(localDate)
@@ -321,6 +349,8 @@ export default function CashBookAddonPage() {
       setReconciliationAdjustments([])
       setPeriodClosures([])
       setReceiptAttachments([])
+      setTransfers([])
+      setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
     } catch {
       if (workspaceIdRef.current !== workspaceId || registerRequestRef.current !== requestId) return
@@ -330,6 +360,8 @@ export default function CashBookAddonPage() {
       setReconciliationAdjustments([])
       setPeriodClosures([])
       setReceiptAttachments([])
+      setTransfers([])
+      setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
       setCanOperate(false)
@@ -347,6 +379,8 @@ export default function CashBookAddonPage() {
       setReconciliationAdjustments([])
       setPeriodClosures([])
       setReceiptAttachments([])
+      setTransfers([])
+      setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
       setLoading(false)
@@ -364,6 +398,8 @@ export default function CashBookAddonPage() {
       setReconciliationAdjustments(result.reconciliationAdjustments ?? [])
       setPeriodClosures(result.periodClosures ?? [])
       setReceiptAttachments(result.receiptAttachments ?? [])
+      setTransfers(result.transfers ?? [])
+      setTransfersAvailable(result.transfersAvailable === true)
       setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
       setControlsAvailable(result.controlsAvailable === true)
       setEnabled(result.enabled === true)
@@ -375,6 +411,8 @@ export default function CashBookAddonPage() {
       setReconciliationAdjustments([])
       setPeriodClosures([])
       setReceiptAttachments([])
+      setTransfers([])
+      setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
       setCanOperate(false)
@@ -391,6 +429,8 @@ export default function CashBookAddonPage() {
     setReconciliationAdjustments([])
     setPeriodClosures([])
     setReceiptAttachments([])
+    setTransfers([])
+    setTransfersAvailable(false)
     setReceiptAttachmentsAvailable(false)
     setControlsAvailable(false)
     setSelectedRegisterId('')
@@ -409,6 +449,13 @@ export default function CashBookAddonPage() {
     setDescription('')
     setReceiptReference('')
     setReceiptNumber('')
+    setTransferDestinationId('')
+    setTransferDate('')
+    setTransferAmount('')
+    setTransferDescription('')
+    setTransferReceiptReference('')
+    setTransferTarget(null)
+    setTransferCorrectionReason('')
     setOpeningConfirmed(false)
     setCorrectionTarget(null)
     setCorrectionDate('')
@@ -460,6 +507,9 @@ export default function CashBookAddonPage() {
   const registerOpeningBalance = balance?.rows.find((row) => row.entry.kind === 'opening')?.entry.amountMinor
   const needsOpeningBalance = Boolean(balance && selectedRegister && !selectedRegister.has_entries && balance.rows.length === 0)
   const postingKind: CashBookEntry['kind'] = needsOpeningBalance ? 'opening' : kind
+  const transferDestinations = selectedRegister
+    ? registers.filter((register) => register.active && register.id !== selectedRegister.id && register.currency === selectedRegister.currency)
+    : []
   const periodValid = Boolean(fromDate && toDate && fromDate <= toDate)
   const periodRows = balance?.rows.filter((row) => periodValid && row.entry.date >= fromDate && row.entry.date <= toDate) ?? []
   const periodBalance = balance && periodValid ? getCashBookPeriodBalance(balance, fromDate, toDate) : null
@@ -574,6 +624,8 @@ export default function CashBookAddonPage() {
       openingBalanceMinor: selectedClosureForPrint.opening_balance_minor,
       incomeTotalMinor: selectedClosureForPrint.income_total_minor,
       expenseTotalMinor: selectedClosureForPrint.expense_total_minor,
+      transferInTotalMinor: selectedClosureForPrint.transfer_in_total_minor,
+      transferOutTotalMinor: selectedClosureForPrint.transfer_out_total_minor,
       closingBalanceMinor: selectedClosureForPrint.closing_balance_minor,
       reconciliationStatus: selectedClosureForPrint.reconciliation_status,
       closedAt: selectedClosureForPrint.closed_at,
@@ -744,6 +796,59 @@ export default function CashBookAddonPage() {
     }
   }
 
+  async function postTransfer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!currentCompanyId || !selectedRegister) return
+    const sourceRegisterId = transferTarget?.destination_register_id ?? selectedRegister.id
+    const destinationRegisterId = transferTarget?.source_register_id ?? transferDestinationId
+    let amountMinor: number
+    try {
+      amountMinor = parseCashBookAmount(transferAmount, selectedRegister.currency)
+    } catch {
+      setError('write')
+      return
+    }
+    const signature = JSON.stringify({
+      workspaceId: currentCompanyId, sourceRegisterId, destinationRegisterId, date: transferDate,
+      amountMinor, description: transferDescription.trim(), receiptReference: transferReceiptReference.trim(),
+      reversalOfTransferId: transferTarget?.id ?? null, correctionReason: transferCorrectionReason.trim() || null,
+    })
+    const scope = `transfer:${currentCompanyId}:${sourceRegisterId}:${destinationRegisterId}:${transferTarget?.id ?? 'new'}`
+    const saved = await mutate('/api/kassenbuch/transfers', {
+      workspaceId: currentCompanyId,
+      sourceRegisterId,
+      destinationRegisterId,
+      date: transferDate,
+      amountMinor,
+      description: transferDescription,
+      receiptReference: transferReceiptReference,
+      reversalOfTransferId: transferTarget?.id ?? null,
+      correctionReason: transferTarget ? transferCorrectionReason : null,
+      idempotencyKey: getIdempotencyKey(scope, signature),
+    }, scope)
+    if (saved) {
+      setTransferTarget(null)
+      setTransferAmount('')
+      setTransferDescription('')
+      setTransferReceiptReference('')
+      setTransferCorrectionReason('')
+      setTransferDate(localDate())
+    }
+  }
+
+  function prepareTransferReversal(transfer: TransferRecord) {
+    const source = registers.find((register) => register.id === transfer.destination_register_id)
+    if (!source) return
+    setSelectedRegisterId(source.id)
+    setTransferTarget(transfer)
+    setTransferAmount(cashBookMinorToInput(transfer.amount_minor, source.currency))
+    setTransferDescription(transfer.description)
+    setTransferReceiptReference(transfer.receipt_reference)
+    setTransferCorrectionReason('')
+    setTransferDate(localDate())
+    setTransferDestinationId(transfer.source_register_id)
+  }
+
   async function postCorrection(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!currentCompanyId || !selectedRegister || !correctionTarget) return
@@ -893,7 +998,8 @@ export default function CashBookAddonPage() {
       company: t('cashBook.csvCompany'), register: t('cashBook.csvRegister'), currency: t('cashBook.csvCurrency'),
       periodStart: t('cashBook.csvPeriodStart'), periodEnd: t('cashBook.csvPeriodEnd'),
       openingBalance: t('cashBook.csvOpening'), totalIncome: t('cashBook.csvIncome'),
-      totalExpenses: t('cashBook.csvExpenses'), closingBalance: t('cashBook.csvClosing'),
+      totalExpenses: t('cashBook.csvExpenses'), totalTransferIn: t('cashBook.csvTransferIn'),
+      totalTransferOut: t('cashBook.csvTransferOut'), closingBalance: t('cashBook.csvClosing'),
       income: t('cashBook.csvIncome'), expenses: t('cashBook.csvExpenses'), date: t('cashBook.csvDate'),
       balance: t('cashBook.csvBalance'), text: t('cashBook.csvText'), receiptNumber: t('cashBook.csvReceiptNumber'),
       receiptReference: t('cashBook.csvReceiptReference'), correctionReference: t('cashBook.csvCorrectionReference'),
@@ -993,6 +1099,28 @@ export default function CashBookAddonPage() {
             {invalidEntryDate && <p className="text-sm text-rose-700 sm:col-span-2 lg:col-span-4" role="alert">{t(selectedRegister.closed_through_date && entryDate <= selectedRegister.closed_through_date ? 'cashBook.periodClosed' : 'cashBook.invalidDate')}</p>}
             <Button type="submit" disabled={pending || invalidEntryDate || (needsOpeningBalance && !openingConfirmed)}>{t('cashBook.saveEntry')}</Button>
           </form>}
+
+          {transfersAvailable && canPost && selectedRegister.has_entries && <form onSubmit={postTransfer} className="mb-8 grid gap-3 border-b border-slate-200 pb-6 sm:grid-cols-2 lg:grid-cols-4">
+            <h2 className="text-base font-semibold text-slate-950 sm:col-span-2 lg:col-span-4">{t(transferTarget ? 'cashBook.reverseTransfer' : 'cashBook.transferTitle')}</h2>
+            <p className="text-sm text-slate-600 sm:col-span-2 lg:col-span-4">
+              {t('cashBook.transferSource')}: {transferTarget ? registers.find((register) => register.id === transferTarget.destination_register_id)?.name : selectedRegister.name} · {selectedRegister.currency}
+            </p>
+            <label className={labelClass}>{t('cashBook.transferDestination')}<select className={inputClass} value={transferTarget ? transferTarget.source_register_id : transferDestinationId} onChange={(event) => setTransferDestinationId(event.target.value)} disabled={Boolean(transferTarget)} required>
+              <option value="">{t('cashBook.selectRegister')}</option>
+              {(transferTarget ? registers.filter((register) => register.id === transferTarget.source_register_id) : transferDestinations).map((register) => <option key={register.id} value={register.id}>{register.name} · {register.currency}</option>)}
+            </select></label>
+            <label className={labelClass}>{t('cashBook.transferDate')}<input className={inputClass} type="date" value={transferDate} onChange={(event) => setTransferDate(event.target.value)} min={nextDate(selectedRegister.closed_through_date) ?? selectedRegister.opening_date ?? undefined} required /></label>
+            <label className={labelClass}>{t('cashBook.transferAmount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={transferAmount} onChange={(event) => setTransferAmount(event.target.value)} required /></label>
+            <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.transferDescription')}<input className={inputClass} value={transferDescription} onChange={(event) => setTransferDescription(event.target.value)} maxLength={2000} required /></label>
+            <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.transferReceiptReference')}<input className={inputClass} value={transferReceiptReference} onChange={(event) => setTransferReceiptReference(event.target.value)} maxLength={500} required /></label>
+            {transferTarget && <label className={`${labelClass} sm:col-span-2 lg:col-span-4`}>{t('cashBook.correctionReason')}<input className={inputClass} value={transferCorrectionReason} onChange={(event) => setTransferCorrectionReason(event.target.value)} maxLength={2000} required /></label>}
+            {!transferTarget && transferDestinations.length === 0 && <p className="text-sm text-slate-600 sm:col-span-2 lg:col-span-4">{t('cashBook.transferNoRegisters')}</p>}
+            <div className="flex gap-2">
+              <Button type="submit" disabled={pending || !transferDate || !transferReceiptReference.trim() || (!transferTarget && (!transferDestinations.length || !transferDestinationId)) || (Boolean(transferTarget) && !transferCorrectionReason.trim())}>{t(transferTarget ? 'cashBook.reverseTransfer' : 'cashBook.postTransfer')}</Button>
+              {transferTarget && <Button type="button" variant="outline" disabled={pending} onClick={() => setTransferTarget(null)}>{t('common.cancel')}</Button>}
+            </div>
+          </form>}
+          {selectedRegister.has_entries && !transfersAvailable && <p className="mb-5 text-sm text-slate-600" role="status">{t('cashBook.transferMigrationRequired')}</p>}
 
           <section className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <label className={labelClass}>{t('cashBook.from')}<input className={inputClass} type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
@@ -1103,6 +1231,8 @@ export default function CashBookAddonPage() {
                   <div><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="font-medium">{formatCashBookAmount(item.opening_balance_minor, selectedRegister.currency, intlLocale)}</dd></div>
                   <div><dt className="text-slate-600">{t('cashBook.periodIncome')}</dt><dd className="font-medium">{formatCashBookAmount(item.income_total_minor, selectedRegister.currency, intlLocale)}</dd></div>
                   <div><dt className="text-slate-600">{t('cashBook.periodExpenses')}</dt><dd className="font-medium">{formatCashBookAmount(item.expense_total_minor, selectedRegister.currency, intlLocale)}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.periodTransferIn')}</dt><dd className="font-medium">{formatCashBookAmount(item.transfer_in_total_minor, selectedRegister.currency, intlLocale)}</dd></div>
+                  <div><dt className="text-slate-600">{t('cashBook.periodTransferOut')}</dt><dd className="font-medium">{formatCashBookAmount(item.transfer_out_total_minor, selectedRegister.currency, intlLocale)}</dd></div>
                   <div><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="font-medium">{formatCashBookAmount(item.closing_balance_minor, selectedRegister.currency, intlLocale)}</dd></div>
                   <div><dt className="text-slate-600">{t('cashBook.reconciliationStatus')}</dt><dd>{t(item.reconciliation_status === 'matched' ? 'cashBook.reconciliationMatched' : item.reconciliation_status === 'discrepancy' ? 'cashBook.reconciliationDifference' : 'cashBook.notReconciled')}</dd></div>
                   <div><dt className="text-slate-600">{t('cashBook.responsibleUser')}</dt><dd className="break-all">{item.closed_by}</dd></div>
@@ -1114,6 +1244,21 @@ export default function CashBookAddonPage() {
           {!controlsAvailable && enabled && <p className="mb-5 text-sm text-slate-600">{t('cashBook.controlsUnavailable')}</p>}
           {!receiptAttachmentsAvailable && enabled && <p className="mb-5 text-sm text-slate-600">{t('cashBook.receiptAttachUnavailable')}</p>}
           <h2 className="mb-3 text-base font-semibold text-slate-950">{t('cashBook.history')}</h2>
+          {transfers.length > 0 && <section className="mb-4 space-y-2" aria-label={t('cashBook.transferHistory')}>
+            <h3 className="text-sm font-semibold text-slate-800">{t('cashBook.transferHistory')}</h3>
+            {transfers.map((transfer) => {
+              const isReversed = transfers.some((item) => item.reversal_of_transfer_id === transfer.id)
+              return <article key={transfer.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 py-2 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-900">{registers.find((register) => register.id === transfer.source_register_id)?.name} → {registers.find((register) => register.id === transfer.destination_register_id)?.name} · {formatCashBookAmount(transfer.amount_minor, selectedRegister.currency, intlLocale)}</p>
+                  <p className="text-slate-600">{formatDate(transfer.transfer_date, intlLocale)} · {transfer.description} · {transfer.receipt_reference}</p>
+                  <p className="text-xs text-slate-500">{t('cashBook.transferId')}: {transfer.id}</p>
+                  {transfer.correction_reason && <p className="text-slate-600">{t('cashBook.correctionReason')}: {transfer.correction_reason}</p>}
+                </div>
+                {canPost && !transfer.reversal_of_transfer_id && !isReversed && <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => prepareTransferReversal(transfer)}>{t('cashBook.reverseTransfer')}</Button>}
+              </article>
+            })}
+          </section>}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-sm">
               <thead><tr className="border-y border-slate-300 text-left"><th className="p-2">{t('cashBook.incomeKind')}</th><th className="p-2">{t('cashBook.expenseKind')}</th><th className="p-2">{t('kassenbuch.date')}</th><th className="p-2">{t('cashBook.closing')}</th><th className="p-2">{t('cashBook.entryDescription')}</th><th className="p-2">{t('cashBook.receiptNumber')}</th><th className="p-2">{t('cashBook.receiptReference')}</th><th className="p-2" /></tr></thead>

@@ -38,6 +38,8 @@ export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) 
         <div><dt>{t('cashBook.opening')}</dt><dd>{money(model.openingBalanceMinor)}</dd></div>
         <div><dt>{t('cashBook.periodIncome')}</dt><dd>{money(model.incomeTotalMinor)}</dd></div>
         <div><dt>{t('cashBook.periodExpenses')}</dt><dd>{money(model.expenseTotalMinor)}</dd></div>
+        <div><dt>{t('cashBook.periodTransferIn')}</dt><dd>{money(model.transferInTotalMinor)}</dd></div>
+        <div><dt>{t('cashBook.periodTransferOut')}</dt><dd>{money(model.transferOutTotalMinor)}</dd></div>
         <div><dt>{t('cashBook.closing')}</dt><dd>{money(model.closingBalanceMinor)}</dd></div>
       </dl>
 

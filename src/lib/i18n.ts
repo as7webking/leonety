@@ -39,6 +39,7 @@ import { dashboardAttentionDictionaries } from '@/lib/dashboard-attention-i18n'
 import { invoiceImmutabilityDictionaries } from '@/lib/invoice-immutability-i18n'
 import { cashBookModuleDictionaries } from '@/lib/cash-book-module-i18n'
 import { cashBookWorkflowDictionaries } from '@/lib/cash-book-workflow-i18n'
+import { cashBookTransferDictionaries } from '@/lib/cash-book-transfer-i18n'
 import { addonFoundationDictionaries } from '@/lib/addon-foundation-i18n'
 import { localeCompletionDictionaries } from '@/lib/locale-completion-i18n'
 import { defaultLocale, locales, type Locale } from '@/lib/i18n-shared'
@@ -9395,6 +9396,7 @@ for (const locale of locales) {
   Object.assign(dictionaries[locale], invoiceImmutabilityDictionaries[locale])
   Object.assign(dictionaries[locale], cashBookModuleDictionaries[locale])
   Object.assign(dictionaries[locale], cashBookWorkflowDictionaries[locale])
+  Object.assign(dictionaries[locale], cashBookTransferDictionaries[locale])
   Object.assign(dictionaries[locale], addonFoundationDictionaries[locale])
   Object.assign(dictionaries[locale], localeCompletionDictionaries[locale])
 }

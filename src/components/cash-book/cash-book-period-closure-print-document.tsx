@@ -23,6 +23,8 @@ export function CashBookPeriodClosurePrintDocument({ model }: { model: PeriodClo
       <div><dt>{t('cashBook.periodOpening')}</dt><dd>{money(model.openingBalanceMinor)}</dd></div>
       <div><dt>{t('cashBook.periodIncome')}</dt><dd>{money(model.incomeTotalMinor)}</dd></div>
       <div><dt>{t('cashBook.periodExpenses')}</dt><dd>{money(model.expenseTotalMinor)}</dd></div>
+      <div><dt>{t('cashBook.periodTransferIn')}</dt><dd>{money(model.transferInTotalMinor)}</dd></div>
+      <div><dt>{t('cashBook.periodTransferOut')}</dt><dd>{money(model.transferOutTotalMinor)}</dd></div>
       <div><dt>{t('cashBook.periodClosing')}</dt><dd>{money(model.closingBalanceMinor)}</dd></div>
       <div><dt>{t('cashBook.reconciliationStatus')}</dt><dd>{t(model.reconciliationStatus === 'matched' ? 'cashBook.reconciliationMatched' : model.reconciliationStatus === 'discrepancy' ? 'cashBook.reconciliationDifference' : 'cashBook.notReconciled')}</dd></div>
       <div><dt>{t('cashBook.responsibleUser')}</dt><dd>{model.closedBy}</dd></div>
