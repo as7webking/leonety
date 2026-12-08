@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getCashBookRequestContext } from '@/lib/cash-book-server'
+import { readAllPages } from '@/lib/read-all-pages'
 
 export const runtime = 'nodejs'
 
@@ -64,24 +65,24 @@ export async function GET(request: Request) {
       data: (Record<string, unknown> & { amount_minor: string | number })[] | null
       error: { code?: string; message?: string } | null
     }
-    let entryResult = await context.supabase
-      .from('cash_book_entries')
-      .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason, transfer_id')
-      .eq('company_id', parsed.data.workspaceId)
-      .eq('register_id', parsed.data.registerId)
-      .order('entry_date', { ascending: true })
-      .order('created_at', { ascending: true })
-      .order('id', { ascending: true }) as unknown as EntryReadResult
+    const readEntryPages = (withTransferId: boolean) => readAllPages<Record<string, unknown> & { amount_minor: string | number }>(
+      (from, to) => {
+        const columns = 'id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason'
+        const query = context.supabase.from('cash_book_entries')
+          .select(withTransferId ? `${columns}, transfer_id` : columns)
+          .eq('company_id', parsed.data.workspaceId)
+          .eq('register_id', parsed.data.registerId)
+          .order('entry_date', { ascending: true })
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+        return query as unknown as PromiseLike<EntryReadResult>
+      },
+    )
+    let entryResult = await readEntryPages(true)
     if (entryResult.error?.code === '42703' && entryResult.error.message?.includes('transfer_id')) {
       transfersAvailable = false
-      entryResult = await context.supabase
-        .from('cash_book_entries')
-        .select('id, company_id, register_id, entry_kind, entry_date, amount_minor, description, receipt_number, receipt_reference, created_at, created_by, idempotency_key, opening_confirmed, reverses_entry_id, correction_reason')
-        .eq('company_id', parsed.data.workspaceId)
-        .eq('register_id', parsed.data.registerId)
-        .order('entry_date', { ascending: true })
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true }) as unknown as EntryReadResult
+      entryResult = await readEntryPages(false)
     }
     const { data, error } = entryResult
     if (error) return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
