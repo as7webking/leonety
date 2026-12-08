@@ -17,8 +17,15 @@ begin
     or exists (select 1 from information_schema.columns where table_schema='public' and table_name='cash_book_entries' and column_name='transfer_id') then
     raise exception 'Cash transfer prerequisites or objects differ; inspect schema drift before applying';
   end if;
-  if not exists (select 1 from pg_catalog.pg_constraint where conrelid='public.cash_book_entries'::regclass and conname='cash_book_entries_identity_key')
-    or not exists (select 1 from pg_catalog.pg_constraint where conrelid='public.cash_book_registers'::regclass and conname='cash_book_registers_company_id_id_key') then
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid='public.cash_book_entries'::regclass and contype='u'
+      and pg_catalog.pg_get_constraintdef(oid, true) = 'UNIQUE (company_id, register_id, id)'
+  ) or not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid='public.cash_book_registers'::regclass and contype='u'
+      and pg_catalog.pg_get_constraintdef(oid, true) = 'UNIQUE (company_id, id)'
+  ) then
     raise exception 'Cash-book composite identities differ from the expected repository schema';
   end if;
   if not exists (select 1 from pg_catalog.pg_constraint where conrelid='public.cash_book_period_closures'::regclass and conname='cash_book_period_closures_totals_are_minor_units')

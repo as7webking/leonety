@@ -19,6 +19,12 @@ test('transfer migration uses linked append-only history and idempotent transfer
   assert.match(migration, /Cash transfer history is append-only/)
 })
 
+test('transfer migration accepts equivalent workspace identity constraints regardless of their names', () => {
+  assert.match(migration, /contype='u'[\s\S]*?pg_catalog\.pg_get_constraintdef\(oid, true\) = 'UNIQUE \(company_id, register_id, id\)'/)
+  assert.match(migration, /contype='u'[\s\S]*?pg_catalog\.pg_get_constraintdef\(oid, true\) = 'UNIQUE \(company_id, id\)'/)
+  assert.doesNotMatch(migration, /conname='cash_book_entries_identity_key'/)
+})
+
 test('transfer RPC scopes access, serializes both registers, requires same currency and confirmed openings', () => {
   const rpc = migration.slice(migration.indexOf('create function public.cash_book_transfer_between_registers_v1'))
   assert.match(rpc, /cash_book_assert_access\(p_company_id, true\)/)
