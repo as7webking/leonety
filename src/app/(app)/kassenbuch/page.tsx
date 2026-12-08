@@ -17,6 +17,7 @@ import { calculateCashCountDifference, getCashBookDatePresetRange, type CashBook
 import { buildCashBookCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
+import { countCashDenominations, getCashDenominations, type CashDenominationSnapshot } from '@/lib/cash-book-denominations'
 import { clearCashBookIdempotencyKey, getCashBookIdempotencyKey } from '@/lib/cash-book-idempotency'
 import { CashBookPrintDocument } from '@/components/cash-book/cash-book-print-document'
 import { CashBookReconciliationPrintDocument, type CashBookReconciliationPrintModel } from '@/components/cash-book/cash-book-reconciliation-print-document'
@@ -67,6 +68,7 @@ type ReconciliationRecord = {
   discrepancy_reason: string | null
   created_by: string
   idempotency_key: string
+  denomination_snapshot?: CashDenominationSnapshot | null
 }
 
 type PeriodClosureRecord = {
@@ -237,6 +239,7 @@ export default function CashBookAddonPage() {
   const [transfers, setTransfers] = useState<TransferRecord[]>([])
   const [transfersAvailable, setTransfersAvailable] = useState(false)
   const [controlsAvailable, setControlsAvailable] = useState(false)
+  const [denominationCountingAvailable, setDenominationCountingAvailable] = useState(false)
   const [receiptAttachmentsAvailable, setReceiptAttachmentsAvailable] = useState(false)
   const [selectedRegisterId, setSelectedRegisterId] = useState('')
   const [enabled, setEnabled] = useState(false)
@@ -280,6 +283,8 @@ export default function CashBookAddonPage() {
   const [page, setPage] = useState(1)
   const [countDate, setCountDate] = useState('')
   const [countedAmount, setCountedAmount] = useState('')
+  const [countByDenominations, setCountByDenominations] = useState(false)
+  const [denominationQuantities, setDenominationQuantities] = useState<Record<string, string>>({})
   const [countNotes, setCountNotes] = useState('')
   const [countDiscrepancyReason, setCountDiscrepancyReason] = useState('')
   const [adjustmentTargetId, setAdjustmentTargetId] = useState('')
@@ -349,6 +354,7 @@ export default function CashBookAddonPage() {
       setEnabled(result.enabled === true)
       setCanOperate(result.operational === true)
       setControlsAvailable(result.controlsAvailable === true)
+      setDenominationCountingAvailable(false)
       setSelectedRegisterId((current) => (result.registers ?? []).some((item: RegisterRecord) => item.id === current)
         ? current
         : result.registers?.[0]?.id ?? '')
@@ -360,6 +366,7 @@ export default function CashBookAddonPage() {
       setTransfers([])
       setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
+      setDenominationCountingAvailable(false)
     } catch {
       if (workspaceIdRef.current !== workspaceId || registerRequestRef.current !== requestId) return
       setRegisters([])
@@ -372,6 +379,7 @@ export default function CashBookAddonPage() {
       setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
+      setDenominationCountingAvailable(false)
       setCanOperate(false)
       setError('load')
     } finally {
@@ -391,6 +399,7 @@ export default function CashBookAddonPage() {
       setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
+      setDenominationCountingAvailable(false)
       setLoading(false)
       return
     }
@@ -410,6 +419,7 @@ export default function CashBookAddonPage() {
       setTransfersAvailable(result.transfersAvailable === true)
       setReceiptAttachmentsAvailable(result.receiptAttachmentsAvailable === true)
       setControlsAvailable(result.controlsAvailable === true)
+      setDenominationCountingAvailable(result.denominationCountingAvailable === true)
       setEnabled(result.enabled === true)
       setCanOperate(result.operational === true)
     } catch {
@@ -423,6 +433,7 @@ export default function CashBookAddonPage() {
       setTransfersAvailable(false)
       setReceiptAttachmentsAvailable(false)
       setControlsAvailable(false)
+      setDenominationCountingAvailable(false)
       setCanOperate(false)
       setError('load')
     } finally {
@@ -441,6 +452,7 @@ export default function CashBookAddonPage() {
     setTransfersAvailable(false)
     setReceiptAttachmentsAvailable(false)
     setControlsAvailable(false)
+    setDenominationCountingAvailable(false)
     setSelectedRegisterId('')
     setEnabled(false)
     setCanOperate(false)
@@ -475,6 +487,8 @@ export default function CashBookAddonPage() {
     setConfirmClosePeriod(false)
     setCountDate('')
     setCountedAmount('')
+    setCountByDenominations(false)
+    setDenominationQuantities({})
     setCountNotes('')
     setCountDiscrepancyReason('')
     setAdjustmentTargetId('')
@@ -497,6 +511,14 @@ export default function CashBookAddonPage() {
   useEffect(() => {
     if (currentCompanyId && selectedRegisterId) void loadEntries(currentCompanyId, selectedRegisterId)
   }, [currentCompanyId, selectedRegisterId, loadEntries])
+
+  useEffect(() => {
+    setCountByDenominations(false)
+    setCountedAmount('')
+    setDenominationQuantities(Object.fromEntries(
+      (getCashDenominations(selectedRegister?.currency ?? '') ?? []).map((item) => [item.minor, '0']),
+    ))
+  }, [selectedRegisterId, selectedRegister?.currency])
 
   useEffect(() => setPage(1), [fromDate, toDate, searchQuery, sortOrder, pageSize, selectedRegisterId])
 
@@ -587,8 +609,16 @@ export default function CashBookAddonPage() {
       receiptDocumentsByEntry,
     })
     : null
-  const countAmountMinor = selectedRegister && countedAmount.trim()
-    ? (() => { try { return parseCashBookAmount(countedAmount, selectedRegister.currency) } catch { return null } })()
+  const denominationConfig = selectedRegister ? getCashDenominations(selectedRegister.currency) : null
+  const denominationCount = countByDenominations && selectedRegister
+    ? (() => { try { return countCashDenominations(selectedRegister.currency, denominationQuantities) } catch { return null } })()
+    : null
+  const countAmountMinor = selectedRegister
+    ? countByDenominations
+      ? denominationCount?.countedBalanceMinor ?? null
+      : countedAmount.trim()
+        ? (() => { try { return String(parseCashBookAmount(countedAmount, selectedRegister.currency)) } catch { return null } })()
+        : null
     : null
   const countExpectedMinor = countDate && balance
     ? balance.rows.filter((row) => row.entry.date <= countDate).at(-1)?.balanceMinor ?? 0
@@ -628,6 +658,7 @@ export default function CashBookAddonPage() {
       notes: selectedReconciliationForPrint.notes,
       discrepancyReason: selectedReconciliationForPrint.discrepancy_reason,
       responsibleUser: selectedReconciliationForPrint.created_by,
+      denominationSnapshot: selectedReconciliationForPrint.denomination_snapshot ?? null,
       adjustment: adjustmentForPrint ? {
         date: adjustmentForPrint.adjustment_date,
         amountMinor: adjustmentForPrint.amount_minor,
@@ -921,6 +952,7 @@ export default function CashBookAddonPage() {
       workspaceId: currentCompanyId, registerId: selectedRegister.id, countDate,
       countedBalanceMinor: countAmountMinor, notes: countNotes.trim() || null,
       discrepancyReason: countDiscrepancyReason.trim() || null,
+      denominationSnapshot: denominationCount?.snapshot ?? null,
     })
     const scope = `count:${currentCompanyId}:${selectedRegister.id}`
     const saved = await mutate('/api/kassenbuch/reconciliations', {
@@ -928,12 +960,15 @@ export default function CashBookAddonPage() {
       registerId: selectedRegister.id,
       countDate,
       countedBalanceMinor: countAmountMinor,
+      denominationSnapshot: denominationCount?.snapshot ?? null,
       notes: countNotes || null,
       discrepancyReason: countDiscrepancyReason || null,
       idempotencyKey: getIdempotencyKey(scope, signature),
     }, scope)
     if (saved) {
       setCountedAmount('')
+      setCountByDenominations(false)
+      setDenominationQuantities(Object.fromEntries((denominationConfig ?? []).map((item) => [item.minor, '0'])))
       setCountNotes('')
       setCountDiscrepancyReason('')
     }
@@ -1215,11 +1250,36 @@ export default function CashBookAddonPage() {
               </div>
               <label className={labelClass}>{t('cashBook.countDate')}<input className={inputClass} type="date" value={countDate} min={selectedRegister.opening_date ?? undefined} max={localDate()} onChange={(event) => setCountDate(event.target.value)} required /></label>
               <label className={labelClass}>{t('cashBook.expectedAmount')}<output className={`${inputClass} flex items-center bg-slate-50`}>{countExpectedMinor === null ? '—' : formatCashBookAmount(countExpectedMinor, selectedRegister.currency, intlLocale)}</output></label>
-              <label className={labelClass}>{t('cashBook.countedAmount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={countedAmount} onChange={(event) => setCountedAmount(event.target.value)} required /></label>
+              {denominationCountingAvailable && denominationConfig && <label className={`${labelClass} flex min-h-10 items-center gap-2`}>
+                <input type="checkbox" checked={countByDenominations} onChange={(event) => setCountByDenominations(event.target.checked)} className="h-4 w-4" />
+                <span>{t('cashBook.countByDenominations')}</span>
+              </label>}
+              {countByDenominations ? (
+                <div className="grid gap-3 sm:col-span-2 lg:col-span-4" aria-label={t('cashBook.countByDenominations')}>
+                  {(['banknote', 'coin'] as const).map((kind) => {
+                    const rows = denominationConfig?.filter((item) => item.kind === kind) ?? []
+                    return <section key={kind} className="grid gap-2 rounded-md border border-slate-200 p-3">
+                      <h3 className="text-sm font-semibold">{t(kind === 'banknote' ? 'cashBook.banknotes' : 'cashBook.coins')}</h3>
+                      {rows.map((denomination) => {
+                        const subtotal = denominationCount?.snapshot.denominations.find((line) => line.denominationMinor === denomination.minor)?.subtotalMinor ?? '0'
+                        return <div key={denomination.minor} className="grid grid-cols-[minmax(5rem,1fr)_minmax(5rem,0.7fr)_minmax(7rem,1fr)] items-center gap-2 text-sm">
+                          <span className="font-medium">{formatCashBookAmount(denomination.minor, selectedRegister.currency, intlLocale)}</span>
+                          <label className="grid gap-1"><span className="text-xs text-slate-600">{t('cashBook.quantity')}</span><input aria-label={`${t('cashBook.quantity')} ${formatCashBookAmount(denomination.minor, selectedRegister.currency, intlLocale)}`} className={inputClass} type="number" min="0" step="1" inputMode="numeric" value={denominationQuantities[denomination.minor] ?? '0'} onChange={(event) => setDenominationQuantities((current) => ({ ...current, [denomination.minor]: event.target.value }))} /></label>
+                          <span className="text-right"><span className="block text-xs text-slate-600">{t('cashBook.subtotal')}</span><output>{formatCashBookAmount(subtotal, selectedRegister.currency, intlLocale)}</output></span>
+                        </div>
+                      })}
+                    </section>
+                  })}
+                  <label className={labelClass}>{t('cashBook.countedAmount')} ({selectedRegister.currency})<output className={`${inputClass} flex items-center bg-slate-50`}>{countAmountMinor === null ? '—' : formatCashBookAmount(countAmountMinor, selectedRegister.currency, intlLocale)}</output></label>
+                </div>
+              ) : (
+                <label className={labelClass}>{t('cashBook.countedAmount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={countedAmount} onChange={(event) => setCountedAmount(event.target.value)} required /></label>
+              )}
               <label className={labelClass}>{t('cashBook.discrepancy')}<output className={`${inputClass} flex items-center bg-slate-50`}>{countDifference === null ? '—' : formatCashBookAmount(countDifference, selectedRegister.currency, intlLocale)}</output></label>
               <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.discrepancyReason')}<input className={inputClass} value={countDiscrepancyReason} onChange={(event) => setCountDiscrepancyReason(event.target.value)} maxLength={2000} required={countDifference !== null && countDifference !== '0'} /></label>
               <label className={`${labelClass} sm:col-span-2`}>{t('cashBook.countNotes')}<input className={inputClass} value={countNotes} onChange={(event) => setCountNotes(event.target.value)} maxLength={2000} /></label>
               {countDifference !== null && countDifference !== '0' && !countDiscrepancyReason.trim() && <p className="text-sm text-rose-700 sm:col-span-2 lg:col-span-4" role="alert">{t('cashBook.countReasonRequired')}</p>}
+              {countByDenominations && countAmountMinor === null && <p className="text-sm text-rose-700 sm:col-span-2 lg:col-span-4" role="alert">{t('cashBook.invalidDenominationQuantity')}</p>}
               <Button type="submit" disabled={pending || !countDateValid || countAmountMinor === null || (countDifference !== null && countDifference !== '0' && !countDiscrepancyReason.trim())}>{t('cashBook.saveCount')}</Button>
             </form>}
 
@@ -1238,6 +1298,14 @@ export default function CashBookAddonPage() {
                   <p className="break-all"><span className="text-slate-600">{t('cashBook.responsibleUser')}: </span>{item.created_by}</p>
                   {item.discrepancy_reason && <p className="sm:col-span-2 lg:col-span-4"><span className="text-slate-600">{t('cashBook.discrepancyReason')}: </span>{item.discrepancy_reason}</p>}
                   {item.notes && <p className="sm:col-span-2 lg:col-span-4"><span className="text-slate-600">{t('cashBook.countNotes')}: </span>{item.notes}</p>}
+                  {item.denomination_snapshot && <div className="sm:col-span-2 lg:col-span-4">
+                    <p className="text-slate-600">{t('cashBook.denominationSnapshot')}</p>
+                    <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                      {item.denomination_snapshot.denominations.map((line) => <li key={line.denominationMinor}>
+                        {formatCashBookAmount(line.denominationMinor, item.denomination_snapshot?.currency ?? selectedRegister.currency, intlLocale)} × {line.quantity} = {formatCashBookAmount(line.subtotalMinor, item.denomination_snapshot?.currency ?? selectedRegister.currency, intlLocale)}
+                      </li>)}
+                    </ul>
+                  </div>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => setPrintReconciliationId(item.id)}><Printer aria-hidden="true" />{t('cashBook.printCount')}</Button>

@@ -55,6 +55,7 @@ export async function GET(request: Request) {
   let transfers: Record<string, unknown>[] = []
   let transfersAvailable = true
   let controlsAvailable = true
+  let denominationCountingAvailable = false
   let receiptAttachmentsAvailable = true
   if (parsed.data.registerId) {
     const register = registerSummaries.find((item) => item.id === parsed.data.registerId)
@@ -96,7 +97,7 @@ export async function GET(request: Request) {
 
     const [reconciliationResult, adjustmentResult, closureResult, receiptResult, receiptDetailsResult, transferResult] = await Promise.all([
       context.supabase.from('cash_book_reconciliations')
-        .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
+        .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key, denomination_snapshot')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('count_date', { ascending: false }).order('counted_at', { ascending: false }).order('id', { ascending: false }),
       context.supabase.from('cash_book_reconciliation_adjustments')
@@ -122,15 +123,27 @@ export async function GET(request: Request) {
         .order('transfer_date', { ascending: false }).order('created_at', { ascending: false }),
     ])
     const migrationMissing = (error: { code?: string } | null) => error?.code === '42P01' || error?.code === 'PGRST205'
+    const denominationColumnMissing = reconciliationResult.error?.code === '42703'
+      && /denomination_snapshot/.test(reconciliationResult.error.message ?? '')
+    let reconciliationData: Record<string, unknown>[] | null = reconciliationResult.data as Record<string, unknown>[] | null
+    let reconciliationError = reconciliationResult.error
+    if (denominationColumnMissing) {
+      const legacyReconciliationResult = await context.supabase.from('cash_book_reconciliations')
+        .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
+        .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+        .order('count_date', { ascending: false }).order('counted_at', { ascending: false }).order('id', { ascending: false })
+      reconciliationData = legacyReconciliationResult.data as Record<string, unknown>[] | null
+      reconciliationError = legacyReconciliationResult.error
+    } else if (!reconciliationError) denominationCountingAvailable = true
     const transferClosureColumnsMissing = closureResult.error?.code === '42703'
       && /transfer_(in|out)_total_minor/.test(closureResult.error.message ?? '')
-    if (migrationMissing(reconciliationResult.error) || migrationMissing(adjustmentResult.error)
+    if (migrationMissing(reconciliationError) || migrationMissing(adjustmentResult.error)
       || migrationMissing(closureResult.error) || transferClosureColumnsMissing) {
       controlsAvailable = false
-    } else if (reconciliationResult.error || adjustmentResult.error || closureResult.error) {
+    } else if (reconciliationError || adjustmentResult.error || closureResult.error) {
       return NextResponse.json({ error: 'cash_book_read_failed' }, { status: 503 })
     } else {
-      reconciliations = reconciliationResult.data ?? []
+      reconciliations = reconciliationData ?? []
       reconciliationAdjustments = adjustmentResult.data ?? []
       periodClosures = closureResult.data ?? []
     }
@@ -162,6 +175,7 @@ export async function GET(request: Request) {
     enabled: context.activation?.enabled === true,
     operational: context.operational,
     controlsAvailable,
+    denominationCountingAvailable,
     registers: registerSummaries,
     entries,
     reconciliations,

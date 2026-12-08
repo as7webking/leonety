@@ -13,7 +13,7 @@ const translations = readFileSync(new URL('./cash-book-workflow-i18n.ts', import
 test('cash-count and close APIs use the authenticated workspace and guarded database RPCs', () => {
   assert.match(countApi, /getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/)
   assert.match(countApi, /cash_book_reconcile_v1/)
-  assert.match(countApi, /countedBalanceMinor: z\.number\(\)\.int\(\)\.safe\(\)\.nonnegative\(\)/)
+  assert.match(countApi, /countedBalanceMinor: z\.union\(\[[\s\S]*?z\.number\(\)\.int\(\)\.safe\(\)\.nonnegative\(\)[\s\S]*?z\.string\(\)/)
   assert.match(closeApi, /getCashBookRequestContext\(parsed\.data\.workspaceId, true, true\)/)
   assert.match(closeApi, /cash_book_close_period_v2/)
   assert.match(adjustmentApi, /cash_book_adjust_reconciliation_v1/)

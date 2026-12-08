@@ -3,6 +3,7 @@
 import { Printer } from 'lucide-react'
 import { useI18n } from '@/contexts/i18n-context'
 import { formatCashBookAmount } from '@/lib/cash-book-money'
+import { getCashDenominations, type CashDenominationSnapshot } from '@/lib/cash-book-denominations'
 import styles from './cash-book-reconciliation-print-document.module.css'
 
 function formatDate(value: string, locale: string) {
@@ -21,6 +22,7 @@ export interface CashBookReconciliationPrintModel {
   notes: string | null
   discrepancyReason: string | null
   responsibleUser: string
+  denominationSnapshot: CashDenominationSnapshot | null
   adjustment: { date: string; amountMinor: string; kind: 'income' | 'expense'; ledgerEntryId: string; reason: string } | null
 }
 
@@ -56,6 +58,20 @@ export function CashBookReconciliationPrintDocument({ model }: { model: CashBook
         <div><dt>{t('cashBook.discrepancy')}</dt><dd>{money(model.discrepancyMinor)}</dd></div>
         <div><dt>{t('cashBook.responsibleUser')}</dt><dd>{model.responsibleUser}</dd></div>
       </dl>
+      {model.denominationSnapshot && <section className={styles.note}>
+        <h2>{t('cashBook.denominationSnapshot')}</h2>
+        {(['banknote', 'coin'] as const).map((kind) => {
+          const configured = getCashDenominations(model.currency)?.filter((item) => item.kind === kind) ?? []
+          const lines = model.denominationSnapshot?.denominations.filter((line) => configured.some((item) => item.minor === line.denominationMinor)) ?? []
+          if (!lines.length) return null
+          return <div key={kind}>
+            <h3>{t(kind === 'banknote' ? 'cashBook.banknotes' : 'cashBook.coins')}</h3>
+            <ul>{lines.map((line) => <li key={line.denominationMinor}>
+              {money(line.denominationMinor)} × {line.quantity} = {money(line.subtotalMinor)}
+            </li>)}</ul>
+          </div>
+        })}
+      </section>}
       {model.adjustment && <section className={styles.note}>
         <h2>{t('cashBook.adjustmentPosted')}</h2>
         <p>{t(model.adjustment.kind === 'income' ? 'cashBook.incomeKind' : 'cashBook.expenseKind')}: {money(model.adjustment.amountMinor)} · {formatDate(model.adjustment.date, locale)}</p>
