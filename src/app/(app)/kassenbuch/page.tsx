@@ -13,7 +13,7 @@ import { currencyOptions } from '@/lib/currency'
 import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
-import { calculateCashCountDifference, getCashBookDatePresetRange, type CashBookDatePreset } from '@/lib/cash-book-controls'
+import { buildCashBookAnnualSummary, calculateCashCountDifference, getCashBookAnnualRange, getCashBookDatePresetRange, type CashBookAnnualSummary, type CashBookDatePreset } from '@/lib/cash-book-controls'
 import { buildCashBookCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
@@ -22,6 +22,7 @@ import { clearCashBookIdempotencyKey, getCashBookIdempotencyKey } from '@/lib/ca
 import { CashBookPrintDocument } from '@/components/cash-book/cash-book-print-document'
 import { CashBookReconciliationPrintDocument, type CashBookReconciliationPrintModel } from '@/components/cash-book/cash-book-reconciliation-print-document'
 import { CashBookPeriodClosurePrintDocument } from '@/components/cash-book/cash-book-period-closure-print-document'
+import { CashBookAnnualSummaryPrintDocument } from '@/components/cash-book/cash-book-annual-summary-print-document'
 
 type RegisterRecord = {
   id: string
@@ -294,8 +295,10 @@ export default function CashBookAddonPage() {
   const [periodType, setPeriodType] = useState<'daily' | 'monthly'>('daily')
   const [periodValue, setPeriodValue] = useState('')
   const [periodReconciliationId, setPeriodReconciliationId] = useState('')
+  const [annualPeriodStart, setAnnualPeriodStart] = useState(() => `${localDate().slice(0, 4)}-01-01`)
   const [printReconciliationId, setPrintReconciliationId] = useState('')
   const [printPeriodClosureId, setPrintPeriodClosureId] = useState('')
+  const [printAnnualSummary, setPrintAnnualSummary] = useState(false)
   const [confirmClosePeriod, setConfirmClosePeriod] = useState(false)
   const workspaceIdRef = useRef(currentCompanyId)
   const registerRequestRef = useRef(0)
@@ -331,15 +334,15 @@ export default function CashBookAddonPage() {
   }, [registerDialog])
 
   useEffect(() => {
-    if (!printReconciliationId && !printPeriodClosureId) return
+    if (!printReconciliationId && !printPeriodClosureId && !printAnnualSummary) return
     const timer = window.setTimeout(() => window.print(), 80)
-    const onAfterPrint = () => { setPrintReconciliationId(''); setPrintPeriodClosureId('') }
+    const onAfterPrint = () => { setPrintReconciliationId(''); setPrintPeriodClosureId(''); setPrintAnnualSummary(false) }
     window.addEventListener('afterprint', onAfterPrint)
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener('afterprint', onAfterPrint)
     }
-  }, [printReconciliationId, printPeriodClosureId])
+  }, [printReconciliationId, printPeriodClosureId, printAnnualSummary])
 
   const loadRegisters = useCallback(async (workspaceId: string) => {
     const requestId = ++registerRequestRef.current
@@ -520,6 +523,14 @@ export default function CashBookAddonPage() {
     ))
   }, [selectedRegisterId, selectedRegister?.currency])
 
+  useEffect(() => {
+    if (!selectedRegisterId) return
+    const calendarYearStart = `${localDate().slice(0, 4)}-01-01`
+    setAnnualPeriodStart(selectedRegister?.opening_date && selectedRegister.opening_date > calendarYearStart
+      ? selectedRegister.opening_date
+      : calendarYearStart)
+  }, [selectedRegisterId, selectedRegister?.opening_date])
+
   useEffect(() => setPage(1), [fromDate, toDate, searchQuery, sortOrder, pageSize, selectedRegisterId])
 
   const domainRegister: CashBookRegister | null = useMemo(() => selectedRegister && currentCompanyId ? {
@@ -635,6 +646,17 @@ export default function CashBookAddonPage() {
   const matchingReconciliations = closureBounds
     ? reconciliations.filter((item) => item.count_date === closureBounds.end)
     : []
+  let annualSummary: CashBookAnnualSummary | null = null
+  let annualRange: { start: string; end: string } | null = null
+  if (balance && selectedRegister?.opening_date && annualPeriodStart >= selectedRegister.opening_date) {
+    try {
+      annualRange = getCashBookAnnualRange(annualPeriodStart, localDate())
+      annualSummary = buildCashBookAnnualSummary(balance, domainEntries, selectedRegister.opening_date, annualRange.start, localDate())
+    } catch {
+      annualRange = null
+      annualSummary = null
+    }
+  }
   const selectedReconciliationForPrint = reconciliations.find((item) => item.id === printReconciliationId)
   const adjustmentTarget = reconciliations.find((item) => item.id === adjustmentTargetId) ?? null
   const adjustmentForPrint = selectedReconciliationForPrint
@@ -685,6 +707,18 @@ export default function CashBookAddonPage() {
       reconciliationStatus: selectedClosureForPrint.reconciliation_status,
       closedAt: selectedClosureForPrint.closed_at,
       closedBy: selectedClosureForPrint.closed_by,
+    }
+    : null
+  const annualSummaryPrintModel = printAnnualSummary && annualSummary && annualRange && selectedRegister && currentCompany
+    ? {
+      ...annualSummary,
+      workspaceName: currentCompany.name,
+      registerName: selectedRegister.name,
+      currency: selectedRegister.currency,
+      generatedAt: new Date().toISOString(),
+      reconciliationReferences: [...new Set(periodClosures
+        .filter((item) => item.period_end >= annualRange!.start && item.period_end <= annualRange!.end && item.reconciliation_id)
+        .map((item) => item.reconciliation_id as string))],
     }
     : null
   const canPost = Boolean(canOperate && selectedRegister?.active && !pending && !loading && !error)
@@ -1242,6 +1276,26 @@ export default function CashBookAddonPage() {
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.openingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
             <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
           </dl>}
+          {balance && selectedRegister?.opening_date && <section className="mb-7 grid gap-3 border-b border-slate-200 pb-5">
+            <div><h2 className="text-base font-semibold text-slate-950">{t('cashBook.annualSummary')}</h2><p className="mt-1 text-sm text-slate-600">{t('cashBook.annualSummaryDescription')}</p></div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(12rem,20rem)_auto] sm:items-end">
+              <label className={labelClass}>{t('cashBook.fiscalPeriodStart')}<input className={inputClass} type="date" min={selectedRegister.opening_date} max={localDate()} value={annualPeriodStart} onChange={(event) => setAnnualPeriodStart(event.target.value)} required /></label>
+              {annualRange && <p className="pb-2 text-sm text-slate-700">{formatDate(annualRange.start, intlLocale)} – {formatDate(annualRange.end, intlLocale)}</p>}
+            </div>
+            {annualSummary && <>
+              <dl className="grid gap-3 rounded-md border border-slate-200 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(annualSummary.openingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodIncome')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(annualSummary.incomeTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodExpenses')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(annualSummary.expenseTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodTransferIn')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(annualSummary.transferInTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodTransferOut')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(annualSummary.transferOutTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(annualSummary.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
+                <div className="sm:col-span-2 lg:col-span-3"><dt className="text-slate-600">{t('cashBook.reconciliationReferences')}</dt><dd className="mt-1 break-all">{periodClosures.filter((item) => item.period_end >= annualSummary!.periodStart && item.period_end <= annualSummary!.periodEnd && item.reconciliation_id).map((item) => item.reconciliation_id).join(', ') || t('cashBook.notReconciled')}</dd></div>
+              </dl>
+              <p className="text-xs text-slate-600">{t('cashBook.annualSummaryNotStatutory')}</p>
+              <Button type="button" variant="outline" className="w-fit" onClick={() => { setPrintReconciliationId(''); setPrintPeriodClosureId(''); setPrintAnnualSummary(true) }}><Printer aria-hidden="true" />{t('cashBook.printAnnualSummary')}</Button>
+            </>}
+          </section>}
           {controlsAvailable && <section className="mb-7 grid gap-5 border-y border-slate-200 py-5">
             {canOperate && selectedRegister.active && <form onSubmit={saveCashCount} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="sm:col-span-2 lg:col-span-4">
@@ -1461,8 +1515,10 @@ export default function CashBookAddonPage() {
             <Button type="submit" disabled={pending || invalidCorrectionDate}>{t('cashBook.saveCorrection')}</Button>
             <Button type="button" variant="outline" onClick={() => setCorrectionTarget(null)}>{t('common.cancel')}</Button>
           </form>}
-          {printPeriodClosureId
-            ? periodClosurePrintModel && <CashBookPeriodClosurePrintDocument model={periodClosurePrintModel} />
+          {printAnnualSummary
+            ? annualSummaryPrintModel && <CashBookAnnualSummaryPrintDocument model={annualSummaryPrintModel} />
+            : printPeriodClosureId
+              ? periodClosurePrintModel && <CashBookPeriodClosurePrintDocument model={periodClosurePrintModel} />
             : printReconciliationId
               ? reconciliationPrintModel && <CashBookReconciliationPrintDocument model={reconciliationPrintModel} />
               : printModel && <CashBookPrintDocument model={printModel} />}

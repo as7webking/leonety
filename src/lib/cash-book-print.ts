@@ -1,4 +1,5 @@
 import type { CashBookBalance } from './cash-book'
+import type { CashBookAnnualSummary } from './cash-book-controls'
 
 export interface CashBookPrintRow {
   id: string
@@ -54,6 +55,14 @@ export interface PeriodClosurePrintModel {
   reconciliationStatus: 'not_reconciled' | 'matched' | 'discrepancy'
   closedAt: string
   closedBy: string
+}
+
+export interface CashBookAnnualSummaryPrintModel extends CashBookAnnualSummary {
+  workspaceName: string
+  registerName: string
+  currency: string
+  generatedAt: string
+  reconciliationReferences: string[]
 }
 
 export function buildCashBookPrintModel(params: {

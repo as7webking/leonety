@@ -11,6 +11,29 @@ export interface CashBookPeriodSnapshot {
 
 export type CashBookDatePreset = 'today' | 'current_month' | 'previous_month'
 
+export interface CashBookAnnualSummary extends CashBookPeriodSnapshot {
+  periodStart: string
+  periodEnd: string
+}
+
+function isCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+export function getCashBookAnnualRange(periodStart: string, asOfDate: string) {
+  if (!isCalendarDate(periodStart) || !isCalendarDate(asOfDate) || periodStart > asOfDate) {
+    throw new Error('cash_book_period_invalid')
+  }
+  const [year, month, day] = periodStart.split('-').map(Number)
+  const anniversary = new Date(Date.UTC(year, month - 1, day))
+  anniversary.setUTCFullYear(year + 1)
+  anniversary.setUTCDate(anniversary.getUTCDate() - 1)
+  const annualEnd = anniversary.toISOString().slice(0, 10)
+  return { start: periodStart, end: annualEnd < asOfDate ? annualEnd : asOfDate }
+}
+
 export function getCashBookDatePresetRange(preset: CashBookDatePreset, today: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error('cash_book_period_invalid')
   const [year, month, day] = today.split('-').map(Number)
@@ -97,5 +120,21 @@ export function buildCashBookPeriodSnapshot(
     transferInTotalMinor: transferIn.toString(),
     transferOutTotalMinor: transferOut.toString(),
     closingBalanceMinor: closing.toString(),
+  }
+}
+
+export function buildCashBookAnnualSummary(
+  balance: CashBookBalance,
+  entries: readonly CashBookEntry[],
+  openingDate: string,
+  periodStart: string,
+  asOfDate: string,
+): CashBookAnnualSummary {
+  const range = getCashBookAnnualRange(periodStart, asOfDate)
+  if (balance.negativeBalanceEntryIds.length > 0) throw new Error('cash_book_negative_balance')
+  return {
+    ...buildCashBookPeriodSnapshot(balance, entries, openingDate, range.start, range.end),
+    periodStart: range.start,
+    periodEnd: range.end,
   }
 }
