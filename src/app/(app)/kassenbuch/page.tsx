@@ -14,6 +14,7 @@ import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
 import { buildCashBookAnnualSummary, calculateCashCountDifference, getCashBookAnnualRange, getCashBookDatePresetRange, type CashBookAnnualSummary, type CashBookDatePreset } from '@/lib/cash-book-controls'
+import { buildCashBookOverview } from '@/lib/cash-book-overview'
 import { buildCashBookCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
@@ -174,6 +175,20 @@ function latestRequiredDate(...values: Array<string | null | undefined>) {
 function absoluteMinor(value: string) {
   const amount = BigInt(value)
   return (amount < BigInt(0) ? -amount : amount).toString()
+}
+
+function cashBookChartPolyline(values: readonly string[]) {
+  if (!values.length) return ''
+  const amounts = values.map((value) => BigInt(value))
+  const minimum = amounts.reduce((left, right) => left < right ? left : right)
+  const maximum = amounts.reduce((left, right) => left > right ? left : right)
+  const spread = maximum - minimum || BigInt(1)
+  return amounts.map((value, index) => {
+    const x = values.length === 1 ? 320 : 32 + index * 576 / (values.length - 1)
+    const scaled = Number((value - minimum) * BigInt(10_000) / spread) / 10_000
+    const y = 124 - scaled * 96
+    return `${x.toFixed(2)},${y.toFixed(2)}`
+  }).join(' ')
 }
 
 function toDomainEntry(row: EntryRecord, currency: string): CashBookEntry {
@@ -554,6 +569,9 @@ export default function CashBookAddonPage() {
   const periodValid = Boolean(fromDate && toDate && fromDate <= toDate)
   const periodRows = balance?.rows.filter((row) => periodValid && row.entry.date >= fromDate && row.entry.date <= toDate) ?? []
   const periodBalance = balance && periodValid ? getCashBookPeriodBalance(balance, fromDate, toDate) : null
+  const overview = useMemo(() => balance && periodValid && balance.rows.some((row) => row.entry.kind === 'opening')
+    ? buildCashBookOverview(balance, domainEntries, fromDate, toDate)
+    : null, [balance, domainEntries, fromDate, periodValid, toDate])
   function applyDatePreset(preset: CashBookDatePreset) {
     const range = getCashBookDatePresetRange(preset, localDate())
     setFromDate(range.start)
@@ -563,6 +581,18 @@ export default function CashBookAddonPage() {
     result[attachment.entry_id] = [...(result[attachment.entry_id] ?? []), attachment]
     return result
   }, {}), [receiptAttachments])
+  const missingReceiptCount = periodRows.filter(({ entry }) => {
+    if (entry.kind === 'opening') return false
+    const linkedReceipts = receiptsByEntry[entry.id] ?? []
+    return !entry.receiptNumber?.trim()
+      && !entry.receiptReference?.trim()
+      && linkedReceipts.length === 0
+      && !linkedReceipts.some((receipt) => receipt.external_receipt_number?.trim())
+  }).length
+  const latestReconciliation = reconciliations[0] ?? null
+  const latestPeriodClosure = periodClosures[0] ?? null
+  const unresolvedReconciliations = reconciliations.filter((item) => item.discrepancy_minor !== '0'
+    && !reconciliationAdjustments.some((adjustment) => adjustment.reconciliation_id === item.id))
   const receiptAttachmentsByEntry = useMemo(() => Object.fromEntries(Object.entries(receiptsByEntry)
     .map(([entryId, attachments]) => [entryId, attachments.map((attachment) => attachment.original_filename)])), [receiptsByEntry])
   const receiptDocumentsByEntry = useMemo(() => Object.fromEntries(Object.entries(receiptsByEntry)
@@ -1205,7 +1235,7 @@ export default function CashBookAddonPage() {
 
       {selectedRegister && balance && (
         <>
-          {canPost && <form onSubmit={postEntry} className="mb-8 grid gap-3 border-b border-slate-200 pb-6 sm:grid-cols-2 lg:grid-cols-4">
+          {canPost && <form id="cash-book-posting" onSubmit={postEntry} className="mb-8 grid gap-3 border-b border-slate-200 pb-6 sm:grid-cols-2 lg:grid-cols-4">
             <h2 className="text-base font-semibold text-slate-950 sm:col-span-2 lg:col-span-4">{t(needsOpeningBalance ? 'cashBook.openingSetupTitle' : 'cashBook.newEntry')}</h2>
             {needsOpeningBalance
               ? <div className="space-y-1 text-sm text-slate-600 sm:col-span-2 lg:col-span-4"><p>{t('cashBook.openingRequired')}</p><p>{t('cashBook.openingSetupDescription')}</p></div>
@@ -1265,17 +1295,65 @@ export default function CashBookAddonPage() {
             <label className={labelClass}>{t('cashBook.pageSize')}<select className={inputClass} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
               {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
             </select></label>
-            <div className="flex flex-wrap items-end gap-2">
+            <div id="cash-book-report-actions" className="flex flex-wrap items-end gap-2">
               <Button variant="outline" onClick={() => printModel && window.print()} disabled={!periodValid || !printModel}><Printer aria-hidden="true" />{t('cashBook.print')}</Button>
               <Button type="button" variant="outline" onClick={exportCsv} disabled={!periodValid || !printModel}><Download aria-hidden="true" />{t('cashBook.exportCsv')}</Button>
             </div>
           </section>
           {!periodValid && <p className="mb-3 text-sm text-rose-700" role="alert">{t('cashBook.periodInvalid')}</p>}
-          {periodBalance && <dl className="mb-4 grid gap-3 rounded-md border border-slate-200 p-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            {registerOpeningBalance !== undefined && <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.openingBalance')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(registerOpeningBalance, selectedRegister.currency, intlLocale)}</dd></div>}
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.openingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="whitespace-nowrap font-medium">{formatCashBookAmount(periodBalance.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
-          </dl>}
+          {overview && <section className="mb-7 grid gap-4 border-b border-slate-200 pb-6" aria-labelledby="cash-book-overview-title">
+            <header className="flex flex-wrap items-center justify-between gap-3">
+              <div><h2 id="cash-book-overview-title" className="text-base font-semibold text-slate-950">{t('cashBook.overviewTitle')} · {selectedRegister.name} · {selectedRegister.currency}</h2><p className="mt-1 text-sm text-slate-600">{formatDate(fromDate, intlLocale)} – {formatDate(toDate, intlLocale)}</p></div>
+              <div className="flex flex-wrap gap-2">
+                {canPost && <Link href="#cash-book-posting" className="inline-flex min-h-10 items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-800">{t('cashBook.overviewGoPosting')}</Link>}
+                <Link href="#cash-book-report-actions" className="inline-flex min-h-10 items-center rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-800">{t('cashBook.overviewGoReports')}</Link>
+              </div>
+            </header>
+            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.currentBalance')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(overview.currentBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              {registerOpeningBalance !== undefined && <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.openingBalance')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(registerOpeningBalance, selectedRegister.currency, intlLocale)}</dd></div>}
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.periodOpening')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(periodBalance?.openingBalanceMinor ?? overview.openingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.periodClosing')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(periodBalance?.closingBalanceMinor ?? overview.closingBalanceMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.overviewInflows')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(overview.inflowTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.overviewOutflows')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(overview.outflowTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.periodTransferIn')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(overview.transferInTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.periodTransferOut')}</dt><dd className="mt-1 whitespace-nowrap text-lg font-semibold text-slate-950">{formatCashBookAmount(overview.transferOutTotalMinor, selectedRegister.currency, intlLocale)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3"><dt className="text-sm text-slate-600">{t('cashBook.overviewTransactions')}</dt><dd className="mt-1 text-lg font-semibold text-slate-950">{new Intl.NumberFormat(intlLocale).format(overview.transactionCount)}</dd></div>
+              <div className="min-w-0 rounded-md border border-slate-200 p-3 sm:col-span-2"><dt className="text-sm text-slate-600">{t('cashBook.overviewMissingReceipts')}</dt><dd className="mt-1 text-lg font-semibold text-slate-950">{new Intl.NumberFormat(intlLocale).format(missingReceiptCount)}</dd><p className="mt-1 text-xs text-slate-600">{t('cashBook.overviewMissingReceiptsHint')}</p></div>
+            </dl>
+            <section className="grid gap-2 rounded-md border border-slate-200 p-3" aria-label={t('cashBook.overviewBalanceHistory')}>
+              <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.overviewBalanceHistory')}</h3>
+              <svg className="h-44 w-full overflow-visible" viewBox="0 0 640 144" role="img" aria-label={`${t('cashBook.overviewBalanceHistory')}: ${formatDate(fromDate, intlLocale)} – ${formatDate(toDate, intlLocale)}`}>
+                <title>{t('cashBook.overviewBalanceHistory')}</title>
+                {[28, 76, 124].map((y) => <line key={y} x1="32" y1={y} x2="608" y2={y} stroke="#e2e8f0" strokeWidth="1" />)}
+                <polyline points={cashBookChartPolyline(overview.balanceHistory.map((point) => point.balanceMinor))} fill="none" stroke="#047857" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+              </svg>
+              <div className="flex justify-between gap-3 text-xs text-slate-600"><span>{formatDate(fromDate, intlLocale)}</span><span>{formatDate(toDate, intlLocale)}</span></div>
+            </section>
+            <div className="grid gap-3 lg:grid-cols-3">
+              <article className="min-w-0 rounded-md border border-slate-200 p-3" id="cash-book-reconciliation-overview">
+                <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.overviewLatestReconciliation')}</h3>
+                {latestReconciliation
+                  ? <p className="mt-2 text-sm text-slate-700">{formatDate(latestReconciliation.count_date, intlLocale)} · {formatPostedAt(latestReconciliation.counted_at, intlLocale)} · {t(latestReconciliation.discrepancy_minor === '0' ? 'cashBook.reconciliationMatched' : 'cashBook.reconciliationDifference')} · {formatCashBookAmount(latestReconciliation.discrepancy_minor, selectedRegister.currency, intlLocale)}</p>
+                  : <p className="mt-2 text-sm text-slate-600">{t('cashBook.overviewNoReconciliation')}</p>}
+                {latestReconciliation && <Link href="#cash-book-reconciliation-history" className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-slate-800 underline underline-offset-2">{t('cashBook.countHistory')}</Link>}
+              </article>
+              <article className="min-w-0 rounded-md border border-slate-200 p-3" id="cash-book-period-closing-overview">
+                <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.overviewLatestClosing')}</h3>
+                {latestPeriodClosure
+                  ? <p className="mt-2 break-words text-sm text-slate-700">{t(latestPeriodClosure.period_type === 'daily' ? 'cashBook.dailyClose' : 'cashBook.monthlyClose')} · {formatDate(latestPeriodClosure.period_start, intlLocale)} – {formatDate(latestPeriodClosure.period_end, intlLocale)} · {formatPostedAt(latestPeriodClosure.closed_at, intlLocale)} · {formatCashBookAmount(latestPeriodClosure.closing_balance_minor, selectedRegister.currency, intlLocale)}</p>
+                  : <p className="mt-2 text-sm text-slate-600">{t('cashBook.overviewNoClosing')}</p>}
+                {latestPeriodClosure && <Link href="#cash-book-period-closing-history" className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-slate-800 underline underline-offset-2">{t('cashBook.closingHistory')}</Link>}
+              </article>
+              <article className="min-w-0 rounded-md border border-slate-200 p-3" id="cash-book-discrepancy-overview">
+                <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.overviewUnresolvedDiscrepancies')}</h3>
+                {unresolvedReconciliations.length
+                  ? <ul className="mt-2 space-y-1 text-sm text-amber-900">{unresolvedReconciliations.map((item) => <li key={item.id} className="break-words">{formatDate(item.count_date, intlLocale)} · {formatCashBookAmount(item.discrepancy_minor, selectedRegister.currency, intlLocale)} · {item.discrepancy_reason}</li>)}</ul>
+                  : <p className="mt-2 text-sm text-slate-600">{t('cashBook.overviewNoDiscrepancies')}</p>}
+                {unresolvedReconciliations.length > 0 && <Link href="#cash-book-reconciliation-history" className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-slate-800 underline underline-offset-2">{t('cashBook.countHistory')}</Link>}
+              </article>
+            </div>
+          </section>}
           {balance && selectedRegister?.opening_date && <section className="mb-7 grid gap-3 border-b border-slate-200 pb-5">
             <div><h2 className="text-base font-semibold text-slate-950">{t('cashBook.annualSummary')}</h2><p className="mt-1 text-sm text-slate-600">{t('cashBook.annualSummaryDescription')}</p></div>
             <div className="grid gap-3 sm:grid-cols-[minmax(12rem,20rem)_auto] sm:items-end">
@@ -1337,7 +1415,7 @@ export default function CashBookAddonPage() {
               <Button type="submit" disabled={pending || !countDateValid || countAmountMinor === null || (countDifference !== null && countDifference !== '0' && !countDiscrepancyReason.trim())}>{t('cashBook.saveCount')}</Button>
             </form>}
 
-            <div className="grid gap-2">
+            <div id="cash-book-reconciliation-history" className="grid gap-2 scroll-mt-24">
               <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.countHistory')}</h3>
               {reconciliations.length === 0 && <p className="text-sm text-slate-600">{t('cashBook.noCounts')}</p>}
               {reconciliations.map((item) => {
@@ -1401,7 +1479,7 @@ export default function CashBookAddonPage() {
               {selectedRegister.closed_through_date && <p className="text-sm text-slate-600">{t('cashBook.closedThrough')}: {formatDate(selectedRegister.closed_through_date, intlLocale)}</p>}
             </form>}
 
-            <div className="grid gap-2">
+            <div id="cash-book-period-closing-history" className="grid gap-2 scroll-mt-24">
               <h3 className="text-sm font-semibold text-slate-900">{t('cashBook.closingHistory')}</h3>
               {periodClosures.length === 0 && <p className="text-sm text-slate-600">{t('cashBook.noClosings')}</p>}
               {periodClosures.map((item) => <article key={item.id} className="grid gap-2 rounded-md border border-slate-200 p-3 text-sm">
