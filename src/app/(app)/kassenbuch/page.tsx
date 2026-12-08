@@ -13,9 +13,9 @@ import { currencyOptions } from '@/lib/currency'
 import { trapFocusWithin } from '@/lib/dialog-focus'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { buildCashBookBalance, getCashBookPeriodBalance, type CashBookEntry, type CashBookRegister } from '@/lib/cash-book'
-import { buildCashBookAnnualSummary, calculateCashCountDifference, getCashBookAnnualRange, getCashBookDatePresetRange, type CashBookAnnualSummary, type CashBookDatePreset } from '@/lib/cash-book-controls'
+import { buildCashBookAnnualSummary, calculateCashCountDifference, getCashBookAnnualRange, getCashBookDatePresetRange, getCashBookMonthRange, type CashBookAnnualSummary, type CashBookDatePreset } from '@/lib/cash-book-controls'
 import { buildCashBookOverview } from '@/lib/cash-book-overview'
-import { buildCashBookCsv } from '@/lib/cash-book-export'
+import { buildCashBookCsv, buildCashBookReceiptIndexCsv } from '@/lib/cash-book-export'
 import { buildCashBookPrintModel } from '@/lib/cash-book-print'
 import { cashBookMinorToInput, formatCashBookAmount, parseCashBookAmount } from '@/lib/cash-book-money'
 import { countCashDenominations, getCashDenominations, type CashDenominationSnapshot } from '@/lib/cash-book-denominations'
@@ -297,6 +297,8 @@ export default function CashBookAddonPage() {
   const [sortOrder, setSortOrder] = useState<'date_asc' | 'date_desc' | 'amount_asc' | 'amount_desc' | 'title_asc' | 'title_desc'>('date_asc')
   const [pageSize, setPageSize] = useState(25)
   const [page, setPage] = useState(1)
+  const [csvFormat, setCsvFormat] = useState<'standard' | 'german'>('standard')
+  const [exportMonth, setExportMonth] = useState(() => localDate().slice(0, 7))
   const [countDate, setCountDate] = useState('')
   const [countedAmount, setCountedAmount] = useState('')
   const [countByDenominations, setCountByDenominations] = useState(false)
@@ -1147,7 +1149,7 @@ export default function CashBookAddonPage() {
 
   function exportCsv() {
     if (!printModel || !selectedRegister) return
-    const csv = buildCashBookCsv(printModel, {
+    const labels = {
       company: t('cashBook.csvCompany'), register: t('cashBook.csvRegister'), currency: t('cashBook.csvCurrency'),
       periodStart: t('cashBook.csvPeriodStart'), periodEnd: t('cashBook.csvPeriodEnd'),
       openingBalance: t('cashBook.csvOpening'), totalIncome: t('cashBook.csvIncome'),
@@ -1160,15 +1162,86 @@ export default function CashBookAddonPage() {
       receiptDescription: t('cashBook.receiptDescription'), replacesReceipt: t('cashBook.replacesReceipt'),
       receiptChangeReason: t('cashBook.receiptChangeReason'), correctionReference: t('cashBook.csvCorrectionReference'),
       correctionReason: t('cashBook.csvCorrectionReason'), attachments: t('cashBook.csvAttachments'),
-    })
+      postingTimestamp: t('cashBook.csvPostingTimestamp'), classification: t('cashBook.csvClassification'),
+      registerIdentifier: t('cashBook.csvRegisterIdentifier'), transferReference: t('cashBook.csvTransferReference'),
+      receiptStatus: t('cashBook.csvReceiptStatus'), receiptStatusPresent: t('cashBook.csvReceiptStatusPresent'),
+      receiptStatusMissing: t('cashBook.csvReceiptStatusMissing'),
+    }
+    const options = csvFormat === 'german' ? { delimiter: ';' as const, decimalSeparator: ',' as const } : undefined
+    const csv = buildCashBookCsv(printModel, labels, options)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `cash-book-${selectedRegister.id}-${fromDate}-${toDate}.csv`
+    anchor.download = `cash-book-${selectedRegister.id}-${fromDate}-${toDate}-ledger.csv`
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()
     URL.revokeObjectURL(url)
+  }
+
+  function buildExportModel(start: string, end: string) {
+    if (!balance || !selectedRegister || !currentCompany || start > end) return null
+    try {
+      return buildCashBookPrintModel({ balance, workspaceName: currentCompany.name, registerName: selectedRegister.name,
+        currency: selectedRegister.currency, periodStart: start, periodEnd: end,
+        receiptAttachmentsByEntry, receiptDocumentsByEntry })
+    } catch { return null }
+  }
+
+  function downloadCsvModel(model: NonNullable<typeof printModel>, suffix: string, receiptIndex = false) {
+    if (!selectedRegister) return
+    const labels = {
+      company: t('cashBook.csvCompany'), register: t('cashBook.csvRegister'), currency: t('cashBook.csvCurrency'),
+      periodStart: t('cashBook.csvPeriodStart'), periodEnd: t('cashBook.csvPeriodEnd'),
+      openingBalance: t('cashBook.csvOpening'), totalIncome: t('cashBook.csvIncome'),
+      totalExpenses: t('cashBook.csvExpenses'), totalTransferIn: t('cashBook.csvTransferIn'),
+      totalTransferOut: t('cashBook.csvTransferOut'), closingBalance: t('cashBook.csvClosing'),
+      income: t('cashBook.csvIncome'), expenses: t('cashBook.csvExpenses'), date: t('cashBook.csvDate'),
+      balance: t('cashBook.csvBalance'), text: t('cashBook.csvText'), receiptNumber: t('cashBook.csvReceiptNumber'),
+      receiptReference: t('cashBook.csvReceiptReference'), postingReference: t('cashBook.internalPostingReference'),
+      receiptDate: t('cashBook.receiptDate'), externalReceiptNumber: t('cashBook.externalReceiptNumber'),
+      receiptDescription: t('cashBook.receiptDescription'), replacesReceipt: t('cashBook.replacesReceipt'),
+      receiptChangeReason: t('cashBook.receiptChangeReason'), correctionReference: t('cashBook.csvCorrectionReference'),
+      correctionReason: t('cashBook.csvCorrectionReason'), attachments: t('cashBook.csvAttachments'),
+      postingTimestamp: t('cashBook.csvPostingTimestamp'), classification: t('cashBook.csvClassification'),
+      registerIdentifier: t('cashBook.csvRegisterIdentifier'), transferReference: t('cashBook.csvTransferReference'),
+      receiptStatus: t('cashBook.csvReceiptStatus'), receiptStatusPresent: t('cashBook.csvReceiptStatusPresent'),
+      receiptStatusMissing: t('cashBook.csvReceiptStatusMissing'),
+    }
+    const options = csvFormat === 'german' ? { delimiter: ';' as const, decimalSeparator: ',' as const } : undefined
+    const csv = receiptIndex ? buildCashBookReceiptIndexCsv(model, labels, options) : buildCashBookCsv(model, labels, options)
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `cash-book-${selectedRegister.id}-${model.periodStart}-${model.periodEnd}-${suffix}.csv`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  function exportWholeRegisterCsv() {
+    if (!selectedRegister?.opening_date || !balance?.rows.length) return
+    const model = buildExportModel(selectedRegister.opening_date, balance.rows.at(-1)?.entry.date ?? selectedRegister.opening_date)
+    if (model) downloadCsvModel(model, 'complete-register')
+  }
+
+  function exportMonthCsv() {
+    try {
+      const range = getCashBookMonthRange(exportMonth)
+      const model = buildExportModel(range.start, range.end)
+      if (model) downloadCsvModel(model, 'monthly')
+    } catch { return }
+  }
+
+  function exportAnnualCsv() {
+    if (!annualRange) return
+    const model = buildExportModel(annualRange.start, annualRange.end)
+    if (model) downloadCsvModel(model, 'annual')
+  }
+
+  function exportReceiptIndexCsv() {
+    if (printModel) downloadCsvModel(printModel, 'receipt-index', true)
   }
 
   const retry = () => currentCompanyId && selectedRegisterId
@@ -1295,11 +1368,28 @@ export default function CashBookAddonPage() {
             <label className={labelClass}>{t('cashBook.pageSize')}<select className={inputClass} value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
               {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
             </select></label>
-            <div id="cash-book-report-actions" className="flex flex-wrap items-end gap-2">
-              <Button variant="outline" onClick={() => printModel && window.print()} disabled={!periodValid || !printModel}><Printer aria-hidden="true" />{t('cashBook.print')}</Button>
-              <Button type="button" variant="outline" onClick={exportCsv} disabled={!periodValid || !printModel}><Download aria-hidden="true" />{t('cashBook.exportCsv')}</Button>
-            </div>
           </section>
+          {selectedRegister && balance && <section id="cash-book-report-actions" className="mb-7 grid gap-3 border-b border-slate-200 pb-6" aria-labelledby="cash-book-export-title">
+            <header><h2 id="cash-book-export-title" className="text-base font-semibold text-slate-950">{t('cashBook.exportCenterTitle')}</h2><p className="mt-1 text-sm text-slate-600">{selectedRegister.name} · {selectedRegister.currency} · {formatDate(fromDate, intlLocale)} – {formatDate(toDate, intlLocale)}</p></header>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className={labelClass}>{t('cashBook.csvFormat')}<select className={inputClass} value={csvFormat} onChange={(event) => setCsvFormat(event.target.value as typeof csvFormat)}>
+                <option value="standard">{t('cashBook.csvFormatStandard')}</option><option value="german">{t('cashBook.csvFormatGerman')}</option>
+              </select></label>
+              <label className={labelClass}>{t('cashBook.exportCurrentMonth')}<input className={inputClass} type="month" min={selectedRegister.opening_date?.slice(0, 7)} max={localDate().slice(0, 7)} value={exportMonth} onChange={(event) => setExportMonth(event.target.value)} /></label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => printModel && window.print()} disabled={!periodValid || !printModel}><Printer aria-hidden="true" />{t('cashBook.print')}</Button>
+              <Button type="button" variant="outline" onClick={exportCsv} disabled={!periodValid || !printModel}><Download aria-hidden="true" />{t('cashBook.exportCsv')}</Button>
+              <Button type="button" variant="outline" onClick={exportWholeRegisterCsv} disabled={!selectedRegister.opening_date || !balance.rows.length}><Download aria-hidden="true" />{t('cashBook.exportWholeRegister')}</Button>
+              <Button type="button" variant="outline" onClick={exportMonthCsv} disabled={!/^\d{4}-\d{2}$/.test(exportMonth)}><Download aria-hidden="true" />{t('cashBook.exportCurrentMonth')}</Button>
+              <Button type="button" variant="outline" onClick={exportAnnualCsv} disabled={!annualRange}><Download aria-hidden="true" />{t('cashBook.exportReportingYear')}</Button>
+              <Button type="button" variant="outline" onClick={exportReceiptIndexCsv} disabled={!periodValid || !printModel}><Download aria-hidden="true" />{t('cashBook.exportReceiptIndex')}</Button>
+            </div>
+            <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label={t('cashBook.exportCenterTitle')}>
+              <Link href="#cash-book-reconciliation-history" className="min-h-9 inline-flex items-center font-medium text-slate-800 underline underline-offset-2">{t('cashBook.countHistory')}</Link>
+              <Link href="#cash-book-period-closing-history" className="min-h-9 inline-flex items-center font-medium text-slate-800 underline underline-offset-2">{t('cashBook.closingHistory')}</Link>
+            </nav>
+          </section>}
           {!periodValid && <p className="mb-3 text-sm text-rose-700" role="alert">{t('cashBook.periodInvalid')}</p>}
           {overview && <section className="mb-7 grid gap-4 border-b border-slate-200 pb-6" aria-labelledby="cash-book-overview-title">
             <header className="flex flex-wrap items-center justify-between gap-3">

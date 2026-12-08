@@ -97,31 +97,37 @@ export async function GET(request: Request) {
     entries = data ?? []
 
     const [reconciliationResult, adjustmentResult, closureResult, receiptResult, receiptDetailsResult, transferResult] = await Promise.all([
-      context.supabase.from('cash_book_reconciliations')
+      readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_reconciliations')
         .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key, denomination_snapshot')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
-        .order('count_date', { ascending: false }).order('counted_at', { ascending: false }).order('id', { ascending: false }),
-      context.supabase.from('cash_book_reconciliation_adjustments')
+        .order('count_date', { ascending: false }).order('counted_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>),
+      readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_reconciliation_adjustments')
         .select('id, company_id, register_id, reconciliation_id, ledger_entry_id, adjustment_date, entry_kind, amount_minor, description, reason, created_at, created_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
-        .order('created_at', { ascending: false }).order('id', { ascending: false }),
-      context.supabase.from('cash_book_period_closures')
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>),
+      readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_period_closures')
         .select('id, company_id, register_id, period_type, period_start, period_end, opening_balance_minor, income_total_minor, expense_total_minor, transfer_in_total_minor, transfer_out_total_minor, closing_balance_minor, reconciliation_id, reconciliation_status, closed_at, closed_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
-        .order('period_start', { ascending: false }).order('closed_at', { ascending: false }).order('id', { ascending: false }),
-      context.supabase.from('cash_book_receipt_attachments')
+        .order('period_start', { ascending: false }).order('closed_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>),
+      readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_receipt_attachments')
         .select('id, company_id, register_id, entry_id, original_filename, content_type, size_bytes, uploaded_at, uploaded_by')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
-        .order('uploaded_at', { ascending: false }).order('id', { ascending: false }),
-      context.supabase.from('cash_book_receipt_details')
+        .order('uploaded_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>),
+      readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_receipt_details')
         .select('receipt_id, company_id, register_id, entry_id, receipt_date, external_receipt_number, receipt_description, supersedes_receipt_id, change_reason, created_at, created_by')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
-        .order('receipt_date', { ascending: false }).order('created_at', { ascending: false }),
-      context.supabase.from('cash_book_transfers')
+        .order('receipt_date', { ascending: false }).order('created_at', { ascending: false }).order('receipt_id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>),
+      readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_transfers')
         .select('id, company_id, source_register_id, destination_register_id, transfer_date, amount_minor, description, receipt_reference, created_at, created_by, idempotency_key, outgoing_entry_id, incoming_entry_id, reversal_of_transfer_id, correction_reason')
         .eq('company_id', parsed.data.workspaceId)
         .or(`source_register_id.eq.${parsed.data.registerId},destination_register_id.eq.${parsed.data.registerId}`)
-        .order('transfer_date', { ascending: false }).order('created_at', { ascending: false }),
+        .order('transfer_date', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>),
     ])
     const migrationMissing = (error: { code?: string } | null) => error?.code === '42P01' || error?.code === 'PGRST205'
     const denominationColumnMissing = reconciliationResult.error?.code === '42703'
@@ -129,10 +135,11 @@ export async function GET(request: Request) {
     let reconciliationData: Record<string, unknown>[] | null = reconciliationResult.data as Record<string, unknown>[] | null
     let reconciliationError = reconciliationResult.error
     if (denominationColumnMissing) {
-      const legacyReconciliationResult = await context.supabase.from('cash_book_reconciliations')
+      const legacyReconciliationResult = await readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_reconciliations')
         .select('id, company_id, register_id, count_date, counted_at, expected_balance_minor, counted_balance_minor, discrepancy_minor, notes, discrepancy_reason, created_by, idempotency_key')
         .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
         .order('count_date', { ascending: false }).order('counted_at', { ascending: false }).order('id', { ascending: false })
+        .range(from, to) as unknown as PromiseLike<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null }>)
       reconciliationData = legacyReconciliationResult.data as Record<string, unknown>[] | null
       reconciliationError = legacyReconciliationResult.error
     } else if (!reconciliationError) denominationCountingAvailable = true
