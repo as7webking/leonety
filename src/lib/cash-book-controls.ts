@@ -16,6 +16,17 @@ export interface CashBookAnnualSummary extends CashBookPeriodSnapshot {
   periodEnd: string
 }
 
+export function getCashBookMonthRange(monthValue: string) {
+  if (!/^\d{4}-\d{2}$/.test(monthValue)) throw new Error('cash_book_period_invalid')
+  const [year, month] = monthValue.split('-').map(Number)
+  const firstDay = new Date(Date.UTC(year, month - 1, 1))
+  if (month < 1 || month > 12 || firstDay.toISOString().slice(0, 7) !== monthValue) {
+    throw new Error('cash_book_period_invalid')
+  }
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return { start: monthValue + '-01', end: monthValue + '-' + String(lastDay).padStart(2, '0') }
+}
+
 function isCalendarDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00.000Z`)

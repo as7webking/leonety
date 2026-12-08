@@ -4,6 +4,11 @@ import type { CashBookAnnualSummary } from './cash-book-controls'
 export interface CashBookPrintRow {
   id: string
   date: string
+  createdAt: string
+  kind: string
+  currency: string
+  registerId: string
+  transferId: string | null
   incomeMinor: number | null
   expenseMinor: number | null
   balanceMinor: number
@@ -116,6 +121,11 @@ export function buildCashBookPrintModel(params: {
     rows.push({
       id: row.entry.id,
       date: row.entry.date,
+      createdAt: row.entry.createdAt,
+      kind: row.entry.kind,
+      currency: row.entry.currency,
+      registerId: row.entry.registerId,
+      transferId: row.entry.transferId ?? null,
       incomeMinor,
       expenseMinor,
       balanceMinor: row.balanceMinor,

@@ -3,7 +3,7 @@ import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { buildCashBookBalance, type CashBookEntry, type CashBookRegister } from './cash-book.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { buildCashBookPeriodSnapshot, calculateCashCountDifference, getCashBookDatePresetRange } from './cash-book-controls.ts'
+import { buildCashBookPeriodSnapshot, calculateCashCountDifference, getCashBookDatePresetRange, getCashBookMonthRange } from './cash-book-controls.ts'
 
 const register: CashBookRegister = { id: 'r', workspaceId: 'w', currency: 'EUR', active: true }
 const entry = (overrides: Partial<CashBookEntry>): CashBookEntry => ({
@@ -24,6 +24,12 @@ test('daily workflow date presets return local date-only boundaries, including y
   assert.deepEqual(getCashBookDatePresetRange('previous_month', '2026-03-08'), { start: '2026-02-01', end: '2026-02-28' })
   assert.deepEqual(getCashBookDatePresetRange('previous_month', '2026-01-03'), { start: '2025-12-01', end: '2025-12-31' })
   assert.throws(() => getCashBookDatePresetRange('today', '2026-02-30'), /period_invalid/)
+})
+
+test('monthly export range respects month length, leap years and invalid months', () => {
+  assert.deepEqual(getCashBookMonthRange('2024-02'), { start: '2024-02-01', end: '2024-02-29' })
+  assert.deepEqual(getCashBookMonthRange('2026-11'), { start: '2026-11-01', end: '2026-11-30' })
+  assert.throws(() => getCashBookMonthRange('2026-13'), /invalid/)
 })
 
 test('period snapshots separate opening, net income, expenses and closing balances', () => {
