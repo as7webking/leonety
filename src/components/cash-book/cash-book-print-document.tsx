@@ -10,12 +10,12 @@ function formatDate(value: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00.000Z`))
 }
 
-export function CashBookPrintDocument({ model }: { model: CashBookPrintModel }) {
+export function CashBookPrintDocument({ model, density = 'standard' }: { model: CashBookPrintModel; density?: 'standard' | 'compact' }) {
   const { locale, t } = useI18n()
   const money = (minor: number | string) => formatCashBookAmount(minor, model.currency, locale)
 
   return (
-    <section className={`print-area print-kassenbuch ${styles.document}`} aria-label={t('cashBook.moduleTitle')}>
+    <section className={`print-area print-kassenbuch ${styles.document}`} data-density={density} aria-label={t('cashBook.moduleTitle')}>
       <div className={styles.toolbar}>
         <button type="button" onClick={() => window.print()} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2">
           <Printer className="h-4 w-4" aria-hidden="true" />{t('cashBook.print')}

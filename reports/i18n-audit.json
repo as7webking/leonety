@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T21:30:37.681Z",
+  "generatedAt": "2026-12-08T23:01:20.305Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -21,6 +21,7 @@
     "src/lib/business-modules-i18n.ts",
     "src/lib/cash-book-module-i18n.ts",
     "src/lib/cash-book-receipt-i18n.ts",
+    "src/lib/cash-book-settings-i18n.ts",
     "src/lib/cash-book-transfer-i18n.ts",
     "src/lib/cash-book-workflow-i18n.ts",
     "src/lib/client-crm-i18n.ts",
@@ -62,50 +63,50 @@
   ],
   "coverage": {
     "en": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "de": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "ru": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "tr": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "uk": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "pl": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "fr": {
-      "translated": 3311,
-      "total": 3311,
+      "translated": 3359,
+      "total": 3359,
       "percent": 100,
       "missing": [],
       "usedMissing": []
@@ -271,8 +272,8 @@
     }
   ],
   "summary": {
-    "englishKeyCount": 3311,
-    "authenticatedSourceFileCount": 102,
+    "englishKeyCount": 3359,
+    "authenticatedSourceFileCount": 103,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 26
   }

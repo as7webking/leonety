@@ -24,6 +24,8 @@ import { CashBookPrintDocument } from '@/components/cash-book/cash-book-print-do
 import { CashBookReconciliationPrintDocument, type CashBookReconciliationPrintModel } from '@/components/cash-book/cash-book-reconciliation-print-document'
 import { CashBookPeriodClosurePrintDocument } from '@/components/cash-book/cash-book-period-closure-print-document'
 import { CashBookAnnualSummaryPrintDocument } from '@/components/cash-book/cash-book-annual-summary-print-document'
+import { CashBookSettingsPanel } from '@/components/cash-book/cash-book-settings-panel'
+import { defaultCashBookSettings, formatCashBookReceiptNumberExample, getCashBookDefaultPeriodRange, getCashBookFiscalYearStart, type CashBookSettings } from '@/lib/cash-book-settings'
 
 type RegisterRecord = {
   id: string
@@ -297,7 +299,10 @@ export default function CashBookAddonPage() {
   const [sortOrder, setSortOrder] = useState<'date_asc' | 'date_desc' | 'amount_asc' | 'amount_desc' | 'title_asc' | 'title_desc'>('date_asc')
   const [pageSize, setPageSize] = useState(25)
   const [page, setPage] = useState(1)
-  const [csvFormat, setCsvFormat] = useState<'standard' | 'german'>('standard')
+  const [csvFormat, setCsvFormat] = useState<'standard' | 'german'>(defaultCashBookSettings.csvFormat)
+  const [cashBookSettings, setCashBookSettings] = useState<CashBookSettings>({ ...defaultCashBookSettings })
+  const [settingsWorkspaceId, setSettingsWorkspaceId] = useState('')
+  const appliedSettingsWorkspaceRef = useRef<string | null>(null)
   const [exportMonth, setExportMonth] = useState(() => localDate().slice(0, 7))
   const [countDate, setCountDate] = useState('')
   const [countedAmount, setCountedAmount] = useState('')
@@ -329,6 +334,14 @@ export default function CashBookAddonPage() {
   useBodyScrollLock(Boolean(registerDialog))
   workspaceIdRef.current = currentCompanyId
   pendingRef.current = pending
+  const workspaceSettings = settingsWorkspaceId === currentCompanyId ? cashBookSettings : defaultCashBookSettings
+  const workspaceCsvFormat = settingsWorkspaceId === currentCompanyId ? csvFormat : defaultCashBookSettings.csvFormat
+
+  const handleSettingsLoaded = useCallback((settings: CashBookSettings, workspaceId: string) => {
+    setCashBookSettings(settings)
+    setSettingsWorkspaceId(workspaceId)
+    setCsvFormat(settings.csvFormat)
+  }, [])
 
   const selectedRegister = registers.find((item) => item.id === selectedRegisterId) ?? null
 
@@ -474,6 +487,9 @@ export default function CashBookAddonPage() {
     setControlsAvailable(false)
     setDenominationCountingAvailable(false)
     setSelectedRegisterId('')
+    setCashBookSettings({ ...defaultCashBookSettings })
+    setSettingsWorkspaceId('')
+    appliedSettingsWorkspaceRef.current = null
     setEnabled(false)
     setCanOperate(false)
     setError('')
@@ -529,24 +545,44 @@ export default function CashBookAddonPage() {
   }, [currentCompanyId, currentCompany?.currency, loadRegisters])
 
   useEffect(() => {
+    if (!currentCompanyId || settingsWorkspaceId !== currentCompanyId || loading || registers.length === 0
+      || appliedSettingsWorkspaceRef.current === currentCompanyId) return
+    const configured = registers.find((register) => register.id === workspaceSettings.defaultRegisterId && register.active)
+    const target = configured ?? registers.find((register) => register.id === selectedRegisterId) ?? registers[0]
+    if (configured) setSelectedRegisterId(configured.id)
+    const range = getCashBookDefaultPeriodRange(
+      workspaceSettings.defaultReportingPeriod,
+      localDate(),
+      target.opening_date,
+      workspaceSettings.fiscalYearStartMonth,
+    )
+    const safeStart = target.opening_date && range.start < target.opening_date ? target.opening_date : range.start
+    setFromDate(safeStart)
+    setToDate(range.end < safeStart ? safeStart : range.end)
+    setAnnualPeriodStart(getCashBookFiscalYearStart(localDate(), workspaceSettings.fiscalYearStartMonth))
+    setCountByDenominations(workspaceSettings.reconciliationInput === 'denominations' && target.currency.toUpperCase() === 'EUR')
+    appliedSettingsWorkspaceRef.current = currentCompanyId
+  }, [workspaceSettings, currentCompanyId, loading, registers, selectedRegisterId, settingsWorkspaceId])
+
+  useEffect(() => {
     if (currentCompanyId && selectedRegisterId) void loadEntries(currentCompanyId, selectedRegisterId)
   }, [currentCompanyId, selectedRegisterId, loadEntries])
 
   useEffect(() => {
-    setCountByDenominations(false)
+    setCountByDenominations(workspaceSettings.reconciliationInput === 'denominations' && selectedRegister?.currency.toUpperCase() === 'EUR')
     setCountedAmount('')
     setDenominationQuantities(Object.fromEntries(
       (getCashDenominations(selectedRegister?.currency ?? '') ?? []).map((item) => [item.minor, '0']),
     ))
-  }, [selectedRegisterId, selectedRegister?.currency])
+  }, [workspaceSettings.reconciliationInput, selectedRegisterId, selectedRegister?.currency])
 
   useEffect(() => {
     if (!selectedRegisterId) return
-    const calendarYearStart = `${localDate().slice(0, 4)}-01-01`
-    setAnnualPeriodStart(selectedRegister?.opening_date && selectedRegister.opening_date > calendarYearStart
+    const fiscalYearStart = getCashBookFiscalYearStart(localDate(), workspaceSettings.fiscalYearStartMonth)
+    setAnnualPeriodStart(selectedRegister?.opening_date && selectedRegister.opening_date > fiscalYearStart
       ? selectedRegister.opening_date
-      : calendarYearStart)
-  }, [selectedRegisterId, selectedRegister?.opening_date])
+      : fiscalYearStart)
+  }, [workspaceSettings.fiscalYearStartMonth, selectedRegisterId, selectedRegister?.opening_date])
 
   useEffect(() => setPage(1), [fromDate, toDate, searchQuery, sortOrder, pageSize, selectedRegisterId])
 
@@ -1167,7 +1203,7 @@ export default function CashBookAddonPage() {
       receiptStatus: t('cashBook.csvReceiptStatus'), receiptStatusPresent: t('cashBook.csvReceiptStatusPresent'),
       receiptStatusMissing: t('cashBook.csvReceiptStatusMissing'),
     }
-    const options = csvFormat === 'german' ? { delimiter: ';' as const, decimalSeparator: ',' as const } : undefined
+    const options = workspaceCsvFormat === 'german' ? { delimiter: ';' as const, decimalSeparator: ',' as const } : undefined
     const csv = buildCashBookCsv(printModel, labels, options)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
@@ -1208,7 +1244,7 @@ export default function CashBookAddonPage() {
       receiptStatus: t('cashBook.csvReceiptStatus'), receiptStatusPresent: t('cashBook.csvReceiptStatusPresent'),
       receiptStatusMissing: t('cashBook.csvReceiptStatusMissing'),
     }
-    const options = csvFormat === 'german' ? { delimiter: ';' as const, decimalSeparator: ',' as const } : undefined
+    const options = workspaceCsvFormat === 'german' ? { delimiter: ';' as const, decimalSeparator: ',' as const } : undefined
     const csv = receiptIndex ? buildCashBookReceiptIndexCsv(model, labels, options) : buildCashBookCsv(model, labels, options)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
@@ -1251,6 +1287,11 @@ export default function CashBookAddonPage() {
   return (
     <PageContainer>
       <PageHeader title={t('cashBook.moduleTitle')} description={t('cashBook.description')} />
+      {currentCompanyId && <CashBookSettingsPanel
+        workspaceId={currentCompanyId}
+        registers={registers}
+        onSettingsLoaded={handleSettingsLoaded}
+      />}
       {(workspaceLoading || loading) && <p className="py-3 text-sm text-slate-600" role="status">{t('addons.loading')}</p>}
       {!workspaceLoading && !currentCompany && <p className="py-3 text-sm text-slate-600" role="status">{t('cashBook.noRegisterAccess')}</p>}
       {error && <div className="my-3 flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert"><span className="flex items-center gap-2"><AlertCircle className="h-4 w-4" />{t(cashBookErrorKey(error))}</span>{error === 'load' && <Button variant="outline" onClick={retry}>{t('addons.retry')}</Button>}</div>}
@@ -1321,7 +1362,7 @@ export default function CashBookAddonPage() {
               </fieldset>}
             <label className={labelClass}>{t(needsOpeningBalance ? 'cashBook.openingDate' : 'kassenbuch.date')}<input className={inputClass} type="date" value={entryDate} min={needsOpeningBalance ? undefined : nextDate(selectedRegister.closed_through_date) ?? selectedRegister.opening_date ?? undefined} onChange={(event) => setEntryDate(event.target.value)} required /></label>
             <label className={labelClass}>{t(needsOpeningBalance ? 'cashBook.openingBalance' : 'cashBook.amount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required /></label>
-            <label className={labelClass}>{t('cashBook.receiptNumber')}<input className={inputClass} value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} maxLength={120} /></label>
+            <label className={labelClass}>{t('cashBook.receiptNumber')}<input className={inputClass} value={receiptNumber} placeholder={formatCashBookReceiptNumberExample(workspaceSettings.receiptNumberPrefix, Number(localDate().slice(0, 4)), workspaceSettings.receiptNumberWidth)} onChange={(event) => setReceiptNumber(event.target.value)} maxLength={120} /></label>
             <label className={labelClass}>{t('cashBook.receiptReference')}<input className={inputClass} value={receiptReference} onChange={(event) => setReceiptReference(event.target.value)} maxLength={500} /></label>
             <label className={`${labelClass} sm:col-span-2 lg:col-span-3`}>{t('cashBook.entryDescription')}<input className={inputClass} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} required /></label>
             {needsOpeningBalance && <label className="flex min-h-10 items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={openingConfirmed} onChange={(event) => setOpeningConfirmed(event.target.checked)} />{t('cashBook.openingConfirmed')}</label>}
@@ -1372,7 +1413,7 @@ export default function CashBookAddonPage() {
           {selectedRegister && balance && <section id="cash-book-report-actions" className="mb-7 grid gap-3 border-b border-slate-200 pb-6" aria-labelledby="cash-book-export-title">
             <header><h2 id="cash-book-export-title" className="text-base font-semibold text-slate-950">{t('cashBook.exportCenterTitle')}</h2><p className="mt-1 text-sm text-slate-600">{selectedRegister.name} · {selectedRegister.currency} · {formatDate(fromDate, intlLocale)} – {formatDate(toDate, intlLocale)}</p></header>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className={labelClass}>{t('cashBook.csvFormat')}<select className={inputClass} value={csvFormat} onChange={(event) => setCsvFormat(event.target.value as typeof csvFormat)}>
+              <label className={labelClass}>{t('cashBook.csvFormat')}<select className={inputClass} value={workspaceCsvFormat} onChange={(event) => setCsvFormat(event.target.value as typeof csvFormat)}>
                 <option value="standard">{t('cashBook.csvFormatStandard')}</option><option value="german">{t('cashBook.csvFormatGerman')}</option>
               </select></label>
               <label className={labelClass}>{t('cashBook.exportCurrentMonth')}<input className={inputClass} type="month" min={selectedRegister.opening_date?.slice(0, 7)} max={localDate().slice(0, 7)} value={exportMonth} onChange={(event) => setExportMonth(event.target.value)} /></label>
@@ -1689,7 +1730,7 @@ export default function CashBookAddonPage() {
               ? periodClosurePrintModel && <CashBookPeriodClosurePrintDocument model={periodClosurePrintModel} />
             : printReconciliationId
               ? reconciliationPrintModel && <CashBookReconciliationPrintDocument model={reconciliationPrintModel} />
-              : printModel && <CashBookPrintDocument model={printModel} />}
+              : printModel && <CashBookPrintDocument model={printModel} density={workspaceSettings.printDensity} />}
         </>
       )}
       {currentCompany && registers.length === 0 && !loading && !error && enabled && <p className="mt-5 text-sm text-slate-600">{t('cashBook.noRegisterSelected')}</p>}

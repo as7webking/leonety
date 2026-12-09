@@ -79,6 +79,12 @@
   overflow-wrap: anywhere;
 }
 
+.document[data-density='compact'] .table th,
+.document[data-density='compact'] .table td {
+  padding: 0.18rem 0.24rem;
+  font-size: 0.72rem;
+}
+
 .table th:nth-child(-n+2),
 .table th:nth-child(4),
 .table td:nth-child(-n+2),
