@@ -18,6 +18,13 @@ export type BuiltInAddonDefinition = {
   category: BuiltInAddonCategory
   titleKey: string
   descriptionKey: string
+  details: {
+    descriptionKey: string
+    featureKeys: readonly string[]
+    activationKey: string
+    deactivationKey: string
+    retentionKey: string
+  }
   defaultEnabled: false
   route: string | null
   navigation: { section: 'addons'; icon: 'boxes' } | null
@@ -26,6 +33,7 @@ export type BuiltInAddonDefinition = {
   countsTowardActivationLimit: boolean
   dependencies: readonly BuiltInAddonId[]
   documentationReference: string | null
+  changelogReference: string | null
   status: 'planned' | 'available' | 'unavailable'
 }
 
@@ -37,6 +45,23 @@ export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
     category: 'finance',
     titleKey: 'addons.kassenbuchDe.title',
     descriptionKey: 'addons.kassenbuchDe.description',
+    details: {
+      descriptionKey: 'addons.kassenbuchDe.details.description',
+      featureKeys: [
+        'addons.kassenbuchDe.features.setup',
+        'addons.kassenbuchDe.features.registers',
+        'addons.kassenbuchDe.features.postings',
+        'addons.kassenbuchDe.features.corrections',
+        'addons.kassenbuchDe.features.reconciliation',
+        'addons.kassenbuchDe.features.closures',
+        'addons.kassenbuchDe.features.receipts',
+        'addons.kassenbuchDe.features.reports',
+        'addons.kassenbuchDe.features.settings',
+      ],
+      activationKey: 'addons.kassenbuchDe.activation',
+      deactivationKey: 'addons.kassenbuchDe.deactivation',
+      retentionKey: 'addons.kassenbuchDe.retention',
+    },
     defaultEnabled: false,
     route: '/kassenbuch',
     navigation: { section: 'addons', icon: 'boxes' },
@@ -45,6 +70,7 @@ export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
     countsTowardActivationLimit: true,
     dependencies: [],
     documentationReference: null,
+    changelogReference: null,
     status: 'planned',
   },
 ]
