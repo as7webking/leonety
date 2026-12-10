@@ -29,6 +29,12 @@ function documentationHref(reference: string | null) {
   }
 }
 
+const categoryLabelKeys: Record<BuiltInAddonCategory, string> = {
+  finance: 'addons.category.finance',
+  operations: 'addons.category.operations',
+  productivity: 'addons.category.productivity',
+}
+
 export default function AddonsPage() {
   const { currentCompany, currentCompanyId, loading } = useCompany()
   const { t } = useI18n()
@@ -79,7 +85,7 @@ export default function AddonsPage() {
       || (catalogFilter === 'inactive' && !planned && !active)
       || (catalogFilter === 'planned' && planned)
     const matchesCategory = categoryFilter === 'all' || addon.category === categoryFilter
-    const searchable = [t(addon.titleKey), t(addon.descriptionKey), addon.version, addon.author, t(`addons.category.${addon.category}`)]
+    const searchable = [t(addon.titleKey), t(addon.descriptionKey), addon.version, addon.author, t(categoryLabelKeys[addon.category])]
       .join(' ')
       .toLocaleLowerCase()
     return matchesState && matchesCategory && (!normalizedSearch || searchable.includes(normalizedSearch))
@@ -262,6 +268,16 @@ export default function AddonsPage() {
             const atLimit = !enabled && activationUsage?.remaining === 0
             const detailsOpen = detailsAddonId === addon.id
             const detailsId = `addon-details-${addon.id}`
+            const detailsHeadingId = `${detailsId}-heading`
+            const activationStatusKey = statePending
+              ? 'addons.status.unknown'
+              : enabled
+                ? 'addons.details.activationStatus.active'
+                : activation?.lifecycle === 'restricted-by-entitlement'
+                  ? 'addons.status.restricted'
+                  : activation?.lifecycle === 'deactivated'
+                    ? 'addons.details.activationStatus.inactive'
+                    : 'addons.details.activationStatus.notActivated'
             const availabilityKey = statePending
               ? 'addons.status.unknown'
               : available
@@ -270,6 +286,7 @@ export default function AddonsPage() {
                   ? 'addons.status.unavailable'
                   : 'addons.status.planned'
             const detailsUrl = documentationHref(addon.documentationReference)
+            const changelogUrl = documentationHref(addon.changelogReference)
             const canActivate = Boolean(activation?.canManage && activation.canEnable && available && !enabled)
             const canDeactivate = Boolean(activation?.canManage && activation.enabled && available)
 
@@ -358,17 +375,91 @@ export default function AddonsPage() {
                   </div>
                 </div>
                 {detailsOpen && (
-                  <div id={detailsId} className="ml-[3.25rem] mt-3 border-t border-slate-200 pt-2 text-xs text-slate-600">
-                    {detailsUrl ? detailsUrl.startsWith('/') ? (
-                      <Link href={detailsUrl} className="inline-flex min-h-8 items-center font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
-                        {t('addons.catalog.documentation')}
-                      </Link>
-                    ) : (
-                      <a href={detailsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
-                        {t('addons.catalog.documentation')}
-                      </a>
-                    ) : t('addons.catalog.documentationUnavailable')}
-                    {restricted && <p className="mt-1 text-amber-800">{t('addons.entitlementSelection.restricted')}</p>}
+                  <div
+                    id={detailsId}
+                    role="region"
+                    aria-labelledby={detailsHeadingId}
+                    className="ml-[3.25rem] mt-3 grid gap-4 border-t border-slate-200 pt-4 text-sm text-slate-700 sm:grid-cols-2"
+                  >
+                    <div className="sm:col-span-2">
+                      <h3 id={detailsHeadingId} className="font-semibold text-slate-950">{t(addon.titleKey)}</h3>
+                      <h4 className="mt-3 text-xs font-semibold uppercase text-slate-500">{t('addons.details.detailedDescription')}</h4>
+                      <p className="mt-1 max-w-4xl">{t(addon.details.descriptionKey)}</p>
+                    </div>
+
+                    <dl className="grid content-start gap-2 sm:grid-cols-2">
+                      <div><dt className="text-xs text-slate-500">{t('addons.details.version')}</dt><dd className="font-medium">{addon.version}</dd></div>
+                      <div><dt className="text-xs text-slate-500">{t('addons.details.developer')}</dt><dd className="font-medium">{addon.author}</dd></div>
+                      <div><dt className="text-xs text-slate-500">{t('addons.details.category')}</dt><dd className="font-medium">{t(categoryLabelKeys[addon.category])}</dd></div>
+                      <div><dt className="text-xs text-slate-500">{t('addons.details.availability')}</dt><dd className="font-medium">{t(availabilityKey)}</dd></div>
+                      <div className="sm:col-span-2"><dt className="text-xs text-slate-500">{t('addons.details.workspaceStatus')}</dt><dd className="font-medium">{t(activationStatusKey)}</dd></div>
+                    </dl>
+
+                    <div>
+                      <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.features')}</h4>
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        {addon.details.featureKeys.map((featureKey) => <li key={featureKey}>{t(featureKey)}</li>)}
+                      </ul>
+                    </div>
+
+                    <div className="space-y-3">
+                      <section>
+                        <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.permissions')}</h4>
+                        <p className="mt-1">{addon.requiredPermissions.length
+                          ? addon.requiredPermissions.map((permission) => permission === 'workspace:owner'
+                            ? t('addons.details.permission.workspace.owner')
+                            : t('addons.details.notProvided')).join(', ')
+                          : t('addons.details.none')}</p>
+                      </section>
+                      <section>
+                        <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.entitlements')}</h4>
+                        <p className="mt-1">{addon.requiredEntitlements.length
+                          ? addon.requiredEntitlements.map((entitlement) => t(`addons.details.entitlement.${entitlement}`)).join(', ')
+                          : t('addons.details.none')}</p>
+                        {addon.countsTowardActivationLimit && <p className="mt-1 text-xs text-slate-600">{t('addons.details.standardSlot')}</p>}
+                      </section>
+                      <section>
+                        <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.dependencies')}</h4>
+                        <p className="mt-1">{addon.dependencies.length
+                          ? addon.dependencies.map((dependencyId) => {
+                            const dependency = builtInAddonRegistry.find((item) => item.id === dependencyId)
+                            return dependency ? t(dependency.titleKey) : dependencyId
+                          }).join(', ')
+                          : t('addons.details.none')}</p>
+                      </section>
+                    </div>
+
+                    <section>
+                      <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.activation')}</h4>
+                      <p className="mt-1">{t(addon.details.activationKey)}</p>
+                      <h4 className="mt-3 text-xs font-semibold uppercase text-slate-500">{t('addons.details.deactivation')}</h4>
+                      <p className="mt-1">{t(addon.details.deactivationKey)}</p>
+                    </section>
+
+                    <section>
+                      <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.dataRetention')}</h4>
+                      <p className="mt-1">{t(addon.details.retentionKey)}</p>
+                    </section>
+
+                    <section className="flex flex-wrap gap-x-6 gap-y-2 sm:col-span-2">
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.documentation')}</h4>
+                        {detailsUrl ? detailsUrl.startsWith('/') ? (
+                          <Link href={detailsUrl} className="mt-1 inline-flex min-h-8 items-center font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">{t('addons.catalog.documentation')}</Link>
+                        ) : (
+                          <a href={detailsUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-8 items-center font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">{t('addons.catalog.documentation')}</a>
+                        ) : <p className="mt-1">{t('addons.details.notProvided')}</p>}
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase text-slate-500">{t('addons.details.changelog')}</h4>
+                        {changelogUrl ? changelogUrl.startsWith('/') ? (
+                          <Link href={changelogUrl} className="mt-1 inline-flex min-h-8 items-center font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">{t('addons.details.changelog')}</Link>
+                        ) : (
+                          <a href={changelogUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-8 items-center font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">{t('addons.details.changelog')}</a>
+                        ) : <p className="mt-1">{t('addons.details.notProvided')}</p>}
+                      </div>
+                    </section>
+                    {restricted && <p className="sm:col-span-2 text-amber-800" role="status">{t('addons.entitlementSelection.restricted')}</p>}
                   </div>
                 )}
               </section>

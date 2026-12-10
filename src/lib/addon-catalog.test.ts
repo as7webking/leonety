@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { addonFoundationDictionaries } from './addon-foundation-i18n.ts'
+// @ts-expect-error Node's native TypeScript runner requires the explicit extension.
+import { builtInAddonRegistry } from './addons/registry.ts'
 
 const page = readFileSync(new URL('../app/(app)/addons/page.tsx', import.meta.url), 'utf8')
 const api = readFileSync(new URL('../app/api/addons/route.ts', import.meta.url), 'utf8')
@@ -20,13 +22,64 @@ test('catalog supports localized search, category and lifecycle filters from per
   assert.match(page, /addon\.documentationReference/)
   assert.match(page, /Boxes className/)
   assert.match(page, /aria-expanded=\{detailsOpen\}/)
+  assert.match(page, /role="region"/)
+  assert.match(page, /addon\.details\.featureKeys\.map/)
+  assert.match(page, /addon\.details\.activationKey/)
+  assert.match(page, /addon\.details\.deactivationKey/)
+  assert.match(page, /addon\.details\.retentionKey/)
+  assert.match(page, /addon\.changelogReference/)
   assert.match(page, /canActivate = Boolean\(activation\?\.canManage && activation\.canEnable && available && !enabled\)/)
   assert.match(page, /canDeactivate = Boolean\(activation\?\.canManage && activation\.enabled && available\)/)
   assert.match(page, /t\(availabilityKey\)/)
   assert.match(page, /addons\.status\.enabled/)
   assert.match(page, /addons\.status\.disabled/)
   assert.match(registry, /documentationReference: null/)
+  assert.match(registry, /changelogReference: null/)
   assert.match(registry, /status: 'planned'/)
+})
+
+test('addon detail metadata is localized and does not invent Kassenbuch documentation or release history', () => {
+  const addon = builtInAddonRegistry.find((item) => item.id === 'kassenbuch-de')
+  assert.ok(addon)
+  assert.equal(addon.documentationReference, null)
+  assert.equal(addon.changelogReference, null)
+  assert.equal(addon.status, 'planned')
+
+  const keys = [
+    addon.details.descriptionKey,
+    addon.details.activationKey,
+    addon.details.deactivationKey,
+    addon.details.retentionKey,
+    ...addon.details.featureKeys,
+    'addons.details.detailedDescription',
+    'addons.details.features',
+    'addons.details.version',
+    'addons.details.developer',
+    'addons.details.category',
+    'addons.details.availability',
+    'addons.details.workspaceStatus',
+    'addons.details.permissions',
+    'addons.details.entitlements',
+    'addons.details.dependencies',
+    'addons.details.dataRetention',
+    'addons.details.activation',
+    'addons.details.deactivation',
+    'addons.details.documentation',
+    'addons.details.changelog',
+    'addons.details.notProvided',
+    'addons.details.none',
+    'addons.details.permission.workspace.owner',
+    'addons.details.standardSlot',
+    'addons.details.activationStatus.active',
+    'addons.details.activationStatus.inactive',
+    'addons.details.activationStatus.notActivated',
+  ] as const
+  for (const locale of ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const) {
+    const dictionary = addonFoundationDictionaries[locale] as Record<string, string>
+    for (const key of keys) {
+      assert.ok(dictionary[key]?.trim(), `${locale} missing ${key}`)
+    }
+  }
 })
 
 test('activation usage is counted from enabled eligible records across owned workspaces', () => {
