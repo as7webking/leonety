@@ -14,10 +14,17 @@ test('catalog supports localized search, category and lifecycle filters from per
   assert.match(page, /activation\?\.enabled && activation\.available && activation\.canOpen/)
   assert.match(page, /catalogFilter === 'planned' && planned/)
   assert.match(page, /aria-pressed=\{catalogFilter === filter\}/)
-  assert.match(page, /activation\.canOpen && addon\.route/)
+  assert.match(page, /activation\?\.canOpen && addon\.route/)
   assert.match(page, /activationUsage\.remaining === 0/)
   assert.match(page, /href="\/upgrade"/)
   assert.match(page, /addon\.documentationReference/)
+  assert.match(page, /Boxes className/)
+  assert.match(page, /aria-expanded=\{detailsOpen\}/)
+  assert.match(page, /canActivate = Boolean\(activation\?\.canManage && activation\.canEnable && available && !enabled\)/)
+  assert.match(page, /canDeactivate = Boolean\(activation\?\.canManage && activation\.enabled && available\)/)
+  assert.match(page, /t\(availabilityKey\)/)
+  assert.match(page, /addons\.status\.enabled/)
+  assert.match(page, /addons\.status\.disabled/)
   assert.match(registry, /documentationReference: null/)
   assert.match(registry, /status: 'planned'/)
 })
@@ -41,6 +48,7 @@ test('catalog UX strings and activation-slot labels exist in all seven locales',
     'addons.catalog.filter.planned',
     'addons.catalog.noResults',
     'addons.catalog.documentationUnavailable',
+    'addons.catalog.details',
     'addons.activationUsage.scope',
     'addons.activationUsage.limit',
     'addons.activationUsage.used',

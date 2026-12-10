@@ -9,18 +9,10 @@ import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
 import { builtInAddonRegistry, type BuiltInAddonCategory } from '@/lib/addons/registry'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getAddonActivationKey } from '@/lib/addon-entitlements'
+import { Boxes, ChevronDown } from 'lucide-react'
 
 type AddonId = (typeof builtInAddonRegistry)[number]['id']
 type CatalogFilter = 'all' | 'active' | 'inactive' | 'planned'
-
-const lifecycleLabelKeys = {
-  available: 'addons.status.available',
-  activated: 'addons.status.enabled',
-  deactivated: 'addons.status.disabled',
-  planned: 'addons.status.planned',
-  unavailable: 'addons.status.unavailable',
-  'restricted-by-entitlement': 'addons.status.restricted',
-} as const
 
 function interpolate(template: string, values: Record<string, string | number>) {
   return Object.entries(values).reduce((message, [key, value]) => message.replaceAll(`{${key}}`, String(value)), template)
@@ -62,6 +54,7 @@ export default function AddonsPage() {
   const [selectionDraft, setSelectionDraft] = useState<string[]>([])
   const [selectionSaving, setSelectionSaving] = useState(false)
   const [selectionError, setSelectionError] = useState(false)
+  const [detailsAddonId, setDetailsAddonId] = useState<AddonId | null>(null)
 
   useEffect(() => {
     setDeactivationTarget(null)
@@ -256,76 +249,131 @@ export default function AddonsPage() {
       </div>
       <div className="divide-y divide-slate-200 border-y border-slate-200">
         {visibleAddons.map((addon) => (
-          <section key={addon.id} className="flex flex-col gap-3 py-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold text-slate-950">{t(addon.titleKey)}</h2>
-              <p className="mt-1 text-sm text-slate-600">{t(addon.descriptionKey)}</p>
-              <p className="mt-2 text-xs font-medium text-slate-500">{t(`addons.category.${addon.category}`)}</p>
-              <p className="mt-1 text-xs text-slate-500">
-                {t('addons.metadata').replace('{version}', addon.version).replace('{author}', addon.author)}
-              </p>
-              {addon.documentationReference && documentationHref(addon.documentationReference) ? (
-                documentationHref(addon.documentationReference)?.startsWith('/') ? (
-                  <Link href={documentationHref(addon.documentationReference)!} className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
-                    {t('addons.catalog.documentation')}
-                  </Link>
-                ) : (
-                  <a href={documentationHref(addon.documentationReference)!} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
-                    {t('addons.catalog.documentation')}
-                  </a>
-                )
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">{t('addons.catalog.documentationUnavailable')}</p>
-              )}
-              {currentCompany && !loading && !activationLoading && !error && (() => {
-                const activation = activations.find((item) => item.addonId === addon.id)
-                if (!activation) return null
-                const pending = pendingAddonId === addon.id
-                const canToggle = activation.canManage && (activation.canEnable || activation.enabled)
-                const atLimit = !activation.enabled && activationUsage?.remaining === 0
-                return (
-                  <>
-                    <p className="mt-3 text-sm text-slate-600">
-                      {t(lifecycleLabelKeys[activation.lifecycle])}
-                      {!activation.available && activation.enabled ? ` · ${t('addons.enabledButUnavailable')}` : ''}
-                    </p>
-                    {activation.enabled && !activation.operational && (
-                      <p className="mt-1 text-sm text-amber-800" role="status">{t('addons.entitlementSelection.restricted')}</p>
-                    )}
-                    {saveError && <p className="mt-2 text-sm text-rose-700" role="alert">{t('addons.saveFailed')}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {canToggle && (
-                        <button
-                          type="button"
-                          disabled={pending || atLimit}
-                          className="min-h-10 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-wait disabled:opacity-60"
-                          onClick={() => activation.enabled
-                            ? setDeactivationTarget(addon.id)
-                            : void handleActivation(addon.id, true)}
-                        >
-                          {pending ? t('addons.saving') : activation.enabled ? t('addons.deactivate') : t('addons.activate')}
-                        </button>
+          (() => {
+            const activation = activations.find((item) => item.addonId === addon.id)
+            const statePending = activationLoading || error || !activation
+            const available = Boolean(activation?.available)
+            const enabled = Boolean(activation?.enabled)
+            const restricted = Boolean(activation && (
+              activation.lifecycle === 'restricted-by-entitlement'
+              || (activation.enabled && !activation.operational)
+            ))
+            const pending = pendingAddonId === addon.id
+            const atLimit = !enabled && activationUsage?.remaining === 0
+            const detailsOpen = detailsAddonId === addon.id
+            const detailsId = `addon-details-${addon.id}`
+            const availabilityKey = statePending
+              ? 'addons.status.unknown'
+              : available
+                ? 'addons.status.available'
+                : activation?.lifecycle === 'unavailable' || addon.status === 'unavailable'
+                  ? 'addons.status.unavailable'
+                  : 'addons.status.planned'
+            const detailsUrl = documentationHref(addon.documentationReference)
+            const canActivate = Boolean(activation?.canManage && activation.canEnable && available && !enabled)
+            const canDeactivate = Boolean(activation?.canManage && activation.enabled && available)
+
+            return (
+              <section
+                key={addon.id}
+                className={`border-l-2 px-3 py-3 sm:px-4 ${enabled && activation?.operational ? 'border-emerald-500 bg-emerald-50/35' : 'border-transparent'}`}
+                aria-labelledby={`addon-title-${addon.id}`}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700" aria-hidden="true">
+                      <Boxes className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h2 id={`addon-title-${addon.id}`} className="text-sm font-semibold text-slate-950">{t(addon.titleKey)}</h2>
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${available ? 'text-emerald-800' : 'text-slate-600'}`}>
+                          <span className={`size-1.5 rounded-full ${available ? 'bg-emerald-600' : 'bg-slate-400'}`} aria-hidden="true" />
+                          {t(availabilityKey)}
+                        </span>
+                        {!statePending && (
+                          <span className="text-xs text-slate-500">
+                            <span aria-hidden="true">· </span>{t(enabled ? 'addons.status.enabled' : 'addons.status.disabled')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-sm text-slate-600">{t(addon.descriptionKey)}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {t(`addons.category.${addon.category}`)} <span aria-hidden="true">·</span> {t('addons.metadata').replace('{version}', addon.version).replace('{author}', addon.author)}
+                      </p>
+                      {restricted && (
+                        <p className="mt-1 text-xs text-amber-800" role="status">{t('addons.entitlementSelection.restricted')}</p>
                       )}
-                      {activation.canOpen && addon.route && (
-                        <Link href={addon.route} className="inline-flex min-h-10 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2">
-                          {t('addons.open')}
-                        </Link>
+                      {!available && enabled && activation && (
+                        <p className="mt-1 text-xs text-amber-800" role="status">{t('addons.enabledButUnavailable')}</p>
                       )}
+                      {!statePending && activation?.lifecycle === 'restricted-by-entitlement' && !enabled && (
+                        <p className="mt-1 text-xs text-amber-800" role="status">{atLimit ? t('addons.activationLimitReached') : t('addons.entitlementSelection.restricted')}</p>
+                      )}
+                      {saveError && <p className="mt-1 text-xs text-rose-700" role="alert">{t('addons.saveFailed')}</p>}
                     </div>
-                  </>
-                )
-              })()}
-            </div>
-            <span className="inline-flex w-fit shrink-0 items-center rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600">
-              {(() => {
-                const activation = activations.find((item) => item.addonId === addon.id)
-                if (activationLoading || error || !activation) return t('addons.status.unknown')
-                if (activation.enabled && !activation.operational) return t('addons.status.restricted')
-                if (activation.available) return t('addons.status.available')
-                return t(activation.lifecycle === 'unavailable' ? 'addons.status.unavailable' : 'addons.status.planned')
-              })()}
-            </span>
-          </section>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                    {activation?.canOpen && addon.route && (
+                      <Link href={addon.route} className="inline-flex min-h-9 items-center justify-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2">
+                        {t('addons.open')}
+                      </Link>
+                    )}
+                    {canActivate && (
+                      <button
+                        type="button"
+                        disabled={pending || atLimit}
+                        className="inline-flex min-h-9 items-center justify-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+                        onClick={() => void handleActivation(addon.id, true)}
+                      >
+                        {pending ? t('addons.saving') : t('addons.activate')}
+                      </button>
+                    )}
+                    {canDeactivate && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        className="inline-flex min-h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-wait disabled:opacity-60"
+                        onClick={() => setDeactivationTarget(addon.id)}
+                      >
+                        {pending ? t('addons.saving') : t('addons.deactivate')}
+                      </button>
+                    )}
+                    {restricted && activationUsage?.limit !== null && activationUsage?.limit !== undefined && (
+                      <Link href="/upgrade" className="inline-flex min-h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
+                        {t('addons.activationUsage.upgrade')}
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      aria-expanded={detailsOpen}
+                      aria-controls={detailsId}
+                      className="inline-flex min-h-9 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                      onClick={() => setDetailsAddonId(detailsOpen ? null : addon.id)}
+                    >
+                      {t('addons.catalog.details')}
+                      <ChevronDown className={`size-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                {detailsOpen && (
+                  <div id={detailsId} className="ml-[3.25rem] mt-3 border-t border-slate-200 pt-2 text-xs text-slate-600">
+                    {detailsUrl ? detailsUrl.startsWith('/') ? (
+                      <Link href={detailsUrl} className="inline-flex min-h-8 items-center font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
+                        {t('addons.catalog.documentation')}
+                      </Link>
+                    ) : (
+                      <a href={detailsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center font-medium text-slate-700 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900">
+                        {t('addons.catalog.documentation')}
+                      </a>
+                    ) : t('addons.catalog.documentationUnavailable')}
+                    {restricted && <p className="mt-1 text-amber-800">{t('addons.entitlementSelection.restricted')}</p>}
+                  </div>
+                )}
+              </section>
+            )
+          })()
         ))}
         {visibleAddons.length === 0 && (
           <p className="py-6 text-sm text-slate-600" role="status">{t('addons.catalog.noResults')}</p>
