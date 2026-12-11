@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, getWorkspaceAddonCapabilities, hasRequiredAddonPermissions, resolveEnabledWorkspaceAddons, resolveWorkspaceAddonActivationStates, type BuiltInAddonDefinition } from './addons/registry.ts'
+import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, getWorkspaceAddonCapabilities, hasRequiredAddonPermissions, resolveEnabledWorkspaceAddons, resolveOperationalAddonIds, resolveWorkspaceAddonActivationStates, type BuiltInAddonDefinition } from './addons/registry.ts'
 
 test('built-in addons are stable, typed and disabled by default', () => {
   assert.deepEqual(builtInAddonRegistry.map(({ id }) => id), ['kassenbuch-de'])
@@ -85,4 +85,19 @@ test('enabled state never opens a planned addon without an available registered 
   assert.equal(state.enabled, true)
   assert.equal(state.available, false)
   assert.equal(state.canOpen, false)
+})
+
+test('operational sidebar ids require persisted activation, runtime availability, entitlement and operational selection', () => {
+  const activation = {
+    addonId: 'kassenbuch-de' as const,
+    enabled: true,
+    available: true,
+    canOpen: true,
+    operational: true,
+  }
+  assert.deepEqual(resolveOperationalAddonIds([activation]), ['kassenbuch-de'])
+  assert.deepEqual(resolveOperationalAddonIds([{ ...activation, operational: false }]), [])
+  assert.deepEqual(resolveOperationalAddonIds([{ ...activation, canOpen: false }]), [])
+  assert.deepEqual(resolveOperationalAddonIds([{ ...activation, available: false }]), [])
+  assert.deepEqual(resolveOperationalAddonIds([{ ...activation, enabled: false }]), [])
 })

@@ -49,6 +49,19 @@ test('sidebar addon links are limited to available registry routes returned for 
   assert.match(registrySource, /resolveWorkspaceAddonActivationStates/)
 })
 
+test('desktop and mobile render the same dynamic addon group and include it in active-route resolution', () => {
+  const desktop = readFileSync(new URL('../components/app-shell/app-sidebar.tsx', import.meta.url), 'utf8')
+  const mobile = readFileSync(new URL('../components/app-shell/mobile-drawer-client.tsx', import.meta.url), 'utf8')
+  const navigationHook = readFileSync(new URL('../components/app-shell/use-app-navigation.ts', import.meta.url), 'utf8')
+
+  assert.match(desktop, /navigation\.addonGroup\.items\.map/)
+  assert.match(mobile, /navigation\.addonGroup\.items\.map/)
+  assert.match(desktop, /activeHref=\{activeHref\}/)
+  assert.match(mobile, /aria-current=\{activeHref === item\.href \? 'page' : undefined\}/)
+  assert.match(navigationHook, /getEnabledAddonNavigationItems\(enabledAddonIds, builtInAddonRegistry, availableAddonIds\)/)
+  assert.match(navigationHook, /navigation\.addonGroup\?\.items/)
+})
+
 test('catalog is authenticated and consumes persisted workspace activation state', () => {
   const page = readFileSync(new URL('../app/(app)/addons/page.tsx', import.meta.url), 'utf8')
   const appLayout = readFileSync(new URL('../app/(app)/layout.tsx', import.meta.url), 'utf8')
@@ -76,7 +89,8 @@ test('catalog is authenticated and consumes persisted workspace activation state
   assert.doesNotMatch(api, /from\('workspace_addon_activations'\)[\s\S]{0,250}\.upsert\(/)
   assert.match(api, /hasRequiredAddonPermissions\(addon, \['workspace:owner'\]\)/)
   assert.match(api, /canChangeWorkspaceAddonActivation\(addon, parsed\.data\.enabled\)/)
-  assert.match(api, /activations\.filter\(\(activation\) => activation\.canOpen\)/)
+  assert.match(api, /resolveOperationalAddonIds\(activationsWithEntitlement\)/)
+  assert.match(provider, /resolveOperationalAddonIds\(activations\)/)
   assert.match(page, /activation\.canOpen/)
   assert.match(provider, /snapshot\.workspaceId === currentCompanyId/)
   assert.match(provider, /AbortController/)
