@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { resolveAccountAccessForUser } from '@/lib/account-access-server'
 import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
-import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
+import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveOperationalAddonIds, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
@@ -101,7 +101,7 @@ export async function GET(request: Request) {
       return NextResponse.json({
         workspaceId: parsedWorkspaceId.data,
         activations: activationsWithEntitlement,
-        enabledAddonIds: activationsWithEntitlement.filter((activation) => activation.canOpen).map((activation) => activation.addonId),
+        enabledAddonIds: resolveOperationalAddonIds(activationsWithEntitlement),
         activationUsage: { limit: activationLimit, used: activeStandardAddonCount, remaining: Math.max(0, (activationLimit ?? 0) - activeStandardAddonCount) },
         operationalSelection: { required: true, resolved: selectionResolved, selectedKeys, choices: operationalChoices },
       }, { headers: { 'Cache-Control': 'private, no-store' } })
@@ -120,7 +120,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       workspaceId: parsedWorkspaceId.data,
       activations,
-      enabledAddonIds: activations.filter((activation) => activation.canOpen).map((activation) => activation.addonId),
+      enabledAddonIds: resolveOperationalAddonIds(activations),
       activationUsage,
       operationalSelection: { required: false, resolved: true, selectedKeys: [], choices: [] },
     }, { headers: { 'Cache-Control': 'private, no-store' } })

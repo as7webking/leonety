@@ -2,11 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useCompany } from '@/contexts/company-context'
-import { builtInAddonRegistry } from '@/lib/addons/registry'
-import type { BuiltInAddonLifecycle } from '@/lib/addons/registry'
+import { builtInAddonRegistry, resolveOperationalAddonIds } from '@/lib/addons/registry'
+import type { BuiltInAddonId, BuiltInAddonLifecycle } from '@/lib/addons/registry'
 
 type Activation = {
-  addonId: string
+  addonId: BuiltInAddonId
   enabled: boolean
   available: boolean
   canEnable: boolean
@@ -136,11 +136,9 @@ export function WorkspaceAddonProvider({ children }: { children: React.ReactNode
       setSnapshot((current) => {
         if (current.workspaceId !== workspaceId) return current
         const activations = current.activations.map((activation) => activation.addonId === addonId
-          ? { ...activation, enabled }
+          ? { ...activation, enabled, canOpen: enabled && activation.available && activation.canEnable && activation.operational }
           : activation)
-        const enabledAddonIds = activations
-          .filter((activation) => activation.enabled && activation.canEnable)
-          .map((activation) => activation.addonId)
+        const enabledAddonIds = resolveOperationalAddonIds(activations)
         return { ...current, activations, enabledAddonIds, saveError: false, activationLimitReached: false }
       })
       void refresh()

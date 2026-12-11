@@ -105,6 +105,16 @@ export type WorkspaceAddonActivationState = WorkspaceAddonCapabilities & {
   enabled: boolean
 }
 
+export type WorkspaceAddonNavigationState = Pick<WorkspaceAddonActivationState, 'addonId' | 'enabled' | 'available' | 'canOpen'> & {
+  operational: boolean
+}
+
+export function resolveOperationalAddonIds(activations: readonly WorkspaceAddonNavigationState[]) {
+  return activations
+    .filter((activation) => activation.enabled && activation.available && activation.canOpen && activation.operational)
+    .map((activation) => activation.addonId)
+}
+
 export function getWorkspaceAddonCapabilities(
   addon: BuiltInAddonDefinition,
   enabled: boolean,
