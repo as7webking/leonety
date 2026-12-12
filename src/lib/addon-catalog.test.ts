@@ -33,15 +33,15 @@ test('catalog supports localized search, category and lifecycle filters from per
   assert.match(page, /t\(availabilityKey\)/)
   assert.match(page, /addons\.status\.enabled/)
   assert.match(page, /addons\.status\.disabled/)
-  assert.match(registry, /documentationReference: null/)
+  assert.match(registry, /documentationReference: '\/docs\/kassenbuch-de'/)
   assert.match(registry, /changelogReference: null/)
   assert.match(registry, /status: 'planned'/)
 })
 
-test('addon detail metadata is localized and does not invent Kassenbuch documentation or release history', () => {
+test('addon detail metadata links to truthful localized documentation without inventing release history', () => {
   const addon = builtInAddonRegistry.find((item) => item.id === 'kassenbuch-de')
   assert.ok(addon)
-  assert.equal(addon.documentationReference, null)
+  assert.equal(addon.documentationReference, '/docs/kassenbuch-de')
   assert.equal(addon.changelogReference, null)
   assert.equal(addon.status, 'planned')
 
@@ -80,6 +80,11 @@ test('addon detail metadata is localized and does not invent Kassenbuch document
       assert.ok(dictionary[key]?.trim(), `${locale} missing ${key}`)
     }
   }
+
+  const documentationPage = readFileSync(new URL('../app/docs/kassenbuch-de/documentation-content.tsx', import.meta.url), 'utf8')
+  assert.match(documentationPage, /addon\.details\.featureKeys\.map/)
+  assert.match(documentationPage, /kassenbuch\.docs\.availabilityBody/)
+  assert.match(documentationPage, /addon\.details\.retentionKey/)
 })
 
 test('activation usage is counted from enabled eligible records across owned workspaces', () => {

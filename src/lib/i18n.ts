@@ -43,6 +43,7 @@ import { cashBookWorkflowDictionaries } from '@/lib/cash-book-workflow-i18n'
 import { cashBookTransferDictionaries } from '@/lib/cash-book-transfer-i18n'
 import { cashBookReceiptDictionaries } from '@/lib/cash-book-receipt-i18n'
 import { addonFoundationDictionaries } from '@/lib/addon-foundation-i18n'
+import { kassenbuchDocumentationDictionaries } from '@/lib/kassenbuch-documentation-i18n'
 import { localeCompletionDictionaries } from '@/lib/locale-completion-i18n'
 import { defaultLocale, locales, type Locale } from '@/lib/i18n-shared'
 
@@ -9402,6 +9403,7 @@ for (const locale of locales) {
   Object.assign(dictionaries[locale], cashBookTransferDictionaries[locale])
   Object.assign(dictionaries[locale], cashBookReceiptDictionaries[locale])
   Object.assign(dictionaries[locale], addonFoundationDictionaries[locale])
+  Object.assign(dictionaries[locale], kassenbuchDocumentationDictionaries[locale])
   Object.assign(dictionaries[locale], localeCompletionDictionaries[locale])
 }
 

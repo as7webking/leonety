@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-10T16:25:49.547Z",
+  "generatedAt": "2026-12-12T01:33:28.972Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -38,6 +38,7 @@
     "src/lib/integration-onboarding-i18n.ts",
     "src/lib/invoice-immutability-i18n.ts",
     "src/lib/invoice-snapshot-i18n.ts",
+    "src/lib/kassenbuch-documentation-i18n.ts",
     "src/lib/kassenbuch-i18n.ts",
     "src/lib/legal-settings-i18n.ts",
     "src/lib/locale-completion-i18n.ts",
@@ -63,50 +64,50 @@
   ],
   "coverage": {
     "en": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "de": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "ru": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "tr": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "uk": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "pl": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "fr": {
-      "translated": 3395,
-      "total": 3395,
+      "translated": 3401,
+      "total": 3401,
       "percent": 100,
       "missing": [],
       "usedMissing": []
@@ -272,7 +273,7 @@
     }
   ],
   "summary": {
-    "englishKeyCount": 3395,
+    "englishKeyCount": 3401,
     "authenticatedSourceFileCount": 103,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 26

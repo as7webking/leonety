@@ -69,7 +69,7 @@ export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
     requiredEntitlements: [],
     countsTowardActivationLimit: true,
     dependencies: [],
-    documentationReference: null,
+    documentationReference: '/docs/kassenbuch-de',
     changelogReference: null,
     status: 'planned',
   },
