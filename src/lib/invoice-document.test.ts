@@ -71,6 +71,42 @@ test('finalized snapshots preserve seller and buyer presentation while totals re
   assert.equal(laterModel.items[0].lineTotal, 123.45)
 })
 
+test('issued invoice snapshot can carry a canonical e-invoice model while preserving the original snapshot values', () => {
+  const invoice = {
+    id: 'invoice-e', invoice_number: '2026-004', status: 'sent' as const, issue_date: '2026-12-14', due_date: null,
+    currency: 'EUR', notes: null, subtotal: 100, tax_amount: 19, total: 119,
+  }
+  const canonical = {
+    schemaVersion: 1 as const,
+    profile: 'en16931' as const,
+    recipientContext: 'b2b' as const,
+    specificationId: 'urn:cen.eu:en16931:2017',
+    invoiceNumber: '2026-004', invoiceTypeCode: '380', issueDate: '2026-12-14', currency: 'EUR',
+    seller: { legalName: 'Seller', address: { street: 'One St', city: 'Berlin', postalCode: '10115', countryCode: 'DE' } },
+    buyer: { legalName: 'Buyer', address: { street: 'Two St', city: 'Berlin', postalCode: '10115', countryCode: 'DE' } },
+    payment: {}, lines: [], allowances: [], charges: [], vatBreakdown: [],
+    totals: { lineNetTotal: '100.00', allowanceTotal: '0.00', chargeTotal: '0.00', taxExclusive: '100.00', vatTotal: '19.00', taxInclusive: '119.00', prepaidAmount: '0.00', roundingAmount: '0.00', payableAmount: '119.00' },
+  }
+  const model = createInvoiceDocumentModel(invoice, {
+    seller: { name: 'Seller', logo: '', address: '', email: '', taxNumber: '', iban: '', bic: '', showDetails: true },
+    buyerAddressLines: [], buyerVisibleFields: { company: true, email: true, phone: true, address: true, taxNumber: true },
+    payment: { method: 'bank_transfer', amountPaid: 0, splitPayment: false, allocations: [], groupAllocations: false, repeatBankDetails: true },
+  })
+  model.electronicInvoice = canonical
+  const snapshot = createInvoiceDocumentSnapshot(model, '2026-12-14T10:00:00.000Z')
+  assert.equal(snapshot.schemaVersion, 5)
+  if (snapshot.schemaVersion !== 5) throw new Error('Expected v5 snapshot')
+
+  const reloaded = createInvoiceDocumentModel({ ...invoice, document_snapshot: snapshot }, {
+    seller: { name: 'Changed seller', logo: '', address: '', email: '', taxNumber: '', iban: '', bic: '', showDetails: true },
+    buyerAddressLines: [], buyerVisibleFields: { company: true, email: true, phone: true, address: true, taxNumber: true },
+    payment: { method: 'bank_transfer', amountPaid: 0, splitPayment: false, allocations: [], groupAllocations: false, repeatBankDetails: true },
+  })
+  assert.equal(reloaded.seller.name, 'Seller')
+  assert.deepEqual(reloaded.electronicInvoice, canonical)
+  assert.deepEqual(reloaded.totals, { subtotal: 100, taxAmount: 19, total: 119 })
+})
+
 test('legacy snapshots never invent missing historical seller or buyer tax details', () => {
   const invoice = {
     id: 'invoice-legacy', invoice_number: '26-002', status: 'sent' as const, issue_date: '2026-10-06', due_date: null,

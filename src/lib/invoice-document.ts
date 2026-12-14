@@ -1,3 +1,5 @@
+import type { CanonicalElectronicInvoice } from './canonical-e-invoice'
+
 export type InvoiceDocumentStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled'
 export type InvoiceDocumentPaymentMethod = 'cash' | 'bank_transfer' | 'card'
 
@@ -96,6 +98,7 @@ export interface InvoiceDocumentModel {
     groupAllocations: boolean
     repeatBankDetails: boolean
   }
+  electronicInvoice?: CanonicalElectronicInvoice
 }
 
 type InvoiceDocumentSnapshotBase = {
@@ -130,6 +133,16 @@ export type InvoiceDocumentSnapshot = InvoiceDocumentSnapshotBase & (
     totals: InvoiceDocumentModel['totals']
     payment: InvoiceDocumentModel['payment']
     paymentTerms: string | null
+  }
+  | {
+    schemaVersion: 5
+    issuerProfile: InvoiceIssuerProfile | null
+    showIssuer: boolean
+    items: InvoiceDocumentItem[]
+    totals: InvoiceDocumentModel['totals']
+    payment: InvoiceDocumentModel['payment']
+    paymentTerms: string | null
+    electronicInvoice: CanonicalElectronicInvoice
   }
 )
 
@@ -186,7 +199,7 @@ export function createInvoiceDocumentModel(
 ): InvoiceDocumentModel {
   const snapshot = invoice.document_snapshot
   const snapshotSeller = snapshot?.seller
-  const hasFullSnapshot = snapshot?.schemaVersion === 2 || snapshot?.schemaVersion === 3 || snapshot?.schemaVersion === 4
+  const hasFullSnapshot = snapshot?.schemaVersion === 2 || snapshot?.schemaVersion === 3 || snapshot?.schemaVersion === 4 || snapshot?.schemaVersion === 5
   const seller = {
     ...(snapshotSeller ?? presentation.seller),
     // Older issued invoices may predate saved bank details; only an empty IBAN falls back to the current workspace profile.
@@ -249,6 +262,7 @@ export function createInvoiceDocumentModel(
       allocations: (hasFullSnapshot ? snapshot.payment.allocations : presentation.payment.allocations).map((allocation) => ({ ...allocation })),
       isPaid: invoice.status === 'paid',
     },
+    electronicInvoice: snapshot?.schemaVersion === 5 ? structuredClone(snapshot.electronicInvoice) : undefined,
   }
 }
 
@@ -256,7 +270,7 @@ export function createInvoiceDocumentSnapshot(
   model: InvoiceDocumentModel,
   capturedAt: string,
 ): InvoiceDocumentSnapshot {
-  // Version 4 stores independent print visibility for seller, issuer and tax identifiers.
+  // Version 5 optionally freezes the canonical electronic document alongside the existing print snapshot.
   const seller = model.seller.showDetails
     ? {
       ...model.seller,
@@ -271,8 +285,7 @@ export function createInvoiceDocumentSnapshot(
       accountHolder: '', bankName: '',
     }
   const buyer = model.buyer
-  return {
-    schemaVersion: 4,
+  const shared = {
     capturedAt,
     templateId: model.templateId,
     seller,
@@ -296,4 +309,7 @@ export function createInvoiceDocumentSnapshot(
     },
     paymentTerms: model.paymentTerms,
   }
+  return model.electronicInvoice
+    ? { ...shared, schemaVersion: 5 as const, electronicInvoice: structuredClone(model.electronicInvoice) }
+    : { ...shared, schemaVersion: 4 as const }
 }
