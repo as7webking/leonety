@@ -4,6 +4,7 @@ const appRoutes = [
   '/dashboard',
   '/income',
   '/expenses',
+  '/expenses/incoming',
   '/transactions',
   '/kassenbuch',
   '/time',

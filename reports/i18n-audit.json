@@ -35,6 +35,7 @@
     "src/lib/employee-ui-i18n.ts",
     "src/lib/finance-ui-i18n.ts",
     "src/lib/i18n.ts",
+    "src/lib/incoming-e-invoice-i18n.ts",
     "src/lib/integration-onboarding-i18n.ts",
     "src/lib/invoice-immutability-i18n.ts",
     "src/lib/invoice-snapshot-i18n.ts",
@@ -274,7 +275,7 @@
   ],
   "summary": {
     "englishKeyCount": 3401,
-    "authenticatedSourceFileCount": 103,
+    "authenticatedSourceFileCount": 104,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 26
   }

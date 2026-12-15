@@ -27,6 +27,7 @@ import { useOfflineMode } from '@/contexts/offline-mode-context'
 import { useLocalDraft } from '@/hooks/use-local-draft'
 import { SavedTableViews } from '@/components/saved-table-views'
 import type { ExpenseTableViewState } from '@/lib/saved-table-views'
+import { getIncomingEInvoiceMessages } from '@/lib/incoming-e-invoice-i18n'
 
 interface Expense extends ExpenseForm {
   id: string
@@ -114,6 +115,7 @@ export default function ExpensesPage() {
   const [pageSize, setPageSize] = useState(FINANCE_PAGE_SIZE)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const restoredDraftKeyRef = useRef<string | null>(null)
+  const incomingPrefillRef = useRef<string | null>(null)
   const formWorkspaceRef = useRef<string | null>(null)
   const { draft: expenseDraft, loading: expenseDraftLoading, save: saveExpenseDraft, discard: discardExpenseDraft } = useLocalDraft<ExpenseLocalDraft>('expense', currentCompany?.id)
   const categoryOptions = ['Food', 'Utilities', 'Rent', 'Other']
@@ -173,6 +175,41 @@ export default function ExpensesPage() {
     setShowForm(true)
     router.replace('/app/expenses', { scroll: false })
   }, [currentCompany, router, searchParams])
+
+  useEffect(() => {
+    const incomingId = searchParams.get('incoming')
+    if (!incomingId || !currentCompany || incomingPrefillRef.current === incomingId) return
+    incomingPrefillRef.current = incomingId
+    let active = true
+    void fetch(`/api/incoming-e-invoices?companyId=${encodeURIComponent(currentCompany.id)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        const result = await response.json()
+        if (!response.ok) throw new Error('incoming_invoice_load_failed')
+        const document = result.documents?.find((item: { id: string }) => item.id === incomingId)
+        if (!document || document.processing_status !== 'valid') throw new Error('incoming_invoice_not_valid')
+        const summary = document.invoice_data?.summary
+        if (!summary?.taxInclusiveTotal || !summary.currency || !summary.issueDate) throw new Error('incoming_invoice_fields_missing')
+        if (!active) return
+        const seller = summary.seller?.name?.trim() || getIncomingEInvoiceMessages(locale).seller
+        setEditingEntry(null)
+        setFormData({
+          amount: summary.taxInclusiveTotal,
+          title: `${seller}${summary.number ? ` · ${summary.number}` : ''}`.slice(0, 160),
+          description: getIncomingEInvoiceMessages(locale).expenseDescription.replace('{number}', summary.number || ''),
+          category: 'Other',
+          date: summary.issueDate,
+          currency: summary.currency,
+        })
+        setCustomCategory('Other')
+        setShowForm(true)
+        setErrorMessage('')
+        router.replace('/app/expenses', { scroll: false })
+      })
+      .catch(() => {
+        if (active) setErrorMessage(getIncomingEInvoiceMessages(locale).error)
+      })
+    return () => { active = false }
+  }, [currentCompany, locale, router, searchParams])
 
   useEffect(() => {
     if (!expenseDraft || expenseDraft.workspaceId !== currentCompany?.id || restoredDraftKeyRef.current === expenseDraft.key) return
@@ -734,6 +771,7 @@ export default function ExpensesPage() {
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
       <PageHeader title={t('expenses.title')} description={t('expenses.pageDescription').replace('{workspace}', currentCompany.name)}>
+        <Button asChild variant="outline"><Link href="/app/expenses/incoming">{getIncomingEInvoiceMessages(locale).title}</Link></Button>
         <Button onClick={() => { setShowForm(!showForm); setEditingEntry(null) }}>
           {showForm ? t('common.cancel') : t('expenses.add')}
         </Button>
