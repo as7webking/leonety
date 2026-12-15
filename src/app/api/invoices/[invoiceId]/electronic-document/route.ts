@@ -47,7 +47,7 @@ async function createOrReadArtifact(admin: SupabaseClient, companyId: string, in
       invoice: snapshot.electronicInvoice,
       existingTotals: { subtotal: invoice.subtotal, taxAmount: invoice.tax_amount, total: invoice.total },
     })
-  } catch (error) {
+  } catch {
     return { error: 'invoice_validation_failed' as const, status: 422 }
   }
   if (generated.xmlBytes.byteLength > 5 * 1024 * 1024) return { error: 'artifact_size_limit' as const, status: 413 }
