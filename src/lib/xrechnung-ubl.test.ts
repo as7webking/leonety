@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import type { CanonicalElectronicInvoice } from './canonical-e-invoice.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
@@ -49,6 +50,16 @@ function fixture(overrides: Partial<CanonicalElectronicInvoice> = {}): Canonical
 
 const totals = { subtotal: '100.00', taxAmount: '19.00', total: '119.00' }
 
+// KoSIT test-suite sample: https://github.com/itplr-kosit/xrechnung-testsuite/blob/master/src/test/business-cases/standard/01.01a-INVOICE_ubl.xml
+test('accepts the official KoSIT UBL invoice fixture with the pinned validator', async () => {
+  const xml = await readFile(new URL('./fixtures/kosit-01.01a-INVOICE_ubl.xml', import.meta.url), 'utf8')
+  const result = validateXRechnungUblXml(xml)
+  assert.equal(result.valid, true, JSON.stringify(result.findings))
+  assert.equal(result.syntax, 'ubl-invoice')
+  assert.equal(result.profile, 'xrechnung')
+  assert.ok(result.schemas.some((schema) => schema.id === 'ubl-2.1'))
+})
+
 test('generates UBL and passes pinned XSD, EN 16931 and XRechnung validation', () => {
   const artifact = generateXRechnungUblArtifact({
     invoiceId: 'invoice-test-1', workspaceId: 'workspace-test-1', invoice: fixture(), existingTotals: totals,
@@ -79,6 +90,23 @@ test('rejects invalid canonical data before producing an artifact', () => {
     invoiceId: 'i', workspaceId: 'w',
     invoice: fixture({ specificationId: 'urn:other' }), existingTotals: totals,
   }), /Unsupported XRechnung specification/)
+  assert.throws(() => generateXRechnungUblArtifact({
+    invoiceId: 'i', workspaceId: 'w',
+    invoice: fixture({ seller: { ...fixture().seller, telephone: null } }), existingTotals: totals,
+  }), /Canonical invoice validation failed: seller.telephone:required/)
+  assert.throws(() => generateXRechnungUblArtifact({
+    invoiceId: 'i', workspaceId: 'w',
+    invoice: fixture({ vatBreakdown: [{ vatCategoryCode: 'S', vatRate: '19', taxableAmount: '100.00', taxAmount: '18.00' }] }),
+    existingTotals: totals,
+  }), /Canonical invoice validation failed: totals:unbalanced_totals/)
+  assert.throws(() => generateXRechnungUblArtifact({
+    invoiceId: 'i', workspaceId: 'w',
+    invoice: fixture({
+      lines: [{ ...fixture().lines[0], vatCategoryCode: 'ZZ' }],
+      vatBreakdown: [{ vatCategoryCode: 'ZZ', vatRate: '19', taxableAmount: '100.00', taxAmount: '19.00' }],
+    }),
+    existingTotals: totals,
+  }), /Generated XRechnung failed validation/)
 })
 
 test('real validator rejects malformed, wrong-profile and XSD-invalid XML fixtures', () => {
@@ -87,6 +115,9 @@ test('real validator rejects malformed, wrong-profile and XSD-invalid XML fixtur
   const good = generateXRechnungUblArtifact({ invoiceId: 'i', workspaceId: 'w', invoice: fixture(), existingTotals: totals }).xml
   assert.equal(validateXRechnungUblXml(good.replace(XRECHNUNG_CUSTOMIZATION_ID, 'urn:other')).valid, false)
   assert.equal(validateXRechnungUblXml(good.replace('<cbc:PayableAmount currencyID="EUR">119.00</cbc:PayableAmount>', '<cbc:PayableAmount currencyID="EUR">120.00</cbc:PayableAmount>')).valid, false)
+  const invalidSchema = validateXRechnungUblXml(good.replace('<cbc:UBLVersionID>2.1</cbc:UBLVersionID>', '<cbc:WrongVersion>2.1</cbc:WrongVersion>'))
+  assert.equal(invalidSchema.valid, false)
+  assert.ok(invalidSchema.findings.some((finding) => finding.id === 'SUM-XSD' && finding.severity === 'error'))
 })
 
 test('generates and validates UBL CreditNote with original invoice reference', () => {
