@@ -24,6 +24,8 @@ export interface ElectronicInvoiceParty {
   taxRegistrationIdentifier?: string | null
   endpoint?: ElectronicInvoiceEndpoint | null
   address: ElectronicInvoiceAddress
+  contactName?: string | null
+  telephone?: string | null
   email?: string | null
 }
 
@@ -234,6 +236,10 @@ export function validateCanonicalElectronicInvoice(
     required(issues, 'buyer.endpoint.value', invoice.buyer.endpoint?.value)
   }
   if (invoice.profile === 'xrechnung') required(issues, 'buyerReference', invoice.buyerReference)
+  if (invoice.profile === 'xrechnung') {
+    required(issues, 'seller.contactName', invoice.seller.contactName)
+    required(issues, 'seller.telephone', invoice.seller.telephone)
+  }
   if (invoice.recipientContext === 'b2g') required(issues, 'buyerReference', invoice.buyerReference)
   if (['381', '384'].includes(invoice.invoiceTypeCode)) required(issues, 'precedingInvoice.invoiceNumber', invoice.precedingInvoice?.invoiceNumber)
   if (invoice.recipientContext === 'b2g' && invoice.b2gRequirementSet === 'federal-erechv') {
