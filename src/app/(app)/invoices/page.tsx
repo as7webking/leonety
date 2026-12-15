@@ -510,6 +510,7 @@ export default function InvoicesPage() {
   const [prefilledClientId, setPrefilledClientId] = useState('')
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+  const [downloadingElectronicInvoiceId, setDownloadingElectronicInvoiceId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [invoiceLocalDraftId, setInvoiceLocalDraftId] = useState<string | null>(null)
   const [invoiceDraftWorkspaceId, setInvoiceDraftWorkspaceId] = useState<string | null>(null)
@@ -1988,6 +1989,26 @@ export default function InvoicesPage() {
     }, 50)
   }
 
+  const downloadElectronicInvoice = async (invoice: InvoiceRecord) => {
+    if (!currentCompany || downloadingElectronicInvoiceId) return
+    setDownloadingElectronicInvoiceId(invoice.id)
+    setErrorMessage('')
+    try {
+      const response = await fetch(`/api/invoices/${encodeURIComponent(invoice.id)}/electronic-document`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ companyId: currentCompany.id, format: 'xrechnung-ubl' }),
+      })
+      const result = await response.json().catch(() => null) as { url?: string; error?: string } | null
+      if (!response.ok || !result?.url) throw new Error(result?.error || 'electronic_document_download_failed')
+      window.location.assign(result.url)
+    } catch {
+      setErrorMessage(t('common.downloadFailed'))
+    } finally {
+      setDownloadingElectronicInvoiceId(null)
+    }
+  }
+
   const toggleInvoiceSelection = (invoiceId: string) => {
     setSelectedInvoiceIds((current) => {
       const next = new Set(current)
@@ -2662,6 +2683,12 @@ export default function InvoicesPage() {
                     <Printer className="h-4 w-4" />
                     {t('common.print')}
                   </Button>
+                  {invoice.issued_at && invoice.document_snapshot?.schemaVersion === 5 && 'electronicInvoice' in invoice.document_snapshot && (
+                    <Button type="button" variant="outline" size="sm" disabled={downloadingElectronicInvoiceId !== null} onClick={() => void downloadElectronicInvoice(invoice)}>
+                      <Download className="h-4 w-4" />
+                      {downloadingElectronicInvoiceId === invoice.id ? t('common.loading') : t('common.download')}
+                    </Button>
+                  )}
                   {canDeleteInvoice(invoice) && (
                     <Button type="button" variant="outline" size="sm" onClick={() => setDeleteInvoice(invoice)}>
                       <Trash2 className="h-4 w-4" />

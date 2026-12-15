@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T01:33:28.972Z",
+  "generatedAt": "2026-12-15T20:46:20.443Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -65,50 +65,50 @@
   ],
   "coverage": {
     "en": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "de": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "ru": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "tr": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "uk": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "pl": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "fr": {
-      "translated": 3401,
-      "total": 3401,
+      "translated": 3403,
+      "total": 3403,
       "percent": 100,
       "missing": [],
       "usedMissing": []
@@ -118,7 +118,7 @@
   "hardcodedStrings": [
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2321,
+      "line": 2342,
       "type": "jsx-text",
       "text": "IBAN:"
     },
@@ -274,7 +274,7 @@
     }
   ],
   "summary": {
-    "englishKeyCount": 3401,
+    "englishKeyCount": 3403,
     "authenticatedSourceFileCount": 104,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 26
