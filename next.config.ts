@@ -12,6 +12,7 @@ const appRoutes = [
   '/profile',
   '/workspaces',
   '/addons',
+  '/addons/:path*',
   '/upgrade',
   '/notifications',
   '/clients',
