@@ -21,6 +21,8 @@ test('incoming invoice endpoints authenticate before using private workspace sto
   assert.match(uploadRoute, /authorizeIncomingEInvoiceWorkspace\(parsed\.data\.companyId\)/)
   assert.match(uploadRoute, /INCOMING_EINVOICE_MAX_BYTES/)
   assert.match(uploadRoute, /processing_status: processingStatus/)
+  assert.match(uploadRoute, /if \(duplicateCheckError\) return NextResponse\.json/)
+  assert.match(uploadRoute, /if \(candidateError\) return NextResponse\.json/)
   assert.doesNotMatch(uploadRoute, /from\(['"]expenses['"]\][\s\S]*insert/)
   assert.match(accessRoute, /\.eq\('id', documentId\)\.eq\('company_id', companyId\)/)
   assert.match(accessRoute, /createSignedUrl\(document\.storage_path, 60/)

@@ -50,8 +50,9 @@ export async function POST(request: Request) {
   }
 
   const sha256 = createHash('sha256').update(bytes).digest('hex')
-  const { data: sameFile } = await access.admin.from('incoming_einvoice_documents').select('id')
+  const { data: sameFile, error: duplicateCheckError } = await access.admin.from('incoming_einvoice_documents').select('id')
     .eq('company_id', parsed.data.companyId).eq('sha256', sha256).limit(1).maybeSingle()
+  if (duplicateCheckError) return NextResponse.json({ error: 'duplicate_check_failed' }, { status: 503 })
 
   let analysis: ReturnType<typeof analyzeIncomingEInvoice> | null = null
   let failure: string | null = null
@@ -61,9 +62,10 @@ export async function POST(request: Request) {
   let duplicateOf = sameFile?.id ?? null
   if (!duplicateOf && analysis?.invoice.summary.number) {
     const summary = analysis.invoice.summary
-    const { data: candidates } = await access.admin.from('incoming_einvoice_documents')
+    const { data: candidates, error: candidateError } = await access.admin.from('incoming_einvoice_documents')
       .select('id, invoice_data').eq('company_id', parsed.data.companyId)
       .eq('invoice_data->summary->>number', summary.number).limit(25)
+    if (candidateError) return NextResponse.json({ error: 'duplicate_check_failed' }, { status: 503 })
     const sellerKey = (summary.seller.vatId || summary.seller.name || '').trim().toLocaleLowerCase('en')
     duplicateOf = candidates?.find((candidate) => {
       const prior = (candidate.invoice_data as { summary?: { seller?: { vatId?: string; name?: string } } } | null)?.summary?.seller
