@@ -8,6 +8,35 @@ or authentication token is written to the repository.
 
 ## Local isolated setup
 
+The repository does not contain a complete core baseline or a Supabase config.
+Do not initialize or reset the linked project in this checkout. Start Docker
+Desktop, then use a **separate disposable** Supabase workdir with a reviewed
+core baseline and compatible migrations. The existing migration chain has
+known access-helper return-type dependencies; resolve these in the disposable
+baseline before attempting replay. No production dump or customer data.
+
+Configure that separate project's `project_id` as `leonety-e2e-<unique>` and
+its API port as 55321 (use nonconflicting ports for the other services). After
+the schema is ready and the local stack is running:
+
+```sh
+export SUPABASE_TELEMETRY_DISABLED=1
+export E2E_SUPABASE_WORKDIR=/absolute/path/to/disposable-project
+export E2E_CONFIRM_DISPOSABLE=YES
+npm run test:e2e:setup
+npm run test:e2e:install
+npm run test:e2e:local
+```
+
+The setup writes ignored `.env.e2e.local` with local keys and a synthetic
+password; do not print or share it. The two workspaces require an account
+entitled to two workspaces. If the Free limit blocks creation, use the normal
+approved local entitlement provisioning process; do not disable triggers.
+Mutation tests remain opt-in: add `E2E_ALLOW_MUTATIONS=YES` to the ignored
+environment file only after confirming the database is disposable. Setup
+never resets the database. If account creation was interrupted before local
+credentials were saved, inspect the disposable Auth project before retrying.
+
 1. Use a disposable local Supabase project (`supabase start`). Do not reuse `.env.local`
    credentials as E2E credentials. The Playwright web server overrides the app's Supabase
    URL/key with the explicit `E2E_*` values and blanks the service-role key.
