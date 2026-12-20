@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
+import { checkDisposableSchema } from './check-local-e2e-db.mjs'
 
 // Require a separately initialized disposable project, never the linked app project.
 const dir = process.env.E2E_SUPABASE_WORKDIR
@@ -23,6 +24,7 @@ const status = JSON.parse(execFileSync('supabase', ['status', '--output', 'json'
 if (status.API_URL !== 'http://127.0.0.1:55321' || !status.ANON_KEY || !status.SERVICE_ROLE_KEY) {
   throw new Error('Unexpected local Supabase endpoint or missing local keys')
 }
+checkDisposableSchema(dir, process.env.E2E_CONFIRM_DISPOSABLE)
 const envPath = resolve('.env.e2e.local')
 const previous = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : null
 if (previous && (previous.E2E_SUPABASE_URL !== status.API_URL

@@ -28,6 +28,13 @@ npm run test:e2e:install
 npm run test:e2e:local
 ```
 
+Run `npm run test:e2e:check` to check the disposable container's required
+tables, RLS flags and private buckets without reading application records.
+Setup runs this check before creating an Auth user. It requires the same
+workdir and confirmation variables. It does not prove policy correctness or
+runtime authorization; those require authenticated tests. The default
+`monvia` stack on port 54321 is not accepted by this setup.
+
 The setup writes ignored `.env.e2e.local` with local keys and a synthetic
 password; do not print or share it. The two workspaces require an account
 entitled to two workspaces. If the Free limit blocks creation, use the normal

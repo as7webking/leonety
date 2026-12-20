@@ -11,6 +11,7 @@
     "start": "next start",
     "test": "node --test src/lib/*.test.ts",
     "test:e2e": "playwright test",
+    "test:e2e:check": "node scripts/check-local-e2e-db.mjs",
     "test:e2e:setup": "node scripts/setup-local-e2e.mjs",
     "test:e2e:local": "node --env-file=.env.e2e.local node_modules/@playwright/test/cli.js test",
     "test:e2e:install": "playwright install chromium webkit",
