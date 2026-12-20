@@ -181,11 +181,11 @@ export default function ExpensesPage() {
     if (!incomingId || !currentCompany || incomingPrefillRef.current === incomingId) return
     incomingPrefillRef.current = incomingId
     let active = true
-    void fetch(`/api/incoming-e-invoices?companyId=${encodeURIComponent(currentCompany.id)}`, { cache: 'no-store' })
+    void fetch(`/api/incoming-e-invoices/${encodeURIComponent(incomingId)}?companyId=${encodeURIComponent(currentCompany.id)}&view=data`, { cache: 'no-store' })
       .then(async (response) => {
         const result = await response.json()
         if (!response.ok) throw new Error('incoming_invoice_load_failed')
-        const document = result.documents?.find((item: { id: string }) => item.id === incomingId)
+        const document = result.document
         if (!document || document.processing_status !== 'valid') throw new Error('incoming_invoice_not_valid')
         const summary = document.invoice_data?.summary
         if (!summary?.taxInclusiveTotal || !summary.currency || !summary.issueDate) throw new Error('incoming_invoice_fields_missing')

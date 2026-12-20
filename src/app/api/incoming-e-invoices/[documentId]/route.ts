@@ -13,6 +13,14 @@ export async function GET(request: Request, context: { params: Promise<{ documen
   }
   const access = await authorizeIncomingEInvoiceWorkspace(companyId)
   if ('error' in access) return NextResponse.json({ error: access.error }, { status: access.status })
+  if (new URL(request.url).searchParams.get('view') === 'data') {
+    const { data: document, error } = await access.admin.from('incoming_einvoice_documents')
+      .select('id, processing_status, invoice_data')
+      .eq('id', documentId).eq('company_id', companyId).maybeSingle()
+    if (error) return NextResponse.json({ error: 'document_load_failed' }, { status: 503 })
+    if (!document) return NextResponse.json({ error: 'document_not_found' }, { status: 404 })
+    return NextResponse.json({ document }, { headers: { 'Cache-Control': 'private, no-store' } })
+  }
   const { data: document, error } = await access.admin.from('incoming_einvoice_documents')
     .select('storage_path, original_filename').eq('id', documentId).eq('company_id', companyId).maybeSingle()
   if (error || !document) return NextResponse.json({ error: 'document_not_found' }, { status: 404 })

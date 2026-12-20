@@ -26,5 +26,6 @@ test('incoming invoice endpoints authenticate before using private workspace sto
   assert.doesNotMatch(uploadRoute, /from\(['"]expenses['"]\][\s\S]*insert/)
   assert.match(accessRoute, /\.eq\('id', documentId\)\.eq\('company_id', companyId\)/)
   assert.match(accessRoute, /createSignedUrl\(document\.storage_path, 60/)
+  assert.match(accessRoute, /\.eq\('id', documentId\)\.eq\('company_id', companyId\)\.maybeSingle\(\)/)
   assert.match(accessRoute, /'Cache-Control': 'private, no-store'/)
 })
