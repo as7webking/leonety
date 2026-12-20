@@ -19,6 +19,33 @@ Configure that separate project's `project_id` as `leonety-e2e-<unique>` and
 its API port as 55321 (use nonconflicting ports for the other services). After
 the schema is ready and the local stack is running:
 
+The dedicated workdir can be initialized with `supabase init --workdir
+"$HOME/Desktop/leonety-e2e-local"` after creating that directory. Set
+`project_id = "leonety-e2e-local"` and configure API 55321, database 55322,
+shadow 55320, Studio 55323, mail 55324, analytics 55327 and pooler 55329.
+Set the Auth site URL to `http://127.0.0.1:3177`. Keep this workdir unlinked;
+do not copy environment files or `supabase/.temp` from the application.
+Start, inspect and stop only this project:
+
+```sh
+export SUPABASE_TELEMETRY_DISABLED=1
+export E2E_SUPABASE_WORKDIR="$HOME/Desktop/leonety-e2e-local"
+supabase start --workdir "$E2E_SUPABASE_WORKDIR"
+supabase migration list --local --workdir "$E2E_SUPABASE_WORKDIR"
+supabase stop --workdir "$E2E_SUPABASE_WORKDIR"
+```
+
+Startup alone does not initialize the application schema. The repository's
+timestamp-only SQL filenames are skipped by the Supabase CLI, and the original
+chain assumes a core baseline. Do not blindly rename or replay these files
+against the current production-schema snapshot. Review the baseline and
+grants, then restore and validate only in a dedicated disposable database.
+On the tested ARM64 host, PostgREST v16.4 failed with `exec format error`;
+startup stopped the new stack. Do not remove or retag shared images used by
+other projects. Use a compatible Supabase CLI/image release before retrying.
+The pooler is disabled by default; its configured port is reserved only if
+enabled. Check other enabled service ports before starting.
+
 ```sh
 export SUPABASE_TELEMETRY_DISABLED=1
 export E2E_SUPABASE_WORKDIR=/absolute/path/to/disposable-project
