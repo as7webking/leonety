@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 import { checkDisposableSchema } from './check-local-e2e-db.mjs'
+import { seedLocalFixtures } from './seed-local-e2e-fixtures.mjs'
 
 // Require a separately initialized disposable project, never the linked app project.
 const dir = process.env.E2E_SUPABASE_WORKDIR
@@ -25,6 +26,11 @@ if (status.API_URL !== 'http://127.0.0.1:55321' || !status.ANON_KEY || !status.S
   throw new Error('Unexpected local Supabase endpoint or missing local keys')
 }
 checkDisposableSchema(dir, process.env.E2E_CONFIRM_DISPOSABLE)
+// A healthy gateway alone does not establish that PostgREST is available.
+const rest = await fetch(`${status.API_URL}/rest/v1/companies?select=id&limit=0`, {
+  headers: { apikey: status.ANON_KEY }, redirect: 'error',
+})
+if (!rest.ok) throw new Error('Local PostgREST is unavailable; start the complete disposable stack first')
 const envPath = resolve('.env.e2e.local')
 const previous = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : null
 if (previous && (previous.E2E_SUPABASE_URL !== status.API_URL
@@ -55,20 +61,13 @@ const values = {
   E2E_SUPABASE_URL: status.API_URL, E2E_SUPABASE_ANON_KEY: status.ANON_KEY,
   E2E_SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
   E2E_TEST_EMAIL: email, E2E_TEST_PASSWORD: password,
+  ...(previous?.E2E_UNAUTHORIZED_PASSWORD ? {
+    E2E_UNAUTHORIZED_EMAIL: 'synthetic-unauthorized@example.invalid',
+    E2E_UNAUTHORIZED_PASSWORD: previous.E2E_UNAUTHORIZED_PASSWORD,
+  } : {}),
 }
 // Persist credentials before provisioning so a failed workspace step can be retried.
 writeFileSync(envPath, Object.entries(values).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join('\n') + '\n', { mode: 0o600 })
 // The database entitlement trigger remains authoritative. Never bypass it.
-const names = ['E2E Synthetic Workspace A', 'E2E Synthetic Workspace B']
-for (const name of names) {
-  const { data, error } = await admin.from('companies').select('id')
-    .eq('owner_id', user.id).eq('name', name).maybeSingle()
-  if (error) throw new Error('Core schema unavailable; verify the isolated baseline')
-  if (!data) {
-    const { error: insertError } = await admin.from('companies').insert({
-      owner_id: user.id, name, type: 'business', currency: 'EUR',
-    })
-    if (insertError) throw new Error('Workspace creation rejected; check baseline and account workspace limits')
-  }
-}
+await seedLocalFixtures({ admin, url: status.API_URL, anonKey: status.ANON_KEY, owner: user, values, envPath, previous })
 console.log('Synthetic account and two workspaces ready. Local credentials written to ignored .env.e2e.local')
