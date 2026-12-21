@@ -62,6 +62,23 @@ workdir and confirmation variables. It does not prove policy correctness or
 runtime authorization; those require authenticated tests. The default
 `monvia` stack on port 54321 is not accepted by this setup.
 
+Setup provisions two synthetic identities, two owner workspaces and a separate
+unauthorized workspace. It uses the existing manual access model for the
+owner's second workspace, without disabling entitlement triggers. It seeds
+synthetic clients, products, employees, draft invoices, finance and time rows.
+An optional `E2E_SEED_KASSENBUCH=YES` provisions a register and explicitly
+confirmed opening balance through authenticated RPCs in the isolated project;
+also set `LEONETY_DEPLOYMENT_ENV=local` and
+`LEONETY_KASSENBUCH_DE_NONPRODUCTION=true` when seeding. Use only after
+the nonproduction addon gate and REST are working. No payment
+or issued invoice is fabricated. Credentials are stored in ignored
+`.env.e2e.local` with mode 0600. A failed setup may leave synthetic users;
+inspect local Auth before retrying if credential persistence failed.
+
+The local Playwright server uses an environment allowlist and prevents Next
+from loading the application's `.env.local`. For enabled Kassenbuch runs set
+`LEONETY_KASSENBUCH_DE_NONPRODUCTION=true` before starting the runner.
+
 The setup writes ignored `.env.e2e.local` with local keys and a synthetic
 password; do not print or share it. The two workspaces require an account
 entitled to two workspaces. If the Free limit blocks creation, use the normal

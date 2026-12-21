@@ -30,6 +30,9 @@ if (target === 'local') {
   if (!localHosts.has(dbUrl.hostname) || dbUrl.protocol !== 'http:') {
     throw new Error('Local E2E requires a local Supabase URL; remote databases are blocked')
   }
+  if (appUrl.origin !== 'http://127.0.0.1:3177' || dbUrl.origin !== 'http://127.0.0.1:55321') {
+    throw new Error('Local E2E requires the dedicated Leonety endpoints')
+  }
   if (!process.env.E2E_SUPABASE_ANON_KEY) {
     throw new Error('E2E_SUPABASE_ANON_KEY is required for the local app server')
   }
@@ -54,7 +57,6 @@ if (target === 'local') {
   throw new Error('Set E2E_TARGET=local or explicitly configure an isolated staging target')
 }
 
-const port = appUrl.port || (appUrl.protocol === 'https:' ? '443' : '80')
 const localSecretNames = [
   'SUPABASE_SERVICE_ROLE_KEY',
   'GOOGLE_CONTACTS_CLIENT_SECRET',
@@ -78,6 +80,7 @@ const localSecretNames = [
   'WHATSAPP_VERIFY_TOKEN',
 ]
 const blankLocalSecrets = Object.fromEntries(localSecretNames.map((name) => [name, '']))
+// Next's dotenv loader must not fall back to the application's .env.local.
 
 export default defineConfig({
   testDir: './e2e',
@@ -106,13 +109,13 @@ export default defineConfig({
   ],
   webServer: target === 'local'
     ? {
-        command: `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
+        command: 'node scripts/start-local-e2e-server.mjs',
         url: appUrl.origin,
         reuseExistingServer: false,
         timeout: 120_000,
         env: {
-          ...process.env,
           ...blankLocalSecrets,
+          __NEXT_PROCESSED_ENV: 'true',
           NEXT_PUBLIC_SITE_URL: appUrl.origin,
           NEXT_PUBLIC_SUPABASE_URL: dbUrl.origin,
           NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.E2E_SUPABASE_ANON_KEY!,
