@@ -1,5 +1,7 @@
 'use client'
 
+import { EmailChange } from '@/components/profile/email-change'
+
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -938,15 +940,7 @@ export default function ProfilePage() {
                   <Mail className="h-4 w-4" />
                   {t('profile.emailAddress')}
                 </label>
-                <input
-                  type="email"
-                  value={profile.email}
-                  disabled
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-600 cursor-not-allowed"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  {t('profile.emailLocked')}
-                </p>
+                <EmailChange />
               </div>
 
               <div>
