@@ -1,6 +1,7 @@
 'use client'
 
 import { EmailChange } from '@/components/profile/email-change'
+import { AccountSecurity } from '@/components/profile/account-security'
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -979,6 +980,8 @@ export default function ProfilePage() {
             </Button>
           </CardContent>
         </Card>
+
+        <AccountSecurity />
 
         {/* Account Details */}
         <Card className="overflow-hidden lg:col-span-2">
