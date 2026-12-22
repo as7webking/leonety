@@ -1,4 +1,4 @@
-export type EmailCategory = 'upgrade_request'
+export type EmailCategory = 'upgrade_request' | 'account_security'
 
 export type EmailErrorCode =
   | 'configuration_missing'

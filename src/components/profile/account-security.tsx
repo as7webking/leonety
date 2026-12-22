@@ -6,6 +6,7 @@ import { useI18n } from '@/contexts/i18n-context'
 import { createClient } from '@/lib/supabase-client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { securityEvents, securityMessage, type SecurityEvent } from '@/lib/account-security-notifications'
 
 const labels = {
   en: ['Account & security', 'Connected identities', 'Current password', 'New password', 'Confirm password', 'Change password', 'Reset password', 'Sign out other sessions', 'Recovery', 'Change successful.', 'Action failed. Sign in again or try later.', 'Passwords must match and contain at least 6 characters.', 'Password sign-in is unavailable. Use your connected provider.'],
@@ -26,7 +27,14 @@ export function AccountSecurity() {
   const [confirm, setConfirm] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [events, setEvents] = useState<Array<{ id: string; event: SecurityEvent; created_at: string }>>([])
   useEffect(() => {
+    void fetch('/api/account/security-notifications', { cache: 'no-store' }).then(async response => {
+      if (response.ok) {
+        const data = await response.json() as { notifications: typeof events }
+        setEvents(data.notifications.filter(item => securityEvents.includes(item.event)))
+      }
+    }).catch(() => {})
     void createClient().auth.getUserIdentities().then(({ data }) => {
       setProviders([...new Set(data?.identities.map(identity => identity.provider) ?? [])])
     })
@@ -71,6 +79,12 @@ export function AccountSecurity() {
         <Link className="text-sm text-primary underline" href="/reset-password">{l[6]}</Link>
       </div>
       {message && <p role="status" className="text-sm">{message}</p>}
+      {events.length > 0 && <div className="border-t pt-3">
+        <h3 className="text-sm font-medium">{securityMessage('password_changed', locale).heading}</h3>
+        <ul className="divide-y text-sm">{events.map(event => <li key={event.id} className="flex flex-wrap justify-between gap-2 py-2">
+          <span>{securityMessage(event.event, locale).title}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString(locale)}</time>
+        </li>)}</ul>
+      </div>}
     </CardContent>
   </Card>
 }
