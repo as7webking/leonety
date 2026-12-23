@@ -103,6 +103,10 @@ test('issued invoice snapshot can carry a canonical e-invoice model while preser
     payment: { method: 'bank_transfer', amountPaid: 0, splitPayment: false, allocations: [], groupAllocations: false, repeatBankDetails: true },
   })
   assert.equal(reloaded.seller.name, 'Seller')
+  assert.equal(reloaded.buyer.name, canonical.buyer.legalName)
+  assert.deepEqual(reloaded.buyer.addressLines, ['Two St', '10115 Berlin', 'DE'])
+  assert.equal(reloaded.seller.address, 'One St\n10115 Berlin\nDE')
+  assert.equal(reloaded.issuerProfile, null)
   assert.deepEqual(reloaded.electronicInvoice, canonical)
   assert.deepEqual(reloaded.totals, { subtotal: 100, taxAmount: 19, total: 119 })
 })
@@ -130,7 +134,7 @@ test('legacy snapshots never invent missing historical seller or buyer tax detai
   assert.equal(model.seller.taxNumber, '')
   assert.equal(model.seller.vatId, undefined)
   assert.equal(model.seller.phone, undefined)
-  assert.equal(model.seller.iban, 'DE89370400440532013000')
+  assert.equal(model.seller.iban, '')
   assert.equal(invoice.document_snapshot.seller.iban, '')
   assert.equal(model.seller.bic, '')
   assert.deepEqual(model.totals, { subtotal: 100, taxAmount: 19, total: 119 })
@@ -238,12 +242,12 @@ test('invoice renderer prints seller and buyer tax identifiers independently and
   assert.match(styles, /\.print-area\.print-invoice\s*\{[\s\S]*?width:\s*186mm/)
   assert.match(styles, /invoice-print-footer-legal dl\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/)
   assert.match(styles, /print-invoice-batch \.invoice-print-document:not\(:last-of-type\)/)
-  assert.equal((page.match(/seller:\s*sellerPresentation/g) ?? []).length, 2)
+  assert.match(page, /seller: presentSeller\(parties.sender\)/)
   assert.match(page, /companyLegalLoaded\s*\|\|\s*!companyBrandingLoaded/)
   assert.match(page, /from\('profiles'\)[\s\S]*select\('full_name, email'\)[\s\S]*eq\('id', userId\)/)
   assert.doesNotMatch(page, /select\([^)]*profile_number[^)]*\)[\s\S]*issuerProfile/)
   assert.match(page, /issuerProfile=\{issuerProfile\?\.userId === userId \? issuerProfile : undefined\}/)
-  assert.match(page, /legal_name\?\.trim\(\)\s*\|\|\s*currentCompany\?\.name/)
+  assert.match(page, /name: details.legal_name/)
   assert.match(page, /api\/workspaces\/legal\?companyId=/)
   assert.match(modelSource, /These are canonical persisted invoice values\. Renderers must never recalculate them\./)
 })
@@ -381,7 +385,7 @@ test('version 3 snapshots remain compatible while current independent print choi
   })
 
   assert.equal(model.seller.taxNumber, 'SAVED-TAX')
-  assert.equal(model.seller.iban, 'DE-CURRENT-PROFILE')
+  assert.equal(model.seller.iban, '')
   assert.equal(model.seller.visibleFields?.taxNumber, false)
   assert.equal(model.seller.visibleFields?.vatId, true)
   assert.equal(model.showIssuer, false)
@@ -390,7 +394,7 @@ test('version 3 snapshots remain compatible while current independent print choi
   assert.equal(model.buyer.visibleFields.vatId, true)
 })
 
-test('older invoice keeps a saved IBAN and only falls back to the profile when its snapshot IBAN is blank', () => {
+test('older invoices never substitute current bank data for a blank snapshot IBAN', () => {
   const snapshot = {
     schemaVersion: 3 as const,
     capturedAt: '2026-11-01T10:00:00.000Z',
@@ -415,7 +419,7 @@ test('older invoice keeps a saved IBAN and only falls back to the profile when i
 
   assert.equal(createInvoiceDocumentModel(invoice, presentation).seller.iban, 'DE-HISTORICAL')
   assert.equal(snapshot.seller.iban, 'DE-HISTORICAL')
-  assert.equal(createInvoiceDocumentModel({ ...invoice, document_snapshot: { ...snapshot, seller: { ...snapshot.seller, iban: '' } } }, presentation).seller.iban, 'DE-CURRENT-PROFILE')
+  assert.equal(createInvoiceDocumentModel({ ...invoice, document_snapshot: { ...snapshot, seller: { ...snapshot.seller, iban: '' } } }, presentation).seller.iban, '')
 })
 
 test('version 2 invoice snapshots remain readable after version 3 is introduced', () => {
@@ -445,7 +449,7 @@ test('version 2 invoice snapshots remain readable after version 3 is introduced'
   })
 
   assert.equal(model.seller.name, 'Saved seller')
-  assert.equal(model.issuerProfile?.email, 'current@example.test')
+  assert.equal(model.issuerProfile, null)
   assert.equal(model.items[0].description, 'Saved line')
   assert.deepEqual(model.totals, { subtotal: 10, taxAmount: 0, total: 10 })
   assert.equal(model.paymentTerms, 'Saved terms')

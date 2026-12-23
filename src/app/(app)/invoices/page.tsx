@@ -16,6 +16,7 @@ import { trapFocusWithin } from '@/lib/dialog-focus'
 import { loadCompanyBranding } from '@/lib/company-branding'
 import { currencyOptions, normalizeCurrencyCode } from '@/lib/currency'
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
+import { InvoiceParties } from '@/components/invoices/invoice-parties'
 import { createTransactionFxSnapshot, type TransactionFxSnapshot } from '@/lib/transaction-fx'
 import { formatCountryValue } from '@/lib/countries'
 import { createClient } from '@/lib/supabase-client'
@@ -29,6 +30,7 @@ import { getNotificationCenterText } from '@/lib/notification-center-i18n'
 import {
   deleteOfflineInvoiceDraft,
   listOfflineInvoiceDrafts,
+  invoiceParties,
   saveOfflineInvoiceDraft,
   type OfflineInvoiceDraft,
   type OfflineInvoiceDraftPayload,
@@ -171,6 +173,8 @@ interface InvoiceRecord {
   payment_terms: string | null
   created_at: string
   document_snapshot?: InvoiceDocumentSnapshot | null
+  seller_snapshot?: { draftSender?: unknown }
+  buyer_snapshot?: { draftBuyer?: unknown }
   issued_at?: string | null
   clients?: ClientOption | null
   invoice_items?: InvoiceItem[]
@@ -479,6 +483,11 @@ function stripTransactionFxSnapshot<T extends Record<string, unknown>>(payload: 
 }
 
 export default function InvoicesPage() {
+  const { currentCompany } = useCompany()
+  return <WorkspaceInvoices key={currentCompany?.id} />
+}
+
+function WorkspaceInvoices() {
   const { format: formatCurrency, position: currencySymbolPosition } = useCurrencyFormat()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -521,8 +530,6 @@ export default function InvoicesPage() {
   const openedNotificationInvoiceRef = useRef('')
   const [companyLogo, setCompanyLogo] = useState('')
   const [issuerProfile, setIssuerProfile] = useState<{ userId: string; name: string; email: string } | null>(null)
-  const [companyIban, setCompanyIban] = useState('')
-  const [companyBic, setCompanyBic] = useState('')
   const [companyBrandingLoaded, setCompanyBrandingLoaded] = useState(false)
   const [companyLegalDetails, setCompanyLegalDetails] = useState<CompanyInvoiceLegalDetails | null>(null)
   const [companyLegalLoaded, setCompanyLegalLoaded] = useState(false)
@@ -579,36 +586,46 @@ export default function InvoicesPage() {
   const invoiceTaxForDisplay = isFinalizedInvoice ? Number(editingInvoice?.tax_amount ?? 0) : calculated.taxAmount
   const vatOptions = useMemo(() => getVatOptions(formData.tax_country, t), [formData.tax_country, t])
 
-  const sellerPresentation = useMemo(() => {
+  const [overrides, setOverrides] = useState<ReturnType<typeof invoiceParties> | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const parties = useMemo(() => {
+    const defaults = invoiceParties(companyLegalDetails, clients.find(c => c.id === formData.client_id))
+    return {
+      sender: overrides?.sender ?? defaults.sender,
+      buyer: overrides?.buyer.id === formData.client_id ? overrides.buyer : defaults.buyer,
+    }
+  }, [clients, companyLegalDetails, formData.client_id, overrides])
+
+  const presentSeller = (details: ReturnType<typeof invoiceParties>['sender']) => {
     const legalAddress = [
-      [companyLegalDetails?.legal_street, companyLegalDetails?.legal_house_number].filter(Boolean).join(' '),
-      [companyLegalDetails?.legal_postal_code, companyLegalDetails?.legal_city].filter(Boolean).join(' '),
-      companyLegalDetails?.legal_country_code ? formatCountryValue(companyLegalDetails.legal_country_code, locale) : '',
+      [details.legal_street, details.legal_house_number].filter(Boolean).join(' '),
+      [details.legal_postal_code, details.legal_city].filter(Boolean).join(' '),
+      details.legal_country_code ? formatCountryValue(details.legal_country_code, locale) : '',
     ].filter(Boolean)
 
     return {
-      name: companyLegalDetails?.legal_name?.trim() || currentCompany?.name || '',
-      legalForm: companyLegalDetails?.legal_form?.trim() ?? '',
+      name: details.legal_name?.trim() || '',
+      legalForm: details.legal_form?.trim() ?? '',
       logo: companyLogo,
       address: legalAddress.join('\n'),
-      email: companyLegalDetails?.legal_email?.trim() ?? '',
-      taxNumber: companyLegalDetails?.tax_number?.trim() ?? '',
-      vatId: companyLegalDetails?.vat_id?.trim() ?? '',
-      phone: companyLegalDetails?.legal_phone?.trim() ?? '',
-      representative: companyLegalDetails?.legal_representative?.trim() ?? '',
-      commercialRegister: companyLegalDetails?.commercial_register?.trim() ?? '',
-      registerCourt: companyLegalDetails?.register_court?.trim() ?? '',
-      registrationNumber: companyLegalDetails?.registration_number?.trim() ?? '',
-      professionalRegulatoryInfo: companyLegalDetails?.professional_regulatory_info?.trim() ?? '',
-      additionalLegalText: companyLegalDetails?.additional_legal_text?.trim() ?? '',
-      iban: companyIban,
-      bic: companyBic,
-      accountHolder: companyLegalDetails?.account_holder?.trim() ?? '',
-      bankName: companyLegalDetails?.bank_name?.trim() ?? '',
+      email: details.legal_email?.trim() ?? '',
+      taxNumber: details.tax_number?.trim() ?? '',
+      vatId: details.vat_id?.trim() ?? '',
+      phone: details.legal_phone?.trim() ?? '',
+      representative: details.legal_representative?.trim() ?? '',
+      commercialRegister: details.commercial_register?.trim() ?? '',
+      registerCourt: details.register_court?.trim() ?? '',
+      registrationNumber: details.registration_number?.trim() ?? '',
+      professionalRegulatoryInfo: details.professional_regulatory_info?.trim() ?? '',
+      additionalLegalText: details.additional_legal_text?.trim() ?? '',
+      iban: details.iban,
+      bic: details.bic,
+      accountHolder: details.account_holder?.trim() ?? '',
+      bankName: details.bank_name?.trim() ?? '',
       showDetails: includeSellerDetails,
       visibleFields: sellerPrintFields,
     }
-  }, [companyBic, companyIban, companyLegalDetails, companyLogo, currentCompany?.name, includeSellerDetails, locale, sellerPrintFields])
+  }
 
   const buyerPrintPresentation = useMemo(() => ({
     ...clientPrintFields,
@@ -621,11 +638,13 @@ export default function InvoicesPage() {
 
   const buildInvoiceDocument = (invoice: InvoiceRecord, repeatBankDetails: boolean) => {
     const paymentMeta = loadInvoicePaymentMeta(invoice.id)
-    return createInvoiceDocumentModel(invoice, {
-      seller: sellerPresentation,
+    const saved = invoice.status === 'draft' ? invoiceParties(invoice.seller_snapshot?.draftSender, invoice.buyer_snapshot?.draftBuyer) : null
+    const buyer = saved?.buyer.id && saved.buyer.id === invoice.client_id ? saved.buyer : invoice.clients
+    return createInvoiceDocumentModel({ ...invoice, clients: buyer }, {
+      seller: presentSeller(saved && invoice.seller_snapshot?.draftSender ? saved.sender : invoiceParties(companyLegalDetails, null).sender),
       issuerProfile: issuerProfile?.userId === userId ? { name: issuerProfile.name, email: issuerProfile.email } : null,
       showIssuer: includeIssuerDetails,
-      buyerAddressLines: getClientAddressLines(invoice.clients, locale),
+      buyerAddressLines: getClientAddressLines(buyer, locale),
       buyerVisibleFields: buyerPrintPresentation,
       paymentTerms: invoice.payment_terms ?? null,
       payment: {
@@ -711,8 +730,6 @@ export default function InvoicesPage() {
   useEffect(() => {
     const companyId = currentCompany?.id
     setCompanyLegalDetails(null)
-    setCompanyIban('')
-    setCompanyBic('')
     setCompanyLegalLoaded(!companyId)
     if (!companyId) return
 
@@ -728,8 +745,6 @@ export default function InvoicesPage() {
         }
         const legal = payload.legal
         setCompanyLegalDetails(legal)
-        setCompanyIban(legal.iban ?? '')
-        setCompanyBic(legal.bic ?? '')
         setCompanyLegalLoaded(true)
       })
       .catch(() => {
@@ -841,7 +856,7 @@ export default function InvoicesPage() {
   const saveCurrentInvoiceLocally = useCallback(async () => {
     if (!showForm || editingInvoice || !invoiceLocalDraftId || !invoiceDraftWorkspaceId || !userId) return
     const hasDraftContent = Boolean(
-      formData.client_id
+      overrides || formData.client_id
       || quickClient.name.trim()
       || quickClient.phone.trim()
       || quickClient.interested_in.trim()
@@ -860,6 +875,7 @@ export default function InvoicesPage() {
       ? (quickClientLocalId.current ??= crypto.randomUUID())
       : ''
     const payload: OfflineInvoiceDraftPayload = {
+      ...(overrides || companyLegalDetails ? { parties } : {}),
       clientId: formData.client_id,
       clientName: selectedClient?.name ?? '',
       quickClient: {
@@ -910,6 +926,9 @@ export default function InvoicesPage() {
     formData,
     invoiceDraftWorkspaceId,
     invoiceLocalDraftId,
+    overrides,
+    parties,
+    companyLegalDetails,
     quickClient,
     refreshDrafts,
     reportStorageUnavailable,
@@ -956,6 +975,7 @@ export default function InvoicesPage() {
   }, [editingInvoice, invoiceLocalDraftId, invoices])
 
   const openCreateForm = useCallback((clientId = '') => {
+    setOverrides(null)
     const defaultTaxRate = getTaxRate('DE', 'standard')
     const canSaveOnline = isOnline && navigator.onLine
     setEditingInvoice(null)
@@ -996,6 +1016,7 @@ export default function InvoicesPage() {
     }
     const payload = draft.payload
     quickClientLocalId.current = payload.quickClient.id || null
+    setOverrides(payload.parties ?? null)
     setEditingInvoice(null)
     setSourceContractId('')
     setSourceContractClientId('')
@@ -1200,6 +1221,7 @@ export default function InvoicesPage() {
     }
 
     setEditingInvoice(null)
+    setOverrides(null)
     const canSaveOnline = isOnline && navigator.onLine
     setInvoiceLocalDraftId(crypto.randomUUID())
     setInvoiceDraftWorkspaceId(currentCompany?.id ?? null)
@@ -1263,6 +1285,7 @@ export default function InvoicesPage() {
       setSourceContractId(contract.id)
       setSourceContractClientId(contract.client_id ?? '')
       setEditingInvoice(null)
+      setOverrides(null)
       setInvoiceLocalDraftId(crypto.randomUUID())
       setInvoiceDraftWorkspaceId(currentCompany.id)
       setReviewingLocalDraft(!canSaveOnline)
@@ -1329,6 +1352,8 @@ export default function InvoicesPage() {
       ? invoice.invoice_items
       : [newItem(getTaxRate('DE', 'standard'))]
     setEditingInvoice(invoice)
+    setOverrides(invoice.status === 'draft' && invoice.seller_snapshot?.draftSender
+      ? invoiceParties(invoice.seller_snapshot.draftSender, invoice.buyer_snapshot?.draftBuyer) : null)
     setInvoiceLocalDraftId(null)
     setInvoiceDraftWorkspaceId(null)
     setReviewingLocalDraft(false)
@@ -1365,6 +1390,27 @@ export default function InvoicesPage() {
     else setErrorMessage(getNotificationCenterText(locale, 'invoice_not_found'))
     router.replace('/app/invoices', { scroll: false })
   }, [currentCompany?.id, handleEdit, invoices, loading, locale, requestedInvoiceId, router])
+
+  const refreshParties = async () => {
+    if (!currentCompany || isFinalizedInvoice || refreshing || saving) return
+    setRefreshing(true)
+    try {
+      const response = await fetch('/api/workspaces/legal?companyId=' + encodeURIComponent(currentCompany.id), { cache: 'no-store' })
+      if (!response.ok) throw new Error()
+      const { legal } = await response.json()
+      if (!legal) throw new Error()
+      const customer = formData.client_id ? await supabase.from('clients')
+        .select('id,name,email,phone,client_company,street,house_number,postal_code,city,country,tax_number,vat_id')
+        .eq('company_id', currentCompany.id).eq('id', formData.client_id).single() : null
+      if (customer && !customer.data) throw new Error()
+      setOverrides(invoiceParties(legal, customer?.data))
+      setCompanyLegalDetails(legal)
+      if (customer?.data) setClients(rows => rows.map(c => c.id === customer.data.id ? customer.data : c))
+      setFormData(previous => ({ ...previous, payment_terms: legal.payment_terms ?? '' }))
+      setErrorMessage('')
+    } catch { setErrorMessage(t('workspaceLegal.loadFailed')) }
+    finally { setRefreshing(false) }
+  }
 
   const validateInvoice = () => {
     if (isFinalizedInvoice) {
@@ -1479,11 +1525,17 @@ export default function InvoicesPage() {
       setErrorMessage(t('workspaceLegal.loading'))
       return
     }
-    if (!editingInvoice && invoiceDraftWorkspaceId !== currentCompany.id) {
+    if ((editingInvoice?.company_id ?? invoiceDraftWorkspaceId) !== currentCompany.id) {
       setErrorMessage(t('offline.invoice.workspaceMismatch'))
       return
     }
 
+    if (refreshing) return
+    if (!isFinalizedInvoice && ((!companyLegalDetails && !overrides) ||
+      (formData.client_id && (parties.buyer.id !== formData.client_id || !parties.buyer.name.trim())))) {
+      setErrorMessage(t('workspaceLegal.loadFailed'))
+      return
+    }
     const validationError = validateInvoice()
     if (validationError) {
       setErrorMessage(validationError)
@@ -1495,7 +1547,7 @@ export default function InvoicesPage() {
     const localDraftIdToDelete = editingInvoice ? null : invoiceLocalDraftId
 
     let clientId = formData.client_id || null
-    let snapshotClient = clients.find((client) => client.id === clientId) ?? null
+    let snapshotClient: ClientOption | null = clientId && parties.buyer.id === clientId ? parties.buyer : null
 
     if (!clientId && quickClient.name.trim()) {
       try {
@@ -1610,6 +1662,10 @@ export default function InvoicesPage() {
     if (sourceContractId) {
       invoicePayload.contract_id = sourceContractId
     }
+    if (!isFinalizedInvoice) {
+      invoicePayload.seller_snapshot = { draftSender: parties.sender }
+      invoicePayload.buyer_snapshot = snapshotClient ? { draftBuyer: snapshotClient } : null
+    }
 
     // Capture only when a draft is first issued; never backfill an older finalized invoice.
     const captureDocumentSnapshot = formData.status !== 'draft'
@@ -1631,7 +1687,7 @@ export default function InvoicesPage() {
         invoice_items: totals.items,
         clients: snapshotClient,
       }, {
-        seller: sellerPresentation,
+        seller: presentSeller(parties.sender),
         issuerProfile: issuerProfile?.userId === userId ? { name: issuerProfile.name, email: issuerProfile.email } : null,
         showIssuer: includeIssuerDetails,
         buyerAddressLines: getClientAddressLines(snapshotClient, locale),
@@ -1701,12 +1757,14 @@ export default function InvoicesPage() {
         if (error?.code === '23505' && localDraftIdForSave) {
           const existing = await supabase
             .from('invoices')
-            .select('id, company_id, client_id, invoice_number, currency, subtotal, tax_amount, total, status, issue_date, due_date, notes, payment_terms, document_snapshot, issued_at')
+            .select('id, company_id, client_id, invoice_number, currency, subtotal, tax_amount, total, status, issue_date, due_date, notes, payment_terms, document_snapshot, issued_at, seller_snapshot, buyer_snapshot')
             .eq('id', localDraftIdForSave)
             .eq('company_id', currentCompany.id)
             .maybeSingle()
           if (!existing.error && existing.data) {
             const sameInvoice = existing.data.invoice_number === formData.invoice_number.trim()
+              && JSON.stringify(invoiceParties(existing.data.seller_snapshot?.draftSender, existing.data.buyer_snapshot?.draftBuyer))
+                === JSON.stringify(invoiceParties(parties.sender, snapshotClient))
               && existing.data.client_id === clientId
               && existing.data.currency === normalizeCurrencyCode(formData.currency)
               && Number(existing.data.subtotal) === totals.subtotal
@@ -1788,7 +1846,10 @@ export default function InvoicesPage() {
           status: formData.status,
           updated_at: new Date().toISOString(),
         }
-        if (invoicePayload.document_snapshot) finalizationPayload.document_snapshot = invoicePayload.document_snapshot
+        if (invoicePayload.document_snapshot) {
+          finalizationPayload.document_snapshot = invoicePayload.document_snapshot
+          finalizationPayload.issued_at = (invoicePayload.document_snapshot as InvoiceDocumentSnapshot).capturedAt
+        }
         const { data: finalizedInvoice, error: finalizeError } = await supabase
           .from('invoices')
           .update(finalizationPayload)
@@ -2129,7 +2190,7 @@ export default function InvoicesPage() {
         </div>
       )}
       <PageHeader title={t('invoices.title')} description={`${t('invoices.description')} · ${currentCompany.name}`}>
-        <Button onClick={() => showForm ? void closeInvoiceForm() : openCreateForm(filteredClient?.id ?? '')}>
+        <Button disabled={refreshing} onClick={() => showForm ? void closeInvoiceForm() : openCreateForm(filteredClient?.id ?? '')}>
           <FileText className="h-4 w-4" />
           {showForm ? t('common.cancel') : t('invoices.add')}
         </Button>
@@ -2202,14 +2263,15 @@ export default function InvoicesPage() {
                   : t('offline.invoice.savingLocally')}
               </p>
             )}
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} inert={refreshing} className="space-y-5">
               <div className="grid gap-4 md:grid-cols-3">
                 <label className="space-y-1">
                   <span className="text-sm font-medium">{t('invoices.client')}</span>
                   <AppSelect
                     value={formData.client_id}
-                    disabled={Boolean(sourceContractClientId) || isFinalizedInvoice}
+                    disabled={Boolean(sourceContractClientId) || isFinalizedInvoice || !companyLegalLoaded}
                     onChange={(value) => {
+                      setOverrides({ sender: parties.sender, buyer: invoiceParties(null, clients.find(c => c.id === value)).buyer })
                       setFormData({ ...formData, client_id: value })
                       if (value) setQuickClient({ name: '', phone: '', interested_in: '' })
                     }}
@@ -2264,7 +2326,7 @@ export default function InvoicesPage() {
                     : <AppSelect
                       value={formData.status}
                       onChange={(value) => setFormData({ ...formData, status: value as InvoiceStatus })}
-                      options={visibleInvoiceStatuses.map((status) => ({ value: status, label: formatInvoiceStatus(status, t) }))}
+                      options={(isFinalizedInvoice ? visibleInvoiceStatuses : ['draft' as const, ...visibleInvoiceStatuses]).map((status) => ({ value: status, label: formatInvoiceStatus(status, t) }))}
                     />}
                 </label>
                 <label className="space-y-1">
@@ -2338,8 +2400,8 @@ export default function InvoicesPage() {
                         className="w-full rounded-md border bg-white px-3 py-2"
                         placeholder={String(invoiceTotalForPayment)}
                       />
-                      {formData.payment_method === 'bank_transfer' && companyIban && (
-                        <p className="text-xs text-slate-500">IBAN: {companyIban}</p>
+                      {formData.payment_method === 'bank_transfer' && parties.sender.iban && (
+                        <p className="text-xs text-slate-500">IBAN: {parties.sender.iban}</p>
                       )}
                     </label>
                   </div>
@@ -2422,8 +2484,10 @@ export default function InvoicesPage() {
                 </div>
               )}
 
+              {!isFinalizedInvoice && <InvoiceParties value={parties} change={setOverrides}
+                disabled={saving || refreshing || !companyLegalLoaded} offline={!isOnline} refresh={refreshParties} />}
               <fieldset disabled={isFinalizedInvoice} className="min-w-0 space-y-5">
-              {(!companyIban || !companyLegalDetails?.bic || !companyLegalDetails?.account_holder || !companyLegalDetails?.bank_name || !companyLegalDetails?.tax_number) && (
+              {(!parties.sender.iban || !parties.sender.bic || !parties.sender.account_holder || !parties.sender.bank_name || !parties.sender.tax_number) && (
                 <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{t('invoiceSettings.missingPaymentDetails')}</p>
               )}
 
@@ -2584,7 +2648,7 @@ export default function InvoicesPage() {
 
               <div className="flex flex-wrap gap-2">
                 {isOnline
-                  ? <Button type="submit" disabled={saving}>{saving ? t('common.loading') : reviewingLocalDraft ? t('offline.invoice.saveToLeonety') : editingInvoice ? t('common.saveChanges') : t('invoices.add')}</Button>
+                  ? <Button type="submit" disabled={saving || refreshing || !companyLegalLoaded || !companyBrandingLoaded}>{saving ? t('common.loading') : reviewingLocalDraft ? t('offline.invoice.saveToLeonety') : editingInvoice ? t('common.saveChanges') : t('invoices.add')}</Button>
                   : invoiceLocalDraftId && <span className="self-center text-sm text-slate-600">{t('offline.invoice.savedLocally')}</span>}
                 <Button type="button" variant="outline" onClick={() => void closeInvoiceForm()}>{t('common.cancel')}</Button>
               </div>
@@ -2652,13 +2716,15 @@ export default function InvoicesPage() {
           {filteredInvoices.length === 0 ? (
             <EmptyState title={t('invoices.noInvoices')} description={t('invoices.noInvoicesDescription')} />
           ) : filteredInvoices.map((invoice) => (
-            <Card key={invoice.id} className={selectedInvoiceIds.has(invoice.id) ? 'border-blue-300 bg-blue-50/40' : ''}>
+            <Card key={invoice.id} className={selectedInvoiceIds.has(invoice.id) ? 'border-blue-300 bg-blue-50/40' : ''} role="article" aria-label={invoice.invoice_number}>
               <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-950">{invoice.invoice_number}</p>
                     <p className="text-sm text-slate-500">
-                      {invoice.clients?.name ?? t('invoices.noClient')} · {invoice.issue_date}
+                      {invoice.document_snapshot?.buyer.name ?? (invoice.status === 'draft' && invoice.buyer_snapshot?.draftBuyer
+                        ? invoiceParties(null, invoice.buyer_snapshot.draftBuyer).buyer.name
+                        : invoice.clients?.name) ?? t('invoices.noClient')} · {invoice.issue_date}
                       {invoice.due_date ? ` · ${t('invoices.dueDate')} ${invoice.due_date}` : ''}
                     </p>
                     <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{formatInvoiceStatus(invoice.status, t)}</span>
@@ -2675,7 +2741,7 @@ export default function InvoicesPage() {
                       className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
                     />
                   </label>
-                  <Button type="button" variant="outline" size="sm" onClick={() => handleEdit(invoice)}>
+                  <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={() => handleEdit(invoice)}>
                     <Edit className="h-4 w-4" />
                     {t('common.edit')}
                   </Button>

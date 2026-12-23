@@ -202,8 +202,7 @@ export function createInvoiceDocumentModel(
   const hasFullSnapshot = snapshot?.schemaVersion === 2 || snapshot?.schemaVersion === 3 || snapshot?.schemaVersion === 4 || snapshot?.schemaVersion === 5
   const seller = {
     ...(snapshotSeller ?? presentation.seller),
-    // Older issued invoices may predate saved bank details; only an empty IBAN falls back to the current workspace profile.
-    iban: snapshotSeller?.iban?.trim() ? snapshotSeller.iban : presentation.seller.iban,
+    iban: snapshotSeller ? snapshotSeller.iban ?? '' : presentation.seller.iban,
     // This is a current print preference, not historical invoice data.
     showDetails: presentation.seller.showDetails,
     visibleFields: {
@@ -222,8 +221,8 @@ export function createInvoiceDocumentModel(
     currency: invoice.currency,
     notes: invoice.notes,
     paymentTerms: hasFullSnapshot ? snapshot.paymentTerms ?? null : presentation.paymentTerms ?? null,
-    issuerProfile: snapshot?.schemaVersion === 3 || snapshot?.schemaVersion === 4 ? snapshot.issuerProfile : presentation.issuerProfile,
-    showIssuer: presentation.showIssuer ?? (snapshot?.schemaVersion === 4 ? snapshot.showIssuer : true),
+    issuerProfile: snapshot ? ('issuerProfile' in snapshot ? snapshot.issuerProfile ?? null : null) : presentation.issuerProfile,
+    showIssuer: presentation.showIssuer ?? (snapshot && 'showIssuer' in snapshot ? snapshot.showIssuer : true),
     seller,
     buyer: {
       ...(snapshot?.buyer ?? {
@@ -271,6 +270,29 @@ export function createInvoiceDocumentSnapshot(
   capturedAt: string,
 ): InvoiceDocumentSnapshot {
   // Version 5 optionally freezes the canonical electronic document alongside the existing print snapshot.
+  if (model.electronicInvoice) {
+    const { seller, buyer, payment } = model.electronicInvoice
+    const address = (party: typeof seller) => [
+      party.address.street, party.address.additionalStreet,
+      [party.address.postalCode, party.address.city].filter(Boolean).join(' '),
+      party.address.subdivision, party.address.countryCode,
+    ].filter((line): line is string => Boolean(line))
+    model = {
+      ...model,
+      seller: {
+        ...model.seller, name: seller.legalName, address: address(seller).join('\n'),
+        email: seller.email ?? '', phone: seller.telephone ?? '',
+        vatId: seller.vatIdentifier ?? '', taxNumber: seller.taxRegistrationIdentifier ?? '',
+        iban: payment.accountIdentifier ?? '', accountHolder: payment.accountName ?? '',
+      },
+      buyer: {
+        ...model.buyer, name: model.buyer.visibleFields.company && buyer.contactName ? buyer.contactName : buyer.legalName,
+        company: buyer.contactName && model.buyer.visibleFields.company ? buyer.legalName : null,
+        email: buyer.email ?? null, phone: buyer.telephone ?? null, addressLines: address(buyer),
+        vatId: buyer.vatIdentifier ?? null, taxNumber: buyer.taxRegistrationIdentifier ?? null,
+      },
+    }
+  }
   const seller = model.seller.showDetails
     ? {
       ...model.seller,
