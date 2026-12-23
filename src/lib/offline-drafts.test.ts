@@ -11,6 +11,21 @@ test('draft keys isolate user, workspace and form kind', () => {
   assert.notEqual(first, buildOfflineDraftKey('user-a', 'workspace-a', 'expense'))
 })
 
+test('invoice parties stay independent of source edits and exclude profile and workspace metadata', () => {
+  const sender = { legal_name: 'Alpha', legal_email: 'billing@example.test', full_name: 'Private' }
+  const buyer = { id: 'one', city: 'Berlin', company_id: 'other' }
+  const draft = sanitizeOfflineInvoiceDraftPayload({ parties: { sender, buyer } })
+  sender.legal_name = 'Beta'
+  buyer.city = 'Bonn'
+  assert.equal(draft.parties?.sender.legal_name, 'Alpha')
+  assert.equal(draft.parties?.buyer.city, 'Berlin')
+  assert.equal(draft.parties?.sender.legal_email, 'billing@example.test')
+  assert.ok(!JSON.stringify(draft.parties).includes('Private'))
+  assert.ok(!JSON.stringify(draft.parties).includes('other'))
+  const refreshed = sanitizeOfflineInvoiceDraftPayload({ parties: { sender, buyer } })
+  assert.equal(refreshed.parties?.buyer.city, 'Bonn')
+})
+
 test('invoice draft identities isolate user, workspace and multiple local invoices', () => {
   const first = buildOfflineInvoiceDraftKey('user-a', 'workspace-a', 'local-a')
   assert.notEqual(first, buildOfflineInvoiceDraftKey('user-b', 'workspace-a', 'local-a'))

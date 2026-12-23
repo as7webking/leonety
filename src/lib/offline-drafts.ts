@@ -25,7 +25,20 @@ export interface OfflineInvoiceDraft {
   localId: string
 }
 
+const senderKeys = ['legal_name','legal_form','legal_representative','legal_street','legal_house_number','legal_postal_code','legal_city','legal_country_code','legal_email','legal_phone','vat_id','tax_number','account_holder','bank_name','iban','bic','commercial_register','register_court','registration_number','professional_regulatory_info','additional_legal_text'] as const
+const buyerKeys = ['id','name','email','phone','client_company','street','house_number','postal_code','city','country','tax_number','vat_id'] as const
+
+function partyFields<K extends string>(source: unknown, keys: readonly K[]) {
+  const record = safeObject(source)
+  return Object.fromEntries(keys.map(key => [key, text(record[key])])) as Record<K, string>
+}
+
+export function invoiceParties(sender: unknown, buyer: unknown) {
+  return { sender: partyFields(sender, senderKeys), buyer: partyFields(buyer, buyerKeys) }
+}
+
 export interface OfflineInvoiceDraftPayload {
+  parties?: ReturnType<typeof invoiceParties>
   clientId: string
   clientName: string
   quickClient: { id: string; name: string; phone: string; interestedIn: string }
@@ -235,7 +248,9 @@ export function sanitizeOfflineInvoiceDraftPayload(value: unknown): OfflineInvoi
   const payload = safeObject(value)
   const quickClient = safeObject(payload.quickClient)
   const rawItems = Array.isArray(payload.items) ? payload.items : []
+  const parties = safeObject(payload.parties)
   return {
+    ...(parties.sender ? { parties: invoiceParties(parties.sender, parties.buyer) } : {}),
     clientId: text(payload.clientId),
     clientName: text(payload.clientName),
     quickClient: {
