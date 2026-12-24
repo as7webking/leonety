@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
+import { Building2, Download, Edit, EyeOff, FileText, PackagePlus, Printer, Trash2, Undo2 } from 'lucide-react'
+import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { InvoiceCashPayments } from '@/components/invoice-cash-payments'
@@ -515,6 +516,37 @@ function WorkspaceInvoices() {
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<Set<string>>(new Set())
   const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>('all')
   const [deleteInvoice, setDeleteInvoice] = useState<InvoiceRecord | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const addons = useWorkspaceAddons()
+  const cashInactive = addons.workspaceId === currentCompany?.id && !addons.loading && !addons.error
+    && !addons.activations.some(item => item.addonId === 'kassenbuch-de' && item.enabled && item.available)
+  const hiddenKey = userId && currentCompany ? 'leonety:hidden-invoices:' + userId + ':' + currentCompany.id : null
+  const [hidden, setHidden] = useState<{ key: string; ids: string[] } | null>(null)
+  const [showHidden, setShowHidden] = useState(false)
+  useEffect(() => {
+    setShowHidden(false)
+    if (!hiddenKey) return
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(hiddenKey) ?? '[]')
+      setHidden({ key: hiddenKey, ids: Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [] })
+    } catch {
+      setHidden(null)
+    }
+  }, [hiddenKey])
+
+  const hiddenIds = useMemo(() => new Set(hidden?.key === hiddenKey ? hidden?.ids : []), [hidden, hiddenKey])
+  const changeVisibility = (id: string) => {
+    if (!hiddenKey || hidden?.key !== hiddenKey) return
+    const ids = hiddenIds.has(id) ? hidden.ids.filter(value => value !== id) : [...hidden.ids, id]
+    try {
+      localStorage.setItem(hiddenKey, JSON.stringify(ids))
+      setHidden({ key: hiddenKey, ids })
+      setSelectedInvoiceIds(new Set())
+      if (!ids.length) setShowHidden(false)
+    } catch {
+      reportStorageUnavailable()
+    }
+  }
   const [sourceContractId, setSourceContractId] = useState('')
   const [sourceContractClientId, setSourceContractClientId] = useState('')
   const [prefilledContractId, setPrefilledContractId] = useState('')
@@ -566,10 +598,11 @@ function WorkspaceInvoices() {
   })
 
   const filteredInvoices = useMemo(() => filterInvoicesForClient(invoices, requestedClientId).filter((invoice) => {
+    if (hiddenIds.has(invoice.id) !== showHidden) return false
     if (statusFilter === 'all') return true
     if (statusFilter === 'unpaid') return invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'overdue'
     return invoice.status === statusFilter
-  }), [invoices, requestedClientId, statusFilter])
+  }), [invoices, requestedClientId, statusFilter, hiddenIds, showHidden])
   const applySavedInvoiceView = useCallback((view: InvoiceTableViewState) => {
     setStatusFilter(view.statusFilter)
     setSelectedInvoiceIds(new Set())
@@ -1992,46 +2025,27 @@ function WorkspaceInvoices() {
     }
   }
 
-  const handleDelete = async (invoice: InvoiceRecord, keepIncome: boolean) => {
-    if (!currentCompany) return
-    if (!canDeleteInvoice(invoice)) {
-      setErrorMessage(t('invoices.issuedContentReadOnly'))
-      setDeleteInvoice(null)
-      return
-    }
-
+  const handleDelete = async (invoice: InvoiceRecord) => {
+    if (deleting || !currentCompany || invoice.company_id !== currentCompany.id || !canDeleteInvoice(invoice)) return
+    setDeleting(true)
     try {
-      if (!keepIncome) {
-        let { error: incomeDeleteError } = await supabase
-          .from('incomes')
-          .delete()
-          .eq('company_id', currentCompany.id)
-          .eq('invoice_id', invoice.id)
-
-        if (isMissingOptionalColumn(incomeDeleteError)) {
-          const fallback = await supabase
-            .from('incomes')
-            .delete()
-            .eq('company_id', currentCompany.id)
-            .eq('description', `Invoice ${invoice.invoice_number} paid`)
-          incomeDeleteError = fallback.error
-        }
-
-        if (incomeDeleteError) throw incomeDeleteError
-      }
-
-      const { error } = await supabase
-        .from('invoices')
+      const { data, error } = await supabase.from('invoices')
         .delete()
         .eq('id', invoice.id)
         .eq('company_id', currentCompany.id)
-
-      if (error) throw error
-      setMessage(keepIncome ? t('invoices.deletedIncomeKept') : t('invoices.deletedWithIncomeMessage'))
-      setDeleteInvoice(null)
+        .eq('status', 'draft')
+        .is('document_snapshot', null)
+        .is('issued_at', null)
+        .select('id').maybeSingle()
+      if (error || !data) throw new Error()
+      setMessage(t('invoices.draftDeleted'))
+      if (editingInvoice?.id === invoice.id) resetForm()
       await loadInvoices()
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to delete invoice')
+    } catch {
+      setErrorMessage(t('invoices.draftDeleteFailed'))
+    } finally {
+      setDeleteInvoice(null)
+      setDeleting(false)
     }
   }
 
@@ -2723,6 +2737,14 @@ function WorkspaceInvoices() {
                   </span>
                   {t('invoices.selectVisible')}
                 </label>
+                {hiddenIds.size > 0 && <Button type="button" size="sm" variant="outline" aria-pressed={showHidden}
+                  onClick={() => {
+                    setSelectedInvoiceIds(new Set())
+                    setStatusFilter('all')
+                    setShowHidden(!showHidden)
+                  }}>
+                  <EyeOff className="h-4 w-4" />{showHidden ? t('invoices.filterAll') : t('invoices.hiddenHere')}
+                </Button>}
                 <Button type="button" variant="outline" size="sm" onClick={selectAllMatching} disabled={filteredInvoices.length === 0}>
                   {t('invoices.selectAllMatching')}
                 </Button>
@@ -2785,10 +2807,18 @@ function WorkspaceInvoices() {
                       {downloadingElectronicInvoiceId === invoice.id ? t('common.loading') : t('common.download')}
                     </Button>
                   )}
-                  {canDeleteInvoice(invoice) && (
+                  {showHidden ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => changeVisibility(invoice.id)}>
+                      <Undo2 className="h-4 w-4" />{t('invoices.restore')}
+                    </Button>
+                  ) : canDeleteInvoice(invoice) ? (
                     <Button type="button" variant="outline" size="sm" onClick={() => setDeleteInvoice(invoice)}>
                       <Trash2 className="h-4 w-4" />
                       {t('common.delete')}
+                    </Button>
+                  ) : cashInactive && hidden?.key === hiddenKey && (
+                    <Button type="button" variant="outline" size="sm" title={t('invoices.hiddenHere')} onClick={() => changeVisibility(invoice.id)}>
+                      <EyeOff className="h-4 w-4" />{t('invoices.removeFromList')}
                     </Button>
                   )}
                 </div>
@@ -2802,17 +2832,14 @@ function WorkspaceInvoices() {
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-950">{t('common.confirmDelete')}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              {t('invoices.deleteKeepIncome')}
+              {deleteInvoice.invoice_number} · {t('invoices.confirmDraftDelete')}
             </p>
             <div className="mt-5 flex flex-col justify-end gap-2 sm:flex-row">
               <Button type="button" variant="outline" onClick={() => setDeleteInvoice(null)}>
                 {t('common.cancel')}
               </Button>
-              <Button type="button" variant="outline" onClick={() => void handleDelete(deleteInvoice, true)}>
-                {t('invoices.keepIncome')}
-              </Button>
-              <Button type="button" variant="destructive" onClick={() => void handleDelete(deleteInvoice, false)}>
-                {t('invoices.deleteWithIncome')}
+              <Button type="button" variant="destructive" disabled={deleting} onClick={() => void handleDelete(deleteInvoice)}>
+                {t('common.delete')}
               </Button>
             </div>
           </div>
