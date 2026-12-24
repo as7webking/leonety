@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T23:12:06.556Z",
+  "generatedAt": "2026-12-24T01:26:25.287Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -118,7 +118,7 @@
   "hardcodedStrings": [
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2411,
+      "line": 2436,
       "type": "jsx-text",
       "text": "IBAN:"
     },

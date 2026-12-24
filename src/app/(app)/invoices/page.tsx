@@ -522,6 +522,7 @@ function WorkspaceInvoices() {
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [downloadingElectronicInvoiceId, setDownloadingElectronicInvoiceId] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [invoiceLocalDraftId, setInvoiceLocalDraftId] = useState<string | null>(null)
   const [invoiceDraftWorkspaceId, setInvoiceDraftWorkspaceId] = useState<string | null>(null)
@@ -2034,6 +2035,30 @@ function WorkspaceInvoices() {
     }
   }
 
+  const exportFiles = async (rows: InvoiceRecord[], format: 'pdf' | 'docx') => {
+    if (exporting || !rows.length || !currentCompany || rows.some(row => row.company_id !== currentCompany.id)) return
+    if (!confirmLegacyPresentation(rows)) return
+    setExporting(true)
+    setErrorMessage('')
+    try {
+      const models = rows.map(row => buildInvoiceDocument(row, rows.length === 1))
+      const { downloadInvoices } = await import('@/lib/invoice-download')
+      await downloadInvoices(models, format, intlLocale, t, currencySymbolPosition)
+    } catch {
+      setErrorMessage(t('common.downloadFailed'))
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const downloadButtons = (rows: InvoiceRecord[]) => (['pdf', 'docx'] as const).map(format => {
+    const label = format === 'pdf' ? 'PDF' : 'Word'
+    return <Button key={format} type="button" variant="outline" size="sm" disabled={exporting || refreshing}
+      title={t('common.download') + ' ' + label} onClick={() => void exportFiles(rows, format)}>
+      <Download className="h-4 w-4" />{label}
+    </Button>
+  })
+
   const handlePrint = (invoice: InvoiceRecord) => {
     if (!confirmLegacyPresentation([invoice])) return
     setPrintingInvoice(invoice)
@@ -2711,10 +2736,7 @@ function WorkspaceInvoices() {
                       <Printer className="h-4 w-4" />
                       {t('invoices.printSelected')}
                     </Button>
-                    <Button type="button" size="sm" onClick={handlePrintSelected}>
-                      <Download className="h-4 w-4" />
-                      {t('invoices.exportSelectedPdf')}
-                    </Button>
+                    {downloadButtons(selectedInvoices)}
                   </div>
                 )}
               </div>
@@ -2756,6 +2778,7 @@ function WorkspaceInvoices() {
                     <Printer className="h-4 w-4" />
                     {t('common.print')}
                   </Button>
+                  {downloadButtons([invoice])}
                   {invoice.issued_at && invoice.document_snapshot?.schemaVersion === 5 && 'electronicInvoice' in invoice.document_snapshot && (
                     <Button type="button" variant="outline" size="sm" disabled={downloadingElectronicInvoiceId !== null} onClick={() => void downloadElectronicInvoice(invoice)}>
                       <Download className="h-4 w-4" />
