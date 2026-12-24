@@ -99,13 +99,13 @@ test('shared mobile rows give finance amounts a full-width line and preserve des
   const styles = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8')
 
   assert.match(component, /finance-list-actions-without-selection/)
-  assert.match(component, /justify-start gap-2 lg:flex-nowrap lg:justify-end/)
-  assert.match(styles, /> :nth-child\(3\)[\s\S]*grid-row: 3/)
-  assert.match(styles, /> :nth-child\(4\)[\s\S]*grid-column: 1 \/ 3;[\s\S]*grid-row: 4/)
-  assert.match(styles, /> :nth-child\(5\)[\s\S]*grid-row: 5/)
-  assert.match(styles, /> :nth-child\(6\)[\s\S]*grid-row: 5/)
+  assert.match(component, /justify-start gap-2 lg:flex-nowrap lg:justify-center/)
+  assert.match(styles, /> :nth-child\(3\)[\s\S]*grid-row: 2/)
+  assert.match(styles, /> :nth-child\(4\)[\s\S]*grid-column: 1 \/ 3;[\s\S]*grid-row: 3/)
+  assert.match(styles, /> :nth-child\(5\)[\s\S]*grid-row: 4/)
+  assert.match(styles, /> :nth-child\(6\)[\s\S]*grid-row: 4/)
   assert.match(styles, /grid-template-columns: minmax\(0, 1fr\) max-content/)
-  assert.match(styles, /@media \(min-width: 1024px\)[\s\S]*grid-template-columns: minmax\(0, 1\.5fr\)[\s\S]*minmax\(176px, max-content\)/)
+  assert.match(styles, /@media \(min-width: 1024px\)[\s\S]*grid-template-columns: minmax\(0, 1\.6fr\)[\s\S]*minmax\(14rem, 1\.2fr\)/)
 })
 
 test('income and expense rows constrain conversion details beside action columns', () => {
@@ -114,7 +114,7 @@ test('income and expense rows constrain conversion details beside action columns
     const source = readFileSync(new URL(`../app/(app)/${route}/page.tsx`, import.meta.url), 'utf8')
     assert.match(source, /currencySnapshot\.noSnapshot/)
     assert.match(source, /conversionStatus=\{/)
-    assert.match(source, /actions=\{<>[\s\S]*?aria-label=/)
+    assert.match(source, /actions=\{<FinanceRowActions[\s\S]*?onDelete=/)
   }
   assert.match(component, /min-w-0 max-w-full whitespace-normal break-words text-xs leading-4/)
   assert.match(component, /aria-label=\{conversionStatus\.label\}/)
@@ -125,10 +125,10 @@ test('conversion status stays separate from the unbroken amount and remains keyb
   const component = readFileSync(new URL('../components/finance/finance-list.tsx', import.meta.url), 'utf8')
   const transactions = readFileSync(new URL('../app/(app)/transactions/page.tsx', import.meta.url), 'utf8')
   assert.match(transactions, /conversionStatus=\{/)
-  assert.match(component, /grid-cols-1 gap-y-1 text-left lg:text-right/)
+  assert.match(component, /grid-cols-1 gap-y-1 text-right/)
   assert.match(component, /overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums/)
   assert.match(component, /type="button"[\s\S]*aria-expanded=\{conversionDetailsOpen\}[\s\S]*aria-controls=\{conversionDetailsId\}/)
-  assert.match(component, /className="flex min-h-11 min-w-11 max-w-full shrink-0/)
+  assert.match(component, /className="flex min-h-11 max-w-full items-center justify-end/)
   assert.match(component, /focus-visible:ring-2/)
   assert.match(component, /<p id=\{conversionDetailsId\} role="note" hidden=\{!conversionDetailsOpen\}/)
   assert.match(component, /setConversionDetailsOpen\(\(open\) => !open\)/)
@@ -137,9 +137,9 @@ test('conversion status stays separate from the unbroken amount and remains keyb
 test('shared financial rows keep actions before the rightmost selection slot and compact spacing', () => {
   const component = readFileSync(new URL('../components/finance/finance-list.tsx', import.meta.url), 'utf8')
   const css = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8')
-  assert.match(component, /gap-y-2 px-4 py-3/)
+  assert.match(component, /min-h-14 min-w-0 gap-y-1 px-3 py-2/)
   assert.match(component, /\{actions\}[\s\S]*?selection && <div/)
-  assert.match(css, /minmax\(120px, 140px\) minmax\(176px, max-content\) 52px/)
+  assert.match(css, /minmax\(14rem, 1\.2fr\) 6rem 44px/)
 })
 
 test('finance toolbars separate utilities, filters and sorting without changing control availability', () => {
@@ -199,10 +199,8 @@ test('Income and Expenses discard stale workspace loads and clear old workspace 
 test('bulk selection label is left of the right-aligned checkbox without changing selection actions', () => {
   const component = readFileSync(new URL('../components/finance/finance-list.tsx', import.meta.url), 'utf8')
   const bar = component.slice(component.indexOf('export function FinanceSelectionBar'), component.indexOf('interface FinanceEmptyStateProps'))
-  assert.ok(bar.indexOf('{children}') < bar.indexOf('{selectedLabel}'))
-  assert.ok(bar.indexOf('{selectedLabel}') < bar.indexOf('{selectVisibleLabel}'))
+  assert.match(bar, /input.indeterminate = partial && !checked/)
   assert.ok(bar.indexOf('{selectVisibleLabel}') < bar.indexOf('<input type="checkbox"'))
-  assert.match(bar, /ml-auto flex min-h-11 shrink-0[\s\S]*whitespace-nowrap/)
   assert.match(bar, /checked=\{checked\} onChange=\{\(event\) => onCheckedChange\(event\.target\.checked\)\}/)
 })
 
@@ -234,7 +232,7 @@ test('transactions use the dedicated localized empty-state title', () => {
 test('income and expenses expose the same edit, duplicate and delete action order', () => {
   for (const route of ['income', 'expenses']) {
     const source = readFileSync(new URL(`../app/(app)/${route}/page.tsx`, import.meta.url), 'utf8')
-    const actions = source.match(/actions=\{<>[\s\S]*?<\/>\}/)?.[0] ?? ''
+    const actions = source.match(/actions=\{<FinanceRowActions[\s\S]*?\/>\}/)?.[0] ?? ''
     assert.ok(actions.indexOf('handleEdit') >= 0, `${route}: edit action missing`)
     assert.ok(actions.indexOf('handleDuplicate') > actions.indexOf('handleEdit'), `${route}: duplicate must follow edit`)
     assert.ok(actions.indexOf('setDeleteId') > actions.indexOf('handleDuplicate'), `${route}: delete must follow duplicate`)

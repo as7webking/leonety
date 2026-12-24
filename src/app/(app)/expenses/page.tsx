@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { FINANCE_PAGE_SIZE, FinanceDateFilters, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceSelectionBar, FinanceToolbar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
-import { ArrowRightLeft, Building2, Copy, Edit, Trash2 } from "lucide-react"
+import { FINANCE_PAGE_SIZE, FinanceDateFilters, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceRowActions, FinanceSelectionBar, FinanceToolbar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
+import { Building2 } from "lucide-react"
 import { createClient } from '@/lib/supabase-client'
 import { expenseSchema, formatValidationError, type ExpenseForm } from '@/lib/validations'
 import { useCompany } from '@/contexts/company-context'
@@ -875,11 +875,7 @@ export default function ExpensesPage() {
       </div>
 
       {successMessage && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{successMessage}</div>}
-      {errorMessage && <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
-
-      {sortedExpenses.length > 0 && (
-        <FinanceSelectionBar checked={allVisibleSelected} onCheckedChange={toggleVisibleSelection} selectVisibleLabel={t('finance.selectVisible')} selectedLabel={t('finance.selectedCount').replace('{count}', String(selectedExpenseIds.length))} />
-      )}
+      {errorMessage && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
 
       {showForm && !editingEntry && (
         <Card className="mb-6">
@@ -964,14 +960,21 @@ export default function ExpensesPage() {
         </Card>
       )}
 
+      {selectedExpenseIds.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-3 py-1 text-sm">
+          <span aria-live="polite">{t('finance.selectedCount').replace('{count}', String(selectedExpenseIds.length))}</span>
+          <Button size="sm" onClick={handlePrint}>{t('common.print')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedExpenseIds([])}>{t('common.cancel')}</Button>
+        </div>
+      )}
       {sortedExpenses.length === 0 ? (
         <FinanceEmptyState filtered={expenses.length > 0} emptyTitle={t('expenses.noEntries')} emptyDescription={t('expenses.emptyDescription')} filteredTitle={t('finance.filteredEmptyTitle')} filteredDescription={t('finance.filteredEmptyDescription')} action={{ label: t('expenses.add'), onClick: () => { setShowForm(true); setEditingEntry(null) } }} />
       ) : (
         <div className="space-y-4">
-          {displayGroups.map(([groupKey, groupItems]) => (
+          {displayGroups.map(([groupKey, groupItems], index) => (
             <div key={groupKey} className="space-y-4">
               {groupReportsByMonth && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{formatMonthLabel(groupKey)}</h2>}
-              <FinanceListShell titleLabel={t('transactions.titleLabel')} categoryLabel={t('common.category')} dateLabel={t('common.date')} amountLabel={t('common.amount')} selectionLabel={t('transactions.select')} actionsLabel={t('finance.actions')}>
+              <FinanceListShell selectPage={index === 0 && <FinanceSelectionBar checked={allVisibleSelected} partial={visibleExpenseIds.some(id => selectedExpenseIdSet.has(id))} onCheckedChange={toggleVisibleSelection} selectVisibleLabel={t('finance.selectVisible')} />} titleLabel={t('transactions.titleLabel')} categoryLabel={t('common.category')} dateLabel={t('common.date')} amountLabel={t('common.amount')} selectionLabel={t('transactions.select')} actionsLabel={t('finance.actions')}>
               {groupItems.map((expense) => (
             <div key={expense.id}>
               <FinanceListRow
@@ -991,8 +994,9 @@ export default function ExpensesPage() {
                 conversionRate={normalizeCurrencyCode(expense.currency) !== normalizeCurrencyCode(expense.workspace_currency ?? currentCompany.currency ?? 'USD') && getWorkspaceAmount(expense) !== null
                   ? { rate: expense.exchange_rate, source: expense.exchange_rate_source, rateDate: expense.exchange_rate_date, fromCurrency: normalizeCurrencyCode(expense.currency), toCurrency: normalizeCurrencyCode(expense.workspace_currency ?? currentCompany.currency), locale: intlLocale, label: t('currencySnapshot.rate') }
                   : undefined}
-                actions={<><Button variant="outline" size="icon" onClick={() => handleEdit(expense)} aria-label={`${t('common.edit')} ${expense.title || expense.description}`} title={t('common.edit')}><Edit className="h-4 w-4" /></Button><Button variant="outline" size="icon" onClick={() => void handleDuplicate(expense)} aria-label={`${t('finance.duplicate')} ${expense.title || expense.description}`} title={t('finance.duplicate')}><Copy className="h-4 w-4" /></Button><Button variant="destructive" size="icon" onClick={() => setDeleteId(expense.id)} aria-label={`${t('common.delete')} ${expense.title || expense.description}`} title={t('common.delete')}><Trash2 className="h-4 w-4" /></Button><Button asChild variant="ghost" size="icon"><Link href="/app/transactions" aria-label={t('nav.transactions')} title={t('nav.transactions')}><ArrowRightLeft className="h-4 w-4" /></Link></Button></>}
-                selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-slate-200"><input type="checkbox" checked={selectedExpenseIdSet.has(expense.id)} onChange={(event) => toggleExpenseSelection(expense.id, event.target.checked)} className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('transactions.select')} {expense.title || expense.description}</span></label>}
+                actions={<FinanceRowActions title={expense.title || expense.description} onEdit={() => handleEdit(expense)}
+                  onDuplicate={() => void handleDuplicate(expense)} onDelete={() => setDeleteId(expense.id)} transactions />}
+                selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedExpenseIdSet.has(expense.id)} onChange={(event) => toggleExpenseSelection(expense.id, event.target.checked)} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('transactions.select')} {expense.title || expense.description}</span></label>}
               />
             {editingEntry?.id === expense.id && (
               <Card className="border-primary/30 bg-slate-50">

@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Info, Search, SlidersHorizontal, Wrench } from 'lucide-react'
+import Link from 'next/link'
+import { useI18n } from '@/contexts/i18n-context'
+import { ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, TriangleAlert, Search, SlidersHorizontal, Wrench } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { FINANCE_PAGE_SIZES, formatHistoricalRateDetail, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
@@ -155,17 +157,21 @@ interface FinanceListShellProps {
   dateLabel: string
   amountLabel: string
   selectionLabel?: string
+  selectPage?: ReactNode
   actionsLabel: string
   children: ReactNode
 }
 
-export function FinanceListShell({ titleLabel, categoryLabel, dateLabel, amountLabel, selectionLabel, actionsLabel, children }: FinanceListShellProps) {
+export function FinanceListShell({ titleLabel, categoryLabel, dateLabel, amountLabel, selectionLabel, selectPage, actionsLabel, children }: FinanceListShellProps) {
   return (
     <div className={cn('overflow-hidden rounded-md border border-slate-200 bg-white', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection')}>
-      <div className={cn('finance-list-grid hidden border-b bg-slate-50 px-4 py-3 text-xs font-semibold uppercase text-slate-500 lg:grid', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection')}>
-        <span>{titleLabel}</span><span>{categoryLabel}</span><span>{dateLabel}</span>
-        <span className="text-right">{amountLabel}</span>
-        <span className="text-right">{actionsLabel}</span>{selectionLabel && <span className="text-center">{selectionLabel}</span>}
+      <div className={cn('finance-list-header flex items-center justify-end border-b bg-slate-50 px-3 text-xs font-semibold text-slate-600 lg:grid lg:min-h-11 lg:px-4', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', !selectPage && 'hidden')}>
+        <span className="hidden lg:block">{titleLabel}</span>
+        <span className="hidden lg:block">{categoryLabel}</span>
+        <span className="hidden lg:block">{dateLabel}</span>
+        <span className="hidden text-right lg:block">{amountLabel}</span>
+        <span className="hidden text-center lg:block">{actionsLabel}</span>
+        {selectionLabel && <div className="flex justify-center">{selectPage ?? <span className="sr-only">{selectionLabel}</span>}</div>}
       </div>
       <div className="divide-y divide-slate-200">{children}</div>
     </div>
@@ -201,17 +207,19 @@ export function FinanceListRow({ title, description, category, date, amount, amo
   const conversionRateText = conversionRate ? formatHistoricalRateDetail(conversionRate) : null
 
   return (
-    <article className={cn('finance-list-grid min-w-0 gap-y-2 px-4 py-3', selection ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', className)}>
+    <article className={cn('finance-list-grid min-h-14 min-w-0 gap-y-1 px-3 py-2 text-sm hover:bg-slate-50 has-[:checked]:bg-blue-50/60 lg:px-4 lg:py-1.5', selection ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', className)}>
       <div className="min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{badge}<p className="min-w-0 break-words font-medium text-slate-950">{title}</p></div>
-        {description && <p className="mt-1 hidden break-words text-sm text-slate-500 lg:block">{description}</p>}
+        <div className="flex min-w-0 items-start gap-2">
+          {badge}
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="font-medium text-slate-950">{title}</p>
+            {description && description !== title && <p className="text-xs leading-4 text-slate-500">{description}</p>}
+          </div>
+        </div>
       </div>
-      <div className="min-w-0 text-sm text-slate-600">
-        {category}
-        {description && <p className="mt-1 break-words text-slate-500 lg:hidden">{description}</p>}
-      </div>
-      <div className="border-t border-slate-100 pt-2 text-sm text-slate-500 lg:border-0 lg:pt-0">{date}</div>
-      <div className="grid min-w-0 max-w-full grid-cols-1 gap-y-1 text-left lg:text-right">
+      <div className="min-w-0 text-slate-600 [overflow-wrap:anywhere]">{category}</div>
+      <div className="tabular-nums text-slate-600">{date}</div>
+      <div className="grid min-w-0 max-w-full grid-cols-1 gap-y-1 text-right">
         <div className="min-w-0 max-w-full overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums text-slate-950">
           {amount}
         </div>
@@ -221,41 +229,74 @@ export function FinanceListRow({ title, description, category, date, amount, amo
           aria-expanded={conversionDetailsOpen}
           aria-controls={conversionDetailsId}
           onClick={() => setConversionDetailsOpen((open) => !open)}
-          className="flex min-h-11 min-w-11 max-w-full shrink-0 items-center justify-start gap-1 rounded-md px-1 text-xs leading-4 text-amber-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 lg:justify-end"
+          className="flex min-h-11 max-w-full items-center justify-end gap-1 rounded-md bg-amber-50 px-2 text-xs font-medium leading-4 text-amber-900 lg:min-h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 lg:justify-end"
         >
-          <Info className="h-4 w-4" aria-hidden="true" />
+          <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{conversionStatus.label}</span>
         </button>}
         {conversionStatus && <p id={conversionDetailsId} role="note" hidden={!conversionDetailsOpen} className="min-w-0 whitespace-normal break-words text-left text-xs leading-4 text-amber-800 lg:text-right">{conversionStatus.detail}</p>}
-        {amountDetail && <div className="min-w-0 max-w-full whitespace-normal break-words text-xs leading-4 tabular-nums text-slate-500 [overflow-wrap:anywhere]">{amountDetail}</div>}
+        {amountDetail && <div className="min-w-0 max-w-full overflow-x-auto whitespace-nowrap text-xs leading-4 tabular-nums text-slate-600">{amountDetail}</div>}
         {conversionRateText && <div className="min-w-0 max-w-full whitespace-normal break-words text-xs leading-4 text-slate-500 [overflow-wrap:anywhere]">{conversionRateText}</div>}
       </div>
-      <div className={cn('flex min-w-0 flex-wrap items-center justify-start gap-2 lg:flex-nowrap lg:justify-end', !selection && 'finance-list-actions-without-selection')}>{actions}</div>
+      <div className={cn('flex min-w-0 flex-wrap items-center justify-start gap-2 lg:flex-nowrap lg:justify-center', !selection && 'finance-list-actions-without-selection')}>{actions}</div>
       {selection && <div className="flex min-h-10 items-center justify-start lg:justify-center">{selection}</div>}
     </article>
   )
 }
 
-interface FinanceSelectionBarProps {
+export function FinanceSelectionBar({ checked, partial, onCheckedChange, selectVisibleLabel }: {
   checked: boolean
+  partial: boolean
   onCheckedChange: (checked: boolean) => void
   selectVisibleLabel: string
-  selectedLabel: string
-  children?: ReactNode
+}) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium" title={selectVisibleLabel}>
+      <span className="lg:sr-only">{selectVisibleLabel}</span>
+      <span className="grid size-11 place-items-center">
+        <input type="checkbox" ref={input => { if (input) input.indeterminate = partial && !checked }}
+          checked={checked} onChange={(event) => onCheckedChange(event.target.checked)}
+          className="size-4 accent-blue-700 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" />
+      </span>
+    </label>
+  )
 }
 
-export function FinanceSelectionBar({ checked, onCheckedChange, selectVisibleLabel, selectedLabel, children }: FinanceSelectionBarProps) {
+export function FinanceRowActions({ title, onEdit, onDuplicate, onDelete, transactions }: {
+  title: string
+  onEdit: () => void
+  onDuplicate: () => void
+  onDelete: () => void
+  transactions?: boolean
+}) {
+  const { t } = useI18n()
+  const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const item = 'flex min-h-11 w-full items-center gap-2 rounded px-3 text-left hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 lg:min-h-9'
   return (
-    <div className="mb-4 flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-md border border-slate-200 bg-white px-2 py-1">
-      {children}
-      <span className="text-sm text-slate-500">{selectedLabel}</span>
-      <label className="ml-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-sm font-medium text-slate-700">
-        <span>{selectVisibleLabel}</span>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white">
-          <input type="checkbox" checked={checked} onChange={(event) => onCheckedChange(event.target.checked)} className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" />
-        </span>
-      </label>
-    </div>
+    <>
+      <Button ref={trigger} type="button" variant="ghost" size="icon" popoverTarget={id}
+        title={t('finance.actions')} aria-label={`${t('finance.actions')}: ${title}`}>
+        <Ellipsis />
+      </Button>
+      <div id={id} popover="auto" role="group" aria-label={t('finance.actions')}
+        className="fixed inset-auto m-0 max-h-[90dvh] w-56 max-w-[94vw] overflow-auto rounded-md border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-lg [overflow-wrap:anywhere]"
+        onToggle={event => {
+          const panel = event.currentTarget
+          if (!panel.matches(':popover-open') || !trigger.current) return
+          const rect = trigger.current.getBoundingClientRect()
+          panel.style.left = Math.max(8, Math.min(rect.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 8)) + 'px'
+          panel.style.top = Math.max(8, rect.bottom + panel.offsetHeight + 8 < innerHeight ? rect.bottom + 4 : rect.top - panel.offsetHeight - 4) + 'px'
+          panel.querySelector('button')?.focus({ preventScroll: true })
+        }}
+        onClick={event => { if ((event.target as Element).closest('button,a')) event.currentTarget.hidePopover() }}
+        onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.hidePopover() }}>
+        <button type="button" className={item} onClick={onEdit}><Edit size={16} />{t('common.edit')}</button>
+        <button type="button" className={item} onClick={onDuplicate}><Copy size={16} />{t('finance.duplicate')}</button>
+        {transactions && <Link className={item} href="/app/transactions"><ArrowRightLeft size={16} />{t('nav.transactions')}</Link>}
+        <button type="button" className={cn(item, 'text-red-700')} onClick={onDelete}><Trash2 size={16} />{t('common.delete')}</button>
+      </div>
+    </>
   )
 }
 
@@ -288,9 +329,13 @@ interface FinancePaginationProps {
 export function FinancePagination({ page, totalPages, totalItems, label, previousLabel, nextLabel, onPageChange, pageSize, pageSizeLabel, onPageSizeChange }: FinancePaginationProps) {
   if (totalItems === 0 || (totalPages <= 1 && pageSize === undefined)) return null
 
+  const summary = label.replace('{page}', String(page)).replace('{pages}', String(totalPages)).replace('{total}', String(totalItems))
   return (
-    <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label={label}>
-      <p className="text-sm text-slate-500">{label.replace('{page}', String(page)).replace('{pages}', String(totalPages)).replace('{total}', String(totalItems))}</p>
+    <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label={summary}>
+      <p aria-live="polite" className="text-sm tabular-nums text-slate-600">
+        {pageSize && <strong className="mr-3 font-medium text-slate-900">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalItems)}</strong>}
+        {summary}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         {pageSize !== undefined && onPageSizeChange && <label className="flex items-center gap-2 text-sm text-slate-600">
           <span>{pageSizeLabel}</span>

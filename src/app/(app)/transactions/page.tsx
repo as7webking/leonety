@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, Building2, Copy, GripVertical, Printer, Plus } from 'lucide-react'
-import { FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceToolbar, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
+import { FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceSelectionBar, FinanceToolbar, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AppSelect } from '@/components/app-select'
@@ -1487,7 +1487,7 @@ export default function TransactionsPage() {
       )}
 
       {errorMessage && (
-        <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>
+        <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>
       )}
       {message && (
         <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{message}</div>
@@ -1495,15 +1495,7 @@ export default function TransactionsPage() {
 
       {(sortedTransactions.length > 0 || showBulkRename) && (
         <section className="mb-3 flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1" aria-label={t('transactions.bulkActions')}>
-          {sortedTransactions.length > 0 && <>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-              <span className="flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 bg-white">
-                <input type="checkbox" checked={allVisibleTransactionsSelected} onChange={(event) => toggleVisibleTransactions(event.target.checked)} aria-label={t('finance.selectVisible')} className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" />
-              </span>
-              {t('finance.selectVisible')}
-            </label>
-            <span className="text-sm text-slate-500">{t('finance.selectedCount').replace('{count}', String(selectedTransactions.length))}</span>
-          </>}
+          {selectedTransactions.length > 0 && <span aria-live="polite" className="text-sm text-slate-600">{t('finance.selectedCount').replace('{count}', String(selectedTransactions.length))}</span>}
           <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => setShowBulkRename((value) => !value)}>{showBulkRename ? t('common.cancel') : t('transactions.bulkRename')}</Button>
         </section>
       )}
@@ -1728,7 +1720,7 @@ export default function TransactionsPage() {
       {sortedTransactions.length === 0 ? (
         <FinanceEmptyState filtered={transactions.length > 0} emptyTitle={t('finance.noTransactionsYet')} emptyDescription={t('transactions.emptyDescription')} filteredTitle={t('finance.filteredEmptyTitle')} filteredDescription={t('finance.filteredEmptyDescription')} action={{ label: t('transactions.add'), onClick: () => setShowForm(true) }} />
       ) : (
-        <FinanceListShell titleLabel={t('transactions.titleLabel')} categoryLabel={t('common.category')} dateLabel={t('common.date')} amountLabel={t('common.amount')} selectionLabel={t('transactions.select')} actionsLabel={t('finance.actions')}>
+        <FinanceListShell selectPage={<FinanceSelectionBar checked={allVisibleTransactionsSelected} partial={visibleTransactionKeys.some(key => selectedTransactionSet.has(key))} onCheckedChange={toggleVisibleTransactions} selectVisibleLabel={t('finance.selectVisible')} />} titleLabel={t('transactions.titleLabel')} categoryLabel={t('common.category')} dateLabel={t('common.date')} amountLabel={t('common.amount')} selectionLabel={t('transactions.select')} actionsLabel={t('finance.actions')}>
           {paginatedTransactions.map((transaction) => {
             const isIncome = transaction.type === 'income'
             const Icon = isIncome ? ArrowUpCircle : ArrowDownCircle
@@ -1738,7 +1730,7 @@ export default function TransactionsPage() {
                 key={`${transaction.type}-${transaction.id}`}
                 title={transaction.title || transaction.description || '-'}
                 description={transaction.title ? transaction.description : undefined}
-                badge={<span className={`inline-flex items-center gap-1 text-xs font-medium ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}><Icon className="h-4 w-4" />{isIncome ? t('income.title') : t('expenses.title')}</span>}
+                badge={<span title={isIncome ? t('income.title') : t('expenses.title')} className={`inline-flex shrink-0 items-center py-0.5 ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}><Icon className="h-4 w-4" /><span className="sr-only">{isIncome ? t('income.title') : t('expenses.title')}</span></span>}
                 category={formatCategoryLabel(transaction.category, t)}
                 date={new Date(`${transaction.date}T00:00:00`).toLocaleDateString(intlLocale)}
                 amount={transaction.workspace_amount !== null && transaction.workspace_amount !== undefined
@@ -1757,7 +1749,7 @@ export default function TransactionsPage() {
                   && (transaction.workspace_amount === null || transaction.workspace_amount === undefined)
                   ? { label: t('currencySnapshot.noSnapshotShort'), detail: t('currencySnapshot.noSnapshot') }
                   : undefined}
-                selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-slate-200"><input type="checkbox" checked={selectedTransactionSet.has(getSelectionKey(transaction))} onChange={(event) => { const key = getSelectionKey(transaction); setSelectedTransactions((current) => event.target.checked ? [...new Set([...current, key])] : current.filter((value) => value !== key)) }} aria-label={`${t('transactions.select')} ${transaction.title || transaction.description || transaction.date}`} className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /></label>}
+                selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedTransactionSet.has(getSelectionKey(transaction))} onChange={(event) => { const key = getSelectionKey(transaction); setSelectedTransactions((current) => event.target.checked ? [...new Set([...current, key])] : current.filter((value) => value !== key)) }} aria-label={`${t('transactions.select')} ${transaction.title || transaction.description || transaction.date}`} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /></label>}
                 actions={<Button size="icon" variant="outline" onClick={() => handleCopyTransaction(transaction)} aria-label={`${t('common.copy')} ${transaction.title || transaction.description || transaction.date}`} title={t('common.copy')}><Copy className="h-4 w-4" /></Button>}
               />
             )
