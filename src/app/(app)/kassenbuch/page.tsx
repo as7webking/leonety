@@ -41,6 +41,7 @@ type RegisterRecord = {
 }
 
 type EntryRecord = {
+  invoice_id?: string
   id: string
   company_id: string
   register_id: string
@@ -250,6 +251,7 @@ export default function CashBookAddonPage() {
   const intlLocale = getIntlLocale(locale)
   const [registers, setRegisters] = useState<RegisterRecord[]>([])
   const [entries, setEntries] = useState<EntryRecord[]>([])
+  const invoiceLinks = useMemo(() => new Map(entries.map(entry => [entry.id, entry.invoice_id])), [entries])
   const [reconciliations, setReconciliations] = useState<ReconciliationRecord[]>([])
   const [reconciliationAdjustments, setReconciliationAdjustments] = useState<ReconciliationAdjustmentRecord[]>([])
   const [periodClosures, setPeriodClosures] = useState<PeriodClosureRecord[]>([])
@@ -547,7 +549,9 @@ export default function CashBookAddonPage() {
   useEffect(() => {
     if (!currentCompanyId || settingsWorkspaceId !== currentCompanyId || loading || registers.length === 0
       || appliedSettingsWorkspaceRef.current === currentCompanyId) return
-    const configured = registers.find((register) => register.id === workspaceSettings.defaultRegisterId && register.active)
+    const query = new URLSearchParams(window.location.search)
+    const linked = registers.find(register => register.id === query.get('registerId'))
+    const configured = linked ?? registers.find((register) => register.id === workspaceSettings.defaultRegisterId && register.active)
     const target = configured ?? registers.find((register) => register.id === selectedRegisterId) ?? registers[0]
     if (configured) setSelectedRegisterId(configured.id)
     const range = getCashBookDefaultPeriodRange(
@@ -559,6 +563,13 @@ export default function CashBookAddonPage() {
     const safeStart = target.opening_date && range.start < target.opening_date ? target.opening_date : range.start
     setFromDate(safeStart)
     setToDate(range.end < safeStart ? safeStart : range.end)
+    const date = query.get('date') ?? ''
+    const entryId = query.get('entryId') ?? ''
+    if (linked && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^[a-f0-9-]{36}$/i.test(entryId)) {
+      setFromDate(date)
+      setToDate(date)
+      setSearchQuery(entryId)
+    }
     setAnnualPeriodStart(getCashBookFiscalYearStart(localDate(), workspaceSettings.fiscalYearStartMonth))
     setCountByDenominations(workspaceSettings.reconciliationInput === 'denominations' && target.currency.toUpperCase() === 'EUR')
     appliedSettingsWorkspaceRef.current = currentCompanyId
@@ -1660,7 +1671,9 @@ export default function CashBookAddonPage() {
                 <td className="whitespace-nowrap p-2 text-right">{row.entry.kind !== 'opening' && row.signedAmountMinor < 0 ? formatCashBookAmount(-row.signedAmountMinor, selectedRegister.currency, intlLocale) : ''}</td>
                 <td className="whitespace-nowrap p-2">{formatDate(row.entry.date, intlLocale)}<span className="mt-1 block text-xs text-slate-500">{t('cashBook.posted')} · {formatPostedAt(row.entry.createdAt, intlLocale)}</span></td>
                 <td className="whitespace-nowrap p-2 text-right">{formatCashBookAmount(row.balanceMinor, selectedRegister.currency, intlLocale)}</td>
-                <td className="min-w-40 p-2">{row.entry.description}<p className="break-all text-xs text-slate-500">{t('cashBook.internalPostingReference')}: {row.entry.id}</p>{row.entry.correctionReason && <p className="text-xs text-slate-500">{row.entry.correctionReason}</p>}</td>
+                <td className="min-w-40 p-2">{invoiceLinks.has(row.entry.id) && invoiceLinks.get(row.entry.id)
+                  ? <Link className="inline-flex min-h-10 scroll-mb-28 items-center underline" href={'/app/invoices?invoiceId=' + invoiceLinks.get(row.entry.id)}>{row.entry.description}</Link>
+                  : row.entry.description}<p className="break-all text-xs text-slate-500">{t('cashBook.internalPostingReference')}: {row.entry.id}</p>{row.entry.correctionReason && <p className="text-xs text-slate-500">{row.entry.correctionReason}</p>}</td>
                 <td className="whitespace-nowrap p-2">{row.entry.receiptNumber ?? ''}</td>
                 <td className="p-2">{row.entry.receiptReference ?? ''}</td>
                 <td className="p-2"><div className="flex flex-wrap gap-1">

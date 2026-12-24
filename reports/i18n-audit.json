@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T22:36:04.935Z",
+  "generatedAt": "2026-12-23T23:12:06.556Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -118,7 +118,7 @@
   "hardcodedStrings": [
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2399,
+      "line": 2411,
       "type": "jsx-text",
       "text": "IBAN:"
     },
@@ -193,6 +193,12 @@
       "line": 134,
       "type": "jsx-text",
       "text": "WooCommerce · #"
+    },
+    {
+      "file": "src/components/invoice-cash-payments.tsx",
+      "line": 79,
+      "type": "jsx-text",
+      "text": "Kassenbuch DE"
     },
     {
       "file": "src/components/invoices/standard-invoice-renderer.tsx",
@@ -275,8 +281,8 @@
   ],
   "summary": {
     "englishKeyCount": 3403,
-    "authenticatedSourceFileCount": 109,
+    "authenticatedSourceFileCount": 110,
     "usedMissingInEnglishCount": 0,
-    "hardcodedStringSuspectCount": 26
+    "hardcodedStringSuspectCount": 27
   }
 }

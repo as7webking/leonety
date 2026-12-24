@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
+import { InvoiceCashPayments } from '@/components/invoice-cash-payments'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AppSelect } from '@/components/app-select'
 import { StandardInvoiceRenderer } from '@/components/invoices/standard-invoice-renderer'
@@ -501,6 +502,7 @@ function WorkspaceInvoices() {
   const [products, setProducts] = useState<ProductOption[]>([])
   const [quickClient, setQuickClient] = useState({ name: '', phone: '', interested_in: '' })
   const [loading, setLoading] = useState(true)
+  const [loadedInvoiceWorkspace, setLoadedInvoiceWorkspace] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editingInvoice, setEditingInvoice] = useState<InvoiceRecord | null>(null)
   const isFinalizedInvoice = Boolean(editingInvoice && isInvoiceFinalized(editingInvoice))
@@ -1150,6 +1152,7 @@ function WorkspaceInvoices() {
       if (clientRes.error) throw clientRes.error
       if (productRes.error && !['42P01', 'PGRST205'].includes(productRes.error.code ?? '')) throw productRes.error
 
+      setLoadedInvoiceWorkspace(currentCompany.id)
       setInvoices(((invoiceRes.data ?? []) as InvoiceRecord[]).map((invoice) => ({
         ...invoice,
         clients: invoice.clients
@@ -1381,7 +1384,7 @@ function WorkspaceInvoices() {
   }, [])
 
   useEffect(() => {
-    if (!requestedInvoiceId || loading) return
+    if (!requestedInvoiceId || loading || !currentCompany?.id || loadedInvoiceWorkspace !== currentCompany.id) return
     const requestKey = `${currentCompany?.id ?? ''}:${requestedInvoiceId}`
     if (openedNotificationInvoiceRef.current === requestKey) return
     openedNotificationInvoiceRef.current = requestKey
@@ -1389,7 +1392,7 @@ function WorkspaceInvoices() {
     if (invoice) handleEdit(invoice)
     else setErrorMessage(getNotificationCenterText(locale, 'invoice_not_found'))
     router.replace('/app/invoices', { scroll: false })
-  }, [currentCompany?.id, handleEdit, invoices, loading, locale, requestedInvoiceId, router])
+  }, [currentCompany?.id, handleEdit, invoices, loadedInvoiceWorkspace, loading, locale, requestedInvoiceId, router])
 
   const refreshParties = async () => {
     if (!currentCompany || isFinalizedInvoice || refreshing || saving) return
@@ -2262,6 +2265,10 @@ function WorkspaceInvoices() {
                   ? t('offline.invoice.savedLocally')
                   : t('offline.invoice.savingLocally')}
               </p>
+            )}
+            {isExistingPaidInvoice && editingInvoice && editingInvoice.company_id === currentCompany?.id && (
+              <InvoiceCashPayments workspaceId={editingInvoice.company_id} invoiceId={editingInvoice.id}
+                number={editingInvoice.invoice_number} locale={locale} />
             )}
             <form onSubmit={handleSubmit} inert={refreshing} className="space-y-5">
               <div className="grid gap-4 md:grid-cols-3">

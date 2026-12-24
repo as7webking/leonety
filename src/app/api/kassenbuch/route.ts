@@ -95,6 +95,17 @@ export async function GET(request: Request) {
       }
     })) return NextResponse.json({ error: 'cash_book_amount_out_of_range' }, { status: 503 })
     entries = data ?? []
+    if (entries.length) {
+      const links = await readAllPages<{ entry_id: string; invoice_id: string }>((from, to) =>
+        context.supabase.from('cash_book_invoice_payments').select('entry_id, invoice_id')
+          .eq('company_id', parsed.data.workspaceId).eq('register_id', parsed.data.registerId)
+          .order('entry_id').range(from, to))
+      // Older installations can still read the ledger before the optional migration.
+      if (!links.error) {
+        const invoices = new Map(links.data?.map(link => [link.entry_id, link.invoice_id]))
+        entries = entries.map(entry => ({ ...entry, invoice_id: invoices.get(String(entry.id)) }))
+      }
+    }
 
     const [reconciliationResult, adjustmentResult, closureResult, receiptResult, receiptDetailsResult, transferResult] = await Promise.all([
       readAllPages<Record<string, unknown>>((from, to) => context.supabase.from('cash_book_reconciliations')
