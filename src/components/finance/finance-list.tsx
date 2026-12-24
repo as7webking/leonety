@@ -34,6 +34,7 @@ export function FinanceSearchInput({ value, onChange, label, placeholder }: Fina
 }
 
 interface FinanceToolbarProps {
+  compact?: boolean
   filtersLabel: string
   sortingLabel?: string
   utilitiesLabel: string
@@ -44,10 +45,11 @@ interface FinanceToolbarProps {
   alwaysVisibleFilters?: ReactNode
 }
 
-export function FinanceToolbar({ filtersLabel, sortingLabel, utilitiesLabel, primaryAction, filters, sorting, utilities, alwaysVisibleFilters }: FinanceToolbarProps) {
+export function FinanceToolbar({ compact, filtersLabel, sortingLabel, utilitiesLabel, primaryAction, filters, sorting, utilities, alwaysVisibleFilters }: FinanceToolbarProps) {
   const disclosureRefs = useRef<Array<HTMLDetailsElement | null>>([])
 
   useLayoutEffect(() => {
+    if (compact) return
     const media = window.matchMedia('(min-width: 1024px)')
     const syncDisclosureState = () => {
       for (const disclosure of disclosureRefs.current) {
@@ -57,7 +59,17 @@ export function FinanceToolbar({ filtersLabel, sortingLabel, utilitiesLabel, pri
     syncDisclosureState()
     media.addEventListener('change', syncDisclosureState)
     return () => media.removeEventListener('change', syncDisclosureState)
-  }, [])
+  }, [compact])
+
+  if (compact) return (
+    <section aria-label={filtersLabel} className="relative mb-3 flex min-w-0 flex-wrap items-center gap-2">
+      {filters}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
+        {sorting}
+        {utilities}
+      </div>
+    </section>
+  )
 
   return (
     <section className="mb-5 space-y-3" aria-label={filtersLabel}>

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T20:31:49.360Z",
+  "generatedAt": "2026-12-24T22:48:21.261Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -65,50 +65,50 @@
   ],
   "coverage": {
     "en": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "de": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "ru": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "tr": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "uk": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "pl": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "fr": {
-      "translated": 3409,
-      "total": 3409,
+      "translated": 3415,
+      "total": 3415,
       "percent": 100,
       "missing": [],
       "usedMissing": []
@@ -286,8 +286,8 @@
     }
   ],
   "summary": {
-    "englishKeyCount": 3409,
-    "authenticatedSourceFileCount": 110,
+    "englishKeyCount": 3415,
+    "authenticatedSourceFileCount": 111,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 28
   }

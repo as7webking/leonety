@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, Building2, Copy, GripVertical, Printer, Plus } from 'lucide-react'
+import { TransactionDates, TransactionMenu } from '@/components/finance/transaction-controls'
+import { trapFocusWithin } from '@/lib/dialog-focus'
+import { ArrowDownUp, ArrowRightLeft, Download, Upload, RotateCcw, ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, Building2, Copy, GripVertical, Printer, Plus } from 'lucide-react'
 import { FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceSelectionBar, FinanceToolbar, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -18,7 +20,7 @@ import { createHistoricalTransactionFxSnapshot, getMoneyConversionPreview } from
 import { parseCsv } from '@/lib/csv'
 import { createClient } from '@/lib/supabase-client'
 import { getIntlLocale } from '@/lib/i18n-shared'
-import { matchesFinanceSearch, normalizeFinancePageSize, paginateFinanceRecords } from '@/lib/finance-ui'
+import { filterFinanceRecordsByDate, isValidOptionalDateRange, matchesFinanceSearch, normalizeFinancePageSize, paginateFinanceRecords } from '@/lib/finance-ui'
 import { buildKassenbuch, getKassenbuchText, isFullCalendarMonthSelected } from '@/lib/kassenbuch'
 import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
@@ -102,6 +104,8 @@ interface TransactionsViewMemory {
   dayOrder: TransactionDayOrder
   typeFilter: 'all' | 'income' | 'expense'
   categoryFilter: string
+  listFrom?: string
+  listTo?: string
   printFromDate: string
   printToDate: string
 }
@@ -168,6 +172,11 @@ export default function TransactionsPage() {
   const [dayOrder, setDayOrder] = useState<TransactionDayOrder>(() => queryState?.get('txDay') === 'income-first' || queryState?.get('txDay') === 'expenses-first' ? queryState.get('txDay') as TransactionDayOrder : initialViewMemory?.dayOrder ?? 'chronological')
   const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>(() => queryState?.get('txType') === 'income' || queryState?.get('txType') === 'expense' ? queryState.get('txType') as 'income' | 'expense' : initialViewMemory?.typeFilter ?? 'all')
   const [categoryFilter, setCategoryFilter] = useState(() => queryState?.get('txCategory') ?? initialViewMemory?.categoryFilter ?? '')
+  const [listFrom, setListFrom] = useState(() => readCanonicalDate(queryState?.get('txListFrom') ?? null) || initialViewMemory?.listFrom || '')
+  const [listTo, setListTo] = useState(() => readCanonicalDate(queryState?.get('txListTo') ?? null) || initialViewMemory?.listTo || '')
+  const [exportOpen, setExportOpen] = useState(false)
+  const originalDates = useRef({ from: '', to: '' })
+  const [useList, setUseList] = useState(false)
   const [printFromDate, setPrintFromDate] = useState(() => {
     const queryDate = readCanonicalDate(queryState?.get('txFrom') ?? null)
     if (queryDate) return queryDate
@@ -211,7 +220,22 @@ export default function TransactionsPage() {
   })
   const [selectedBulkRenameIds, setSelectedBulkRenameIds] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  useBodyScrollLock(printFormatDialogOpen)
+  const reportOpen = printFormatDialogOpen || exportOpen
+  const reportRef = useRef<HTMLElement>(null)
+  useBodyScrollLock(reportOpen)
+  function closeReport() {
+    setPrintFormatDialogOpen(false)
+    setExportOpen(false)
+  }
+  useEffect(() => {
+    if (!reportOpen) return
+    const previous = document.activeElement
+    reportRef.current?.focus()
+    return () => { if (previous instanceof HTMLElement) previous.focus() }
+  }, [reportOpen])
+  useEffect(() => {
+    if (!selectedTransactions.length) setShowBulkRename(false)
+  }, [selectedTransactions.length])
   const conversionPreview = getMoneyConversionPreview(formData.amount, latestRate, currentCompany?.currency ?? 'USD')
 
   useLayoutEffect(() => {
@@ -417,10 +441,11 @@ export default function TransactionsPage() {
       dayOrder,
       typeFilter,
       categoryFilter,
+      listFrom, listTo,
       printFromDate,
       printToDate,
     })
-  }, [currentCompany, page, pageSize, printFromDate, printToDate, searchQuery, sortOrder, groupOrder, dayOrder, typeFilter, categoryFilter])
+  }, [currentCompany, page, pageSize, listFrom, listTo, printFromDate, printToDate, searchQuery, sortOrder, groupOrder, dayOrder, typeFilter, categoryFilter])
 
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -433,6 +458,8 @@ export default function TransactionsPage() {
       txDay: dayOrder,
       txType: typeFilter,
       txCategory: categoryFilter,
+      txListFrom: listFrom,
+      txListTo: listTo,
       txFrom: printFromDate,
       txTo: printToDate,
     }
@@ -444,7 +471,7 @@ export default function TransactionsPage() {
       }
     }
     window.history.replaceState(window.history.state, '', url)
-  }, [page, pageSize, searchQuery, sortOrder, groupOrder, dayOrder, typeFilter, categoryFilter, printFromDate, printToDate])
+  }, [page, pageSize, listFrom, listTo, searchQuery, sortOrder, groupOrder, dayOrder, typeFilter, categoryFilter, printFromDate, printToDate])
 
   useEffect(() => {
     if (!currentCompany) return
@@ -793,6 +820,7 @@ export default function TransactionsPage() {
   }
 
   const handleEksExport = () => {
+    setExportOpen(false)
     const currentCurrency = normalizeCurrencyCode(currentCompany?.currency ?? 'EUR')
     const rowsWithWorkspaceAmount = printableTransactions.map((transaction) => {
       const originalCurrency = normalizeCurrencyCode(transaction.currency)
@@ -852,7 +880,7 @@ export default function TransactionsPage() {
     }, 0)
   }
 
-  const sortedTransactions = useMemo(() => {
+  const matchingTransactions = useMemo(() => {
     const filtered = transactions.filter((transaction) => (
       (typeFilter === 'all' || transaction.type === typeFilter)
       && (!categoryFilter || transaction.category === categoryFilter)
@@ -860,6 +888,10 @@ export default function TransactionsPage() {
     ))
     return orderTransactions(filtered, sortOrder, groupOrder, dayOrder, intlLocale)
   }, [transactions, searchQuery, sortOrder, groupOrder, dayOrder, typeFilter, categoryFilter, intlLocale])
+  const sortedTransactions = useMemo(() => filterFinanceRecordsByDate(matchingTransactions, listFrom, listTo),
+    [matchingTransactions, listFrom, listTo])
+  const activeFilters = Boolean(searchQuery || categoryFilter || typeFilter !== 'all' || listFrom || listTo)
+  const activeOrder = sortOrder !== 'date-desc' || groupOrder !== 'chronological' || dayOrder !== 'chronological'
   const transactionCategories = useMemo(() => Array.from(new Set(
     transactions.map((transaction) => transaction.category).filter((category): category is string => Boolean(category))
   )).sort((left, right) => left.localeCompare(right, intlLocale, { sensitivity: 'base' })), [transactions, intlLocale])
@@ -883,24 +915,22 @@ export default function TransactionsPage() {
     if (!fromValue) return []
 
     return transactions.filter((transaction) => {
+      if (!selectedTransactionSet.has(getSelectionKey(transaction))) return false
       const matchesTarget = bulkRename.target === 'all' || transaction.type === bulkRename.target
       const fieldValue = transaction[bulkRename.field] ?? ''
       const translatedValue = bulkRename.field === 'category' ? formatCategoryLabel(transaction.category, t) : fieldValue
       return matchesTarget && (fieldValue === fromValue || translatedValue === fromValue)
     })
-  }, [bulkRename.field, bulkRename.from, bulkRename.target, transactions, t])
+  }, [bulkRename.field, bulkRename.from, bulkRename.target, transactions, selectedTransactionSet, t])
 
   useEffect(() => {
     setSelectedBulkRenameIds(bulkRenameMatches.map((transaction) => `${transaction.type}:${transaction.id}`))
   }, [bulkRenameMatches])
 
   const printableTransactions = useMemo(() => {
-    return sortedTransactions.filter((transaction) => {
-      const afterStart = !printFromDate || transaction.date >= printFromDate
-      const beforeEnd = !printToDate || transaction.date <= printToDate
-      return afterStart && beforeEnd
-    })
-  }, [printFromDate, printToDate, sortedTransactions])
+    const source = useList ? matchingTransactions : orderTransactions(transactions, sortOrder, groupOrder, dayOrder, intlLocale)
+    return filterFinanceRecordsByDate(source, printFromDate, printToDate)
+  }, [useList, matchingTransactions, transactions, sortOrder, groupOrder, dayOrder, intlLocale, printFromDate, printToDate])
 
   const printColumns = useMemo(() => {
     const incomes = printableTransactions.filter((transaction) => transaction.type === 'income')
@@ -914,12 +944,16 @@ export default function TransactionsPage() {
     [printFromDate, transactions]
   )
 
+  const invalidList = !isValidOptionalDateRange(listFrom, listTo)
+  const invalidReport = !isValidOptionalDateRange(printFromDate, printToDate)
   const kassenbuchCurrency = normalizeCurrencyCode(currentCompany?.currency ?? 'EUR')
   const kassenbuchPeriodTransactions = useMemo(() => transactions.filter((transaction) => {
     const afterStart = !printFromDate || transaction.date >= printFromDate
     const beforeEnd = !printToDate || transaction.date <= printToDate
     return afterStart && beforeEnd
   }), [printFromDate, printToDate, transactions])
+  const cashReport = !exportOpen && selectedPrintFormat === 'kassenbuch'
+  const emptyReport = (cashReport ? kassenbuchPeriodTransactions : printableTransactions).length === 0
   const kassenbuch = useMemo(() => buildKassenbuch({
     openingTransactions,
     periodTransactions: kassenbuchPeriodTransactions,
@@ -1087,54 +1121,106 @@ export default function TransactionsPage() {
   return (
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
-      <PageHeader title={t('transactions.title')} description={`${t('transactions.description')} · ${currentCompany.name}`}>
+      <PageHeader title={t('transactions.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
         <Button type="button" onClick={() => setShowForm((value) => !value)}>
           <Plus className="h-4 w-4" />
           {showForm ? t('common.cancel') : t('transactions.add')}
         </Button>
       </PageHeader>
       {refreshing && <p role="status" className="mb-3 text-xs text-slate-500">{t('app.refreshingData')}</p>}
-      <FinanceToolbar
-        filtersLabel={t('finance.filters')}
-        sortingLabel={t('transactions.order')}
-        utilitiesLabel={t('finance.utilities')}
+      <FinanceToolbar compact filtersLabel={t('finance.filters')} utilitiesLabel={t('finance.utilities')}
         filters={<>
-          <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(1); setSelectedTransactions([]) }} label={t('finance.search')} placeholder={t('finance.searchPlaceholder')} />
-          <AppSelect value={typeFilter} onChange={(value) => { setTypeFilter(value as 'all' | 'income' | 'expense'); setPage(1); setSelectedTransactions([]) }} options={[{ value: 'all', label: t('transactions.allTypes') }, { value: 'income', label: t('income.title') }, { value: 'expense', label: t('expenses.title') }]} ariaLabel={t('transactions.typeFilter')} className="w-full lg:w-40" />
-          <AppSelect value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setPage(1); setSelectedTransactions([]) }} options={[{ value: '', label: t('transactions.allCategories') }, ...transactionCategories.map((category) => ({ value: category, label: formatCategoryLabel(category, t) }))]} ariaLabel={t('transactions.categoryFilter')} className="w-full lg:w-44" />
+          <div className={`min-w-0 flex-[1_1_13rem] [&>label]:w-full ${searchQuery ? '[&_input]:border-blue-300 [&_input]:bg-blue-50' : ''}`}>
+            <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(1); setSelectedTransactions([]) }} label={t('finance.search')} placeholder={t('finance.search')} />
+          </div>
+          {(activeFilters || activeOrder) && <Button variant="ghost" size="icon" aria-label={t('finance.reset')} title={t('finance.reset')}
+            onClick={() => {
+              setSearchQuery(''); setTypeFilter('all'); setCategoryFilter(''); setListFrom(''); setListTo('')
+              setSortOrder('date-desc'); setGroupOrder('chronological'); setDayOrder('chronological')
+              setPage(1); setSelectedTransactions([])
+            }}><RotateCcw /></Button>}
+          <div role="group" aria-label={t('transactions.typeFilter')} className="flex min-w-0 flex-wrap rounded-md border border-slate-200 bg-white p-0.5">
+            {(['all', 'income', 'expense'] as const).map(value => (
+              <button key={value} type="button" aria-pressed={typeFilter === value}
+                onClick={() => { setTypeFilter(value); setPage(1); setSelectedTransactions([]) }}
+                className="min-h-[34px] flex-auto rounded px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700">
+                {value === 'all' ? t('common.all') : value === 'income' ? t('income.title') : t('expenses.title')}
+              </button>
+            ))}
+          </div>
+          <AppSelect value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setPage(1); setSelectedTransactions([]) }} options={[{ value: '', label: t('transactions.allCategories') }, ...transactionCategories.map((category) => ({ value: category, label: formatCategoryLabel(category, t) }))]} ariaLabel={t('transactions.categoryFilter')} className={`w-full sm:w-48 [&_.truncate]:whitespace-normal [&_.truncate]:break-words ${categoryFilter ? '[&>button]:border-blue-300 [&>button]:bg-blue-50' : ''}`} />
+          <TransactionDates from={listFrom} to={listTo} change={(from, to) => {
+            setListFrom(from); setListTo(to); setPage(1); setSelectedTransactions([])
+          }} />
         </>}
         sorting={<>
-          <AppSelect value={sortOrder} onChange={(value) => { setSortOrder(value as TransactionOrder); setPage(1) }} options={(['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'] as const).map((value) => ({ value, label: t(`transactions.order.${value}`) }))} ariaLabel={t('transactions.order')} className="w-full lg:w-48" />
-          <AppSelect value={groupOrder} onChange={(value) => { setGroupOrder(value as TransactionGroupOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.group.${value}`) }))} ariaLabel={t('transactions.groupOrder')} className="w-full lg:w-52" />
-          <AppSelect value={dayOrder} onChange={(value) => { setDayOrder(value as TransactionDayOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.withinDay.${value}`) }))} ariaLabel={t('transactions.withinDay')} disabled={!sortOrder.startsWith('date-')} className="w-full lg:w-52" />
+          <TransactionMenu label={t('finance.orderMenu')} icon={ArrowDownUp} active={activeOrder}>
+            <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.order')}</span>
+              <AppSelect value={sortOrder} onChange={(value) => { setSortOrder(value as TransactionOrder); setPage(1) }} options={(['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'] as const).map((value) => ({ value, label: t(`transactions.order.${value}`) }))} ariaLabel={t('transactions.order')} className="w-full" />
+            </div>
+            <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.groupOrder')}</span>
+              <AppSelect value={groupOrder} onChange={(value) => { setGroupOrder(value as TransactionGroupOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.group.${value}`) }))} ariaLabel={t('transactions.groupOrder')} className="w-full" />
+            </div>
+            <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.withinDay')}</span>
+              <AppSelect value={dayOrder} onChange={(value) => { setDayOrder(value as TransactionDayOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.withinDay.${value}`) }))} ariaLabel={t('transactions.withinDay')} disabled={!sortOrder.startsWith('date-')} className="w-full" />
+            </div>
+          </TransactionMenu>
         </>}
-        utilities={<>
-          <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} disabled={importing}>{importing ? t('transactions.importing') : t('common.importCsv')}</Button>
-          <label className="grid gap-1 text-sm text-slate-600 lg:flex lg:items-center lg:gap-2"><span>{t('transactions.printFrom')}</span><input type="date" value={printFromDate} onChange={(event) => setPrintFromDate(event.target.value)} className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm lg:w-auto" /></label>
-          <label className="grid gap-1 text-sm text-slate-600 lg:flex lg:items-center lg:gap-2"><span>{t('transactions.printTo')}</span><input type="date" value={printToDate} onChange={(event) => setPrintToDate(event.target.value)} className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm lg:w-auto" /></label>
-          <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700"><input type="checkbox" checked={includeOpeningBalance} onChange={(event) => handleOpeningBalanceChange(event.target.checked)} className="h-4 w-4" />{t('transactions.includeOpeningBalance')}</label>
-          <Button type="button" variant="outline" onClick={() => setPrintFormatDialogOpen(true)} disabled={printableTransactions.length === 0}><Printer className="h-4 w-4" />{t('common.print')}</Button>
-          <Button type="button" variant="outline" onClick={handleEksExport} disabled={printableTransactions.length === 0}>{t('transactions.exportEks')}</Button>
-        </>}
+        utilities={
+          <TransactionMenu label={t('finance.fileMenu')} icon={ArrowRightLeft}>
+            <Button data-menu-action variant="ghost" className="justify-start" onClick={() => fileInputRef.current?.click()} disabled={importing}><Upload />{importing ? t('transactions.importing') : t('common.importCsv')}</Button>
+            <Button data-menu-action variant="ghost" className="justify-start" onClick={() => { setUseList(false); setExportOpen(true) }}><Download />{t('transactions.exportEks')}</Button>
+            <Button data-menu-action variant="ghost" className="justify-start" onClick={() => { setUseList(false); setPrintFormatDialogOpen(true) }}><Printer />{t('common.print')}</Button>
+          </TransactionMenu>
+        }
       />
 
-      {printFormatDialogOpen && (
+      {reportOpen && (
         <div
           className="no-print fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-slate-950/40 px-4 py-[max(1rem,env(safe-area-inset-top))] sm:py-12"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setPrintFormatDialogOpen(false)
+            if (event.target === event.currentTarget) closeReport()
           }}
         >
           <section
+            ref={reportRef} tabIndex={-1}
+            onKeyDown={event => {
+              if (event.key === 'Escape') closeReport()
+              else trapFocusWithin(event.currentTarget, event)
+            }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="print-format-title"
             className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
           >
             <h2 id="print-format-title" className="text-lg font-semibold text-slate-950">
-              {t('kassenbuch.printFormat')}
+              {exportOpen ? t('transactions.exportEks') : t('kassenbuch.printFormat')}
             </h2>
+            <div className="mt-3 grid gap-2 text-sm">
+              <TransactionDates report from={printFromDate} to={printToDate} change={(from, to) => {
+                setPrintFromDate(from); setPrintToDate(to)
+              }} />
+              {!cashReport && <label className="flex items-center gap-2">
+                <input type="checkbox" className="size-4 accent-blue-700" checked={useList} disabled={invalidList}
+                  onChange={event => {
+                    setUseList(event.target.checked)
+                    if (event.target.checked) {
+                      originalDates.current = { from: printFromDate, to: printToDate }
+                      setPrintFromDate(listFrom)
+                      setPrintToDate(listTo)
+                    } else {
+                      setPrintFromDate(originalDates.current.from)
+                      setPrintToDate(originalDates.current.to)
+                    }
+                  }} />
+                {t('finance.useList')}
+              </label>}
+              <p className="text-xs text-slate-600">{useList && !cashReport ? t('finance.listScope') : t('finance.periodScope')}</p>
+              {(invalidReport || emptyReport) && <p role="alert" className="text-red-700">{invalidReport ? t('finance.invalidDateRange') : t('common.noData')}</p>}
+            </div>
+            {!exportOpen && <>
+              <label className="mt-3 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700"><input type="checkbox" checked={includeOpeningBalance} onChange={(event) => handleOpeningBalanceChange(event.target.checked)} className="h-4 w-4" />{t('transactions.includeOpeningBalance')}</label>
             <div className="mt-4 grid gap-2">
               {(['standard', 'kassenbuch'] as const).map((format) => (
                 <label key={format} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-slate-200 px-4 py-3 text-sm font-medium">
@@ -1264,13 +1350,13 @@ export default function TransactionsPage() {
                 </div>
               </fieldset>
             )}
+            </>}
             <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">
-              <Button type="button" variant="outline" onClick={() => setPrintFormatDialogOpen(false)}>
+              <Button type="button" variant="outline" onClick={closeReport}>
                 {t('common.cancel')}
               </Button>
-              <Button type="button" onClick={() => handlePrint(selectedPrintFormat)}>
-                <Printer className="h-4 w-4" />
-                {t('common.print')}
+              <Button type="button" disabled={invalidReport || emptyReport} onClick={() => exportOpen ? handleEksExport() : handlePrint(selectedPrintFormat)}>
+                {exportOpen ? <><Download />{t('transactions.exportEks')}</> : <><Printer />{t('common.print')}</>}
               </Button>
             </div>
           </section>
@@ -1296,9 +1382,9 @@ export default function TransactionsPage() {
             </p>
             <p className="text-xs text-slate-600">{t('common.currency')}: {printCurrencyMode === 'workspace' ? t('currencySnapshot.workspaceOnly') : t('currencySnapshot.originalAndWorkspace')}</p>
             <p className="text-xs text-slate-600">
-              {t('transactions.printFilters')}: {typeFilter === 'all' ? t('transactions.allTypes') : typeFilter === 'income' ? t('income.title') : t('expenses.title')}
-              {categoryFilter ? ` · ${formatCategoryLabel(categoryFilter, t)}` : ''}
-              {searchQuery.trim() ? ` · ${t('finance.search')}: ${searchQuery.trim()}` : ''}
+              {t('transactions.printFilters')}: {!useList || typeFilter === 'all' ? t('transactions.allTypes') : typeFilter === 'income' ? t('income.title') : t('expenses.title')}
+              {useList && categoryFilter ? ` · ${formatCategoryLabel(categoryFilter, t)}` : ''}
+              {useList && searchQuery.trim() ? ` · ${t('finance.search')}: ${searchQuery.trim()}` : ''}
             </p>
             {companyAddress && <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{companyAddress}</p>}
           </div>
@@ -1493,7 +1579,7 @@ export default function TransactionsPage() {
         <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{message}</div>
       )}
 
-      {(sortedTransactions.length > 0 || showBulkRename) && (
+      {selectedTransactions.length > 0 && (
         <section className="mb-3 flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1" aria-label={t('transactions.bulkActions')}>
           {selectedTransactions.length > 0 && <span aria-live="polite" className="text-sm text-slate-600">{t('finance.selectedCount').replace('{count}', String(selectedTransactions.length))}</span>}
           <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => setShowBulkRename((value) => !value)}>{showBulkRename ? t('common.cancel') : t('transactions.bulkRename')}</Button>
@@ -1531,7 +1617,7 @@ export default function TransactionsPage() {
         </Card>
       )}
 
-      {showBulkRename && (
+      {selectedTransactions.length > 0 && showBulkRename && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle>{t('transactions.bulkRename')}</CardTitle>
@@ -1717,7 +1803,7 @@ export default function TransactionsPage() {
         </Card>
       )}
 
-      {sortedTransactions.length === 0 ? (
+      {invalidList ? <p role="alert" className="text-sm text-red-700">{t('finance.invalidDateRange')}</p> : sortedTransactions.length === 0 ? (
         <FinanceEmptyState filtered={transactions.length > 0} emptyTitle={t('finance.noTransactionsYet')} emptyDescription={t('transactions.emptyDescription')} filteredTitle={t('finance.filteredEmptyTitle')} filteredDescription={t('finance.filteredEmptyDescription')} action={{ label: t('transactions.add'), onClick: () => setShowForm(true) }} />
       ) : (
         <FinanceListShell selectPage={<FinanceSelectionBar checked={allVisibleTransactionsSelected} partial={visibleTransactionKeys.some(key => selectedTransactionSet.has(key))} onCheckedChange={toggleVisibleTransactions} selectVisibleLabel={t('finance.selectVisible')} />} titleLabel={t('transactions.titleLabel')} categoryLabel={t('common.category')} dateLabel={t('common.date')} amountLabel={t('common.amount')} selectionLabel={t('transactions.select')} actionsLabel={t('finance.actions')}>

@@ -87,7 +87,7 @@ test('transaction page separates search/filtering, sorting, bulk actions, and fu
   assert.match(source, /selectionLabel=\{t\('transactions\.select'\)\}/)
   assert.match(source, /paginateFinanceRecords\(sortedTransactions, page, pageSize\)/)
   assert.match(source, /pageSizeLabel=\{t\('finance\.pageSize'\)\}/)
-  assert.match(source, /setTypeFilter\(value as 'all' \| 'income' \| 'expense'\); setPage\(1\); setSelectedTransactions\(\[\]\)/)
+  assert.match(source, /setTypeFilter\(value\); setPage\(1\); setSelectedTransactions\(\[\]\)/)
   assert.match(source, /setCategoryFilter\(value\); setPage\(1\); setSelectedTransactions\(\[\]\)/)
   assert.match(source, /txPageSize: String\(pageSize\)/)
 })

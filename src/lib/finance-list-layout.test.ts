@@ -23,9 +23,13 @@ test('desktop finance list retains its six-column table layout', () => {
 })
 
 test('finance toolbar adapts one mounted set of controls to mobile disclosures and desktop rows', () => {
-  const toolbar = financeList.slice(financeList.indexOf('export function FinanceToolbar'), financeList.indexOf('interface FinanceListShellProps'))
-  for (const control of ['{filters}', '{sorting}', '{utilities}']) {
-    assert.equal(toolbar.split(control).length - 1, 1, `${control} should only be mounted once`)
+  const toolbar = financeList.slice(financeList.indexOf('export function FinanceToolbar'), financeList.indexOf('interface FinanceDateFiltersProps'))
+  const layouts = toolbar.slice(toolbar.indexOf('if (compact) return (')).split('\n  return (')
+  assert.equal(layouts.length, 2)
+  for (const layout of layouts) {
+    for (const control of ['{filters}', '{sorting}', '{utilities}']) {
+      assert.equal(layout.split(control).length - 1, 1, `${control} should only be mounted once per layout`)
+    }
   }
   assert.equal((toolbar.match(/<summary/g) ?? []).length, 3)
   assert.match(toolbar, /lg:block lg:space-y-3/)
