@@ -5,7 +5,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get('origin')
-    if (origin && origin !== new URL(request.url).origin) {
+    const target = new URL(request.url)
+    // Next normalizes loopback IPs to localhost. Keep the actual browser Host and port exact.
+    const expectedOrigin = process.env.NODE_ENV === 'development' && target.hostname === 'localhost'
+      && request.headers.get('host') === `127.0.0.1:${target.port}`
+      ? `${target.protocol}//127.0.0.1:${target.port}`
+      : target.origin
+    if (origin && origin !== expectedOrigin) {
       return NextResponse.json({ error: 'invalid_origin' }, { status: 403 })
     }
 

@@ -13,6 +13,7 @@ test.describe('synthetic finance workflow', () => {
   test('creates, edits, filters, selects, prints/exports and cleans up income and expense records', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-desktop', 'Run one mutation workflow per isolated database.')
 
+    test.setTimeout(120000)
     const marker = `e2e-${crypto.randomUUID()}`
     const incomeTitle = `${marker}-income`
     const editedIncomeTitle = `${incomeTitle}-edited`
@@ -28,6 +29,7 @@ test.describe('synthetic finance workflow', () => {
 
     const signIn = async () => {
       await page.goto('/login')
+      await page.waitForLoadState('networkidle')
       await page.locator('input[name="email"]').fill(email)
       await page.locator('input[name="password"]').fill(password)
       await page.locator('form button[type="submit"]').click()
@@ -43,7 +45,7 @@ test.describe('synthetic finance workflow', () => {
       await titleInput.fill(title)
 
       await form.getByRole('button').first().click()
-      const options = page.getByRole('option')
+      const options = page.getByRole('listbox').getByRole('option')
       const count = await options.count()
       let selected = false
       for (let index = 0; index < count; index += 1) {
@@ -57,7 +59,7 @@ test.describe('synthetic finance workflow', () => {
       expect(selected, 'Finance category selector should contain an enabled option').toBe(true)
 
       await form.locator('button[type="submit"]').click()
-      await expect(page.getByText(title, { exact: true })).toBeVisible()
+      await expect(page.locator('article.finance-list-grid').getByText(title, { exact: true })).toBeVisible()
     }
 
     const actionsFor = (title: string) => page.locator('article.finance-list-grid')
@@ -71,7 +73,7 @@ test.describe('synthetic finance workflow', () => {
         if (await dialog.isVisible().catch(() => false)) {
           await dialog.getByRole('button').last().click()
         }
-        await expect(page.getByText(title, { exact: true })).toHaveCount(0)
+        await expect(page.locator('article.finance-list-grid').getByText(title, { exact: true })).toHaveCount(0)
       }
     }
 
@@ -82,7 +84,7 @@ test.describe('synthetic finance workflow', () => {
       const workspacePicker = page.locator('button[aria-haspopup="listbox"]:visible').first()
       const sourceWorkspace = (await workspacePicker.innerText()).trim()
       await workspacePicker.click()
-      const workspaceOptions = page.getByRole('option')
+      const workspaceOptions = page.getByRole('listbox').getByRole('option')
       expect(await workspaceOptions.count(), 'Synthetic account must have two workspaces').toBeGreaterThanOrEqual(3)
       let otherWorkspace = ''
       for (let index = 0; index < await workspaceOptions.count(); index += 1) {
@@ -95,30 +97,30 @@ test.describe('synthetic finance workflow', () => {
         }
       }
       expect(otherWorkspace, 'A second synthetic workspace must be available').not.toBe('')
-      await page.goto('/app/income')
-      await expect(page.getByText(incomeTitle, { exact: true })).toHaveCount(0)
+      await expect(workspacePicker).toContainText(otherWorkspace)
+      await expect(page.locator('article.finance-list-grid').getByText(incomeTitle, { exact: true })).toHaveCount(0)
       await page.locator('button[aria-haspopup="listbox"]:visible').first().click()
-      await page.getByRole('option', { name: sourceWorkspace, exact: true }).click()
-      await expect(page.getByText(incomeTitle, { exact: true })).toBeVisible()
+      await page.getByRole('listbox').getByRole('option', { name: sourceWorkspace, exact: true }).click()
+      await expect(page.locator('article.finance-list-grid').getByText(incomeTitle, { exact: true })).toBeVisible()
 
       await actionsFor(incomeTitle).click()
       await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const editForm = page.locator('main form').last()
       await editForm.locator('input[list="income-title-suggestions"]').fill(editedIncomeTitle)
       await editForm.locator('button[type="submit"]').click()
-      await expect(page.getByText(editedIncomeTitle, { exact: true })).toBeVisible()
+      await expect(page.locator('article.finance-list-grid').getByText(editedIncomeTitle, { exact: true })).toBeVisible()
 
       const dateFilters = page.locator('main input[type="date"]')
       await dateFilters.nth(0).fill('2000-01-01')
       await dateFilters.nth(1).fill('2000-01-02')
-      await expect(page.getByText(editedIncomeTitle, { exact: true })).toHaveCount(0)
+      await expect(page.locator('article.finance-list-grid').getByText(editedIncomeTitle, { exact: true })).toHaveCount(0)
       await dateFilters.nth(0).fill('')
       await dateFilters.nth(1).fill('')
-      await expect(page.getByText(editedIncomeTitle, { exact: true })).toBeVisible()
+      await expect(page.locator('article.finance-list-grid').getByText(editedIncomeTitle, { exact: true })).toBeVisible()
 
       const sortControl = page.locator('main button[aria-haspopup="listbox"]').filter({ hasText: /date|datum|дата|tarih|дата|data/i }).first()
       await sortControl.click()
-      await page.getByRole('option', { name: /amount|betrag|сумма|tutar|kwota|montant/i }).click()
+      await page.getByRole('listbox').getByRole('option', { name: /amount|betrag|сумма|tutar|kwota|montant/i }).click()
       const pageSize = page.locator('main nav select').first()
       await expect(pageSize.locator('option')).toHaveText(['10', '25', '50', '100'])
       await pageSize.selectOption('10')
@@ -127,14 +129,16 @@ test.describe('synthetic finance workflow', () => {
 
       const rowSelection = page.getByRole('checkbox', { name: new RegExp(editedIncomeTitle) })
       await rowSelection.check()
-      await expect(page.getByText(/1 selected|1 ausgewählt|выбрано: 1|1 seçildi|вибрано: 1|wybrano: 1|1 sélectionné/i)).toBeVisible()
+      await expect(page.locator('main span[aria-live=polite]').filter({ hasText: /1 selected|1 ausgewählt|выбрано: 1|1 seçildi|вибрано: 1|wybrano: 1|1 sélectionné/i })).toBeVisible()
       await page.getByRole('button', { name: /bulk edit|mass.*bearbeiten|массов.*измен|toplu düzenle|масов.*редаг|edycja zbiorcza|modification groupée/i }).click()
       const bulkDialog = page.getByRole('dialog')
       await bulkDialog.getByRole('checkbox').check()
-      await bulkDialog.getByRole('textbox').fill(editedIncomeTitle)
+      await bulkDialog.getByRole('textbox').fill(incomeTitle)
+      const response = page.waitForResponse(r => r.url().endsWith('/api/income/bulk-title'))
       await bulkDialog.getByRole('button', { name: /update|aktualisieren|обновить|güncelle|оновити|aktualizuj|mettre à jour/i }).click()
+      expect(await (await response).json()).toEqual({ updatedCount: 1 })
       await expect(bulkDialog).toHaveCount(0)
-      await expect(page.getByText(editedIncomeTitle, { exact: true })).toBeVisible()
+      await expect(page.locator('article.finance-list-grid').getByText(incomeTitle, { exact: true })).toBeVisible()
 
       const printButton = page.getByRole('button', { name: /print|drucken|печать|yazdır|друк|drukuj|imprimer/i }).first()
       await printButton.click()
@@ -146,7 +150,7 @@ test.describe('synthetic finance workflow', () => {
       const download = await downloadPromise
       expect(download.suggestedFilename()).toMatch(/incomes-.*\.csv/)
 
-      await deleteFinanceRecord(editedIncomeTitle)
+      await deleteFinanceRecord(incomeTitle)
       await createFinanceRecord('/app/expenses', expenseTitle)
 
       const savedViewButton = page.getByRole('button', { name: /save current view|aktuelle ansicht speichern|сохранить текущий вид|geçerli görünümü kaydet|зберегти поточне подання|zapisz bieżący widok|enregistrer la vue actuelle/i })
@@ -157,20 +161,22 @@ test.describe('synthetic finance workflow', () => {
       await expect(page.locator('main select').first()).toContainText(viewName)
 
       await page.goto('/app/transactions')
-      await expect(page.getByText(expenseTitle, { exact: true })).toBeVisible()
+      await expect(page.locator('article.finance-list-grid').getByText(expenseTitle, { exact: true })).toBeVisible()
       await page.goto('/app/expenses')
       await actionsFor(expenseTitle).click()
       await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const expenseEditForm = page.locator('main form').last()
       await expenseEditForm.locator('input[list="expense-title-suggestions"]').fill(editedExpenseTitle)
       await expenseEditForm.locator('button[type="submit"]').click()
-      await expect(page.getByText(editedExpenseTitle, { exact: true })).toBeVisible()
+      await expect(page.locator('article.finance-list-grid').getByText(editedExpenseTitle, { exact: true })).toBeVisible()
       await deleteFinanceRecord(editedExpenseTitle)
     } finally {
-      await page.goto('/app/income').catch(() => undefined)
+      await page.goto('/app/income')
+      await page.waitForLoadState('networkidle')
       await deleteFinanceRecord(editedIncomeTitle).catch(() => undefined)
       await deleteFinanceRecord(incomeTitle).catch(() => undefined)
-      await page.goto('/app/expenses').catch(() => undefined)
+      await page.goto('/app/expenses')
+      await page.waitForLoadState('networkidle')
       await deleteFinanceRecord(editedExpenseTitle).catch(() => undefined)
       await deleteFinanceRecord(expenseTitle).catch(() => undefined)
     }
