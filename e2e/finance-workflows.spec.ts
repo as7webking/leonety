@@ -60,10 +60,13 @@ test.describe('synthetic finance workflow', () => {
       await expect(page.getByText(title, { exact: true })).toBeVisible()
     }
 
+    const actionsFor = (title: string) => page.locator('article.finance-list-grid')
+      .filter({ has: page.getByText(title, { exact: true }) }).locator('button[popovertarget]')
+
     const deleteFinanceRecord = async (title: string) => {
-      const deleteButton = page.getByRole('button', { name: new RegExp(`(?:${deleteActionName.source}).*${title}`, 'i') })
-      if (await deleteButton.count()) {
-        await deleteButton.first().click()
+      if (await actionsFor(title).count()) {
+        await actionsFor(title).click()
+        await page.locator('[popover]:visible').getByRole('button', { name: deleteActionName }).click()
         const dialog = page.getByRole('dialog')
         if (await dialog.isVisible().catch(() => false)) {
           await dialog.getByRole('button').last().click()
@@ -98,8 +101,8 @@ test.describe('synthetic finance workflow', () => {
       await page.getByRole('option', { name: sourceWorkspace, exact: true }).click()
       await expect(page.getByText(incomeTitle, { exact: true })).toBeVisible()
 
-      const editButton = page.getByRole('button', { name: new RegExp(`(?:${editActionName.source}).*${incomeTitle}`, 'i') })
-      await editButton.first().click()
+      await actionsFor(incomeTitle).click()
+      await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const editForm = page.locator('main form').last()
       await editForm.locator('input[list="income-title-suggestions"]').fill(editedIncomeTitle)
       await editForm.locator('button[type="submit"]').click()
@@ -156,7 +159,8 @@ test.describe('synthetic finance workflow', () => {
       await page.goto('/app/transactions')
       await expect(page.getByText(expenseTitle, { exact: true })).toBeVisible()
       await page.goto('/app/expenses')
-      await page.getByRole('button', { name: new RegExp(`(?:${editActionName.source}).*${expenseTitle}`, 'i') }).first().click()
+      await actionsFor(expenseTitle).click()
+      await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const expenseEditForm = page.locator('main form').last()
       await expenseEditForm.locator('input[list="expense-title-suggestions"]').fill(editedExpenseTitle)
       await expenseEditForm.locator('button[type="submit"]').click()
