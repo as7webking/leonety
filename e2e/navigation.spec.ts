@@ -15,6 +15,7 @@ async function openMobileDrawer(page: import('@playwright/test').Page) {
 
 async function signIn(page: import('@playwright/test').Page) {
   await page.goto('/login')
+  await page.waitForLoadState('networkidle')
   await page.locator('input[name="email"]').fill(email)
   await page.locator('input[name="password"]').fill(password)
   await page.locator('form button[type="submit"]').click()
@@ -25,7 +26,7 @@ async function signIn(page: import('@playwright/test').Page) {
 async function navigateThroughApp(page: import('@playwright/test').Page, href: string, mobile: boolean) {
   if (mobile) {
     const dialog = await openMobileDrawer(page)
-    await dialog.locator(`a[href="${href}"]`).click()
+    await dialog.locator(`nav a[href="${href}"]`).click()
   } else {
     await page.locator(`a[href="${href}"]:visible`).first().click()
   }
@@ -49,11 +50,19 @@ test('synthetic account can use workspace switching and core navigation', async 
   const workspaceSelect = page.locator('button[aria-haspopup="listbox"]:visible').first()
   await workspaceSelect.click()
   const workspaceOptions = page.getByRole('option')
-  const optionCount = await workspaceOptions.count()
-  expect(optionCount, 'Synthetic account must have at least two workspaces (plus Add workspace)').toBeGreaterThanOrEqual(3)
-  const destinationWorkspace = (await workspaceOptions.nth(1).innerText()).trim()
-  await workspaceOptions.nth(1).click()
-  await expect(workspaceSelect).toContainText(destinationWorkspace)
+  await expect(workspaceOptions.nth(2)).toBeVisible()
+  const labels = await workspaceOptions.allInnerTexts()
+  const business = labels.findIndex(label => label.endsWith('(business)'))
+  expect(business, 'Core navigation requires a business workspace').toBeGreaterThanOrEqual(0)
+  const other = business === 0 ? 1 : 0
+  await workspaceOptions.nth(other).click()
+  await expect(workspaceSelect).toContainText(labels[other])
+  if (labels[other].endsWith('(personal)')) {
+    await expect(page.locator('nav a[href="/app/clients"]')).toHaveCount(0)
+  }
+  await workspaceSelect.click()
+  await workspaceOptions.nth(business).click()
+  await expect(workspaceSelect).toContainText(labels[business])
 
   for (const href of [
     '/app/dashboard',
