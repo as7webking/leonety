@@ -78,6 +78,16 @@ function invoiceBlocks(model: InvoiceDocumentModel, locale: string, t: Translate
   return blocks
 }
 
+// Dimensions in points; Word page dimensions use twentieths of a point.
+const page = { width: 595.28, height: 841.89, margin: 40 }
+const widths = [36, 14, 18, 12, 20]
+const typography = {
+  title: { size: 21, before: 0, after: 10 },
+  heading: { size: 10, before: 9, after: 3 },
+  total: { size: 13, before: 4, after: 10 },
+  body: { size: 10, before: 0, after: 0 },
+}
+
 async function pdf(documents: Block[][]) {
   const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
     import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts'),
@@ -86,48 +96,60 @@ async function pdf(documents: Block[][]) {
   const content = documents.flatMap((blocks, index) => blocks.map((block): Content => {
     if ('rows' in block) return {
       layout: 'lightHorizontalLines', margin: [0, 10, 0, 10],
-      table: { headerRows: 1, widths: ['*', 65, 80, 52, 86], body: block.rows.map((row, i) =>
+      table: { headerRows: 1, widths: widths.map(width => width + '%'), body: block.rows.map((row, i) =>
         row.map((text, col) => ({ text, bold: !i, alignment: col ? 'right' : 'left' }))) },
     }
-    return { ...block, pageBreak: index && block.style === 'title' ? 'before' : undefined }
+    const style = typography[block.style ?? 'body']
+    return { text: block.text, bold: Boolean(block.style), fontSize: style.size,
+      margin: [0, style.before, 0, style.after], pageBreak: index && block.style === 'title' ? 'before' : undefined }
   }))
   return pdfMake.createPdf({
-    pageSize: 'A4', content, defaultStyle: { fontSize: 10, lineHeight: 1.2, color: '#16253b' },
-    styles: {
-      title: { bold: true, fontSize: 21, marginBottom: 10 },
-      heading: { bold: true, marginTop: 9, marginBottom: 3 },
-      total: { bold: true, fontSize: 13, marginTop: 4, marginBottom: 10 },
-    },
+    pageSize: 'A4', pageMargins: page.margin, content, defaultStyle: { fontSize: 10, lineHeight: 1.2, color: '#16253b' },
   }).getBlob()
 }
 
 async function word(documents: Block[][]) {
-  const { Document, Paragraph, TextRun, Table, TableCell, TableRow, Packer, WidthType } = await import('docx')
+  const { BorderStyle, Document, Paragraph, TextRun, Table, TableCell, TableRow, Packer, WidthType, TableLayoutType } = await import('docx')
+  const none = { style: BorderStyle.NONE, size: 0 }
+  const margin = page.margin * 20
   const children = documents.flatMap((blocks, index) => blocks.map(block => {
     if ('rows' in block) return new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
-      margins: { top: 70, bottom: 70, left: 70, right: 70 },
+      layout: TableLayoutType.FIXED,
+      columnWidths: widths.map(width => Math.round((page.width - 2 * page.margin) * width / 5)),
+      borders: { top: none, bottom: none, left: none, right: none, insideVertical: none,
+        insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: 'AAAAAA' } },
+      margins: { top: 40, bottom: 40, left: 80, right: 80 },
       rows: block.rows.map((row, i) => new TableRow({
         tableHeader: !i,
         children: row.map((text, col) => new TableCell({
-          width: { size: [36, 14, 18, 12, 20][col], type: WidthType.PERCENTAGE },
-          shading: i ? undefined : { fill: 'EAF0F7' },
+          width: { size: widths[col], type: WidthType.PERCENTAGE },
           children: text.split(/\r?\n/).map(value => new Paragraph({
-            alignment: col ? 'right' : 'left', children: [new TextRun({ text: value, bold: !i, size: 19 })],
+            alignment: col ? 'right' : 'left', children: [new TextRun({ text: value, bold: !i, size: 20 })],
           })),
         })),
       })),
     })
+    const style = typography[block.style ?? 'body']
     return new Paragraph({
       pageBreakBefore: index > 0 && block.style === 'title',
-      spacing: { before: block.style ? 160 : 0, after: 50 },
+      spacing: { before: style.before * 20, after: style.after * 20 },
       children: block.text.split(/\r?\n/).map((text, i) => new TextRun({
         text, break: i ? 1 : undefined, bold: Boolean(block.style), color: '16253B',
-        size: block.style === 'title' ? 40 : block.style === 'total' ? 26 : 20,
+        size: style.size * 2,
       })),
     })
   }))
-  return Packer.toBlob(new Document({ sections: [{ children }] }))
+  return Packer.toBlob(new Document({
+    styles: { default: { document: {
+      run: { font: 'Roboto', color: '16253B', size: 20 },
+      paragraph: { spacing: { line: 288, after: 0 } },
+    } } },
+    sections: [{ children, properties: { page: {
+      size: { width: Math.round(page.width * 20), height: Math.round(page.height * 20) },
+      margin: { top: margin, bottom: margin, left: margin, right: margin },
+    } } }],
+  }))
 }
 
 export async function downloadInvoices(models: InvoiceDocumentModel[], format: 'pdf' | 'docx',
