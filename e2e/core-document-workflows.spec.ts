@@ -77,7 +77,7 @@ test.describe('isolated core business workflows', () => {
     }
   })
 
-  test('edits a draft invoice, issues it and verifies its content controls remain read-only', async ({ page }, testInfo) => {
+  test('edits a draft invoice and verifies the applicable content controls after issuance', async ({ page }, testInfo) => {
     test.skip(!desktopOnly(testInfo.project.name), 'Run irreversible document lifecycle once per disposable local database.')
     const marker = `e2e-${crypto.randomUUID()}`
     const clientName = `${marker}-invoice-client`
@@ -128,6 +128,14 @@ test.describe('isolated core business workflows', () => {
 
     await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
     await expect(form).toHaveCount(0)
+    // The dedicated inactive scenario exercises actual saved invoice changes.
+    if (process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true') {
+      await expect(page.getByRole('article').filter({ hasText: invoiceNumber })
+        .getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
+      await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
+      await expect(form.locator('fieldset input[required]').last()).toBeEnabled()
+      return
+    }
     await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
     form = page.locator('main form').last()
     await expect(page.getByRole('status').filter({ hasText: /issued/i })).toContainText(/issued|read.only|nicht bearbeitbar|только для чтения|salt okunur|tylko do odczytu|lecture seule/i)

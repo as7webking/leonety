@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Download, Edit, EyeOff, FileText, PackagePlus, Printer, Trash2, Undo2 } from 'lucide-react'
+import { Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
@@ -160,6 +160,8 @@ interface InvoiceItem {
 }
 
 interface InvoiceRecord {
+  updated_at: string
+  manageable?: boolean
   id: string
   company_id: string
   client_id: string | null
@@ -506,7 +508,11 @@ function WorkspaceInvoices() {
   const [loadedInvoiceWorkspace, setLoadedInvoiceWorkspace] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editingInvoice, setEditingInvoice] = useState<InvoiceRecord | null>(null)
-  const isFinalizedInvoice = Boolean(editingInvoice && isInvoiceFinalized(editingInvoice))
+  const addons = useWorkspaceAddons()
+  const cashInactive = addons.workspaceId === currentCompany?.id && !addons.loading && !addons.error
+    && !addons.activations.some(item => item.addonId === 'kassenbuch-de' && item.enabled)
+  const revising = Boolean(editingInvoice?.manageable && cashInactive)
+  const isFinalizedInvoice = Boolean(editingInvoice && isInvoiceFinalized(editingInvoice) && !revising)
   const isExistingPaidInvoice = Boolean(isFinalizedInvoice && editingInvoice?.status === 'paid')
   const [printingInvoice, setPrintingInvoice] = useState<InvoiceRecord | null>(null)
   const [combinedPrintInvoices, setCombinedPrintInvoices] = useState<InvoiceRecord[]>([])
@@ -517,36 +523,6 @@ function WorkspaceInvoices() {
   const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>('all')
   const [deleteInvoice, setDeleteInvoice] = useState<InvoiceRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const addons = useWorkspaceAddons()
-  const cashInactive = addons.workspaceId === currentCompany?.id && !addons.loading && !addons.error
-    && !addons.activations.some(item => item.addonId === 'kassenbuch-de' && item.enabled && item.available)
-  const hiddenKey = userId && currentCompany ? 'leonety:hidden-invoices:' + userId + ':' + currentCompany.id : null
-  const [hidden, setHidden] = useState<{ key: string; ids: string[] } | null>(null)
-  const [showHidden, setShowHidden] = useState(false)
-  useEffect(() => {
-    setShowHidden(false)
-    if (!hiddenKey) return
-    try {
-      const ids: unknown = JSON.parse(localStorage.getItem(hiddenKey) ?? '[]')
-      setHidden({ key: hiddenKey, ids: Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [] })
-    } catch {
-      setHidden(null)
-    }
-  }, [hiddenKey])
-
-  const hiddenIds = useMemo(() => new Set(hidden?.key === hiddenKey ? hidden?.ids : []), [hidden, hiddenKey])
-  const changeVisibility = (id: string) => {
-    if (!hiddenKey || hidden?.key !== hiddenKey) return
-    const ids = hiddenIds.has(id) ? hidden.ids.filter(value => value !== id) : [...hidden.ids, id]
-    try {
-      localStorage.setItem(hiddenKey, JSON.stringify(ids))
-      setHidden({ key: hiddenKey, ids })
-      setSelectedInvoiceIds(new Set())
-      if (!ids.length) setShowHidden(false)
-    } catch {
-      reportStorageUnavailable()
-    }
-  }
   const [sourceContractId, setSourceContractId] = useState('')
   const [sourceContractClientId, setSourceContractClientId] = useState('')
   const [prefilledContractId, setPrefilledContractId] = useState('')
@@ -598,11 +574,10 @@ function WorkspaceInvoices() {
   })
 
   const filteredInvoices = useMemo(() => filterInvoicesForClient(invoices, requestedClientId).filter((invoice) => {
-    if (hiddenIds.has(invoice.id) !== showHidden) return false
     if (statusFilter === 'all') return true
     if (statusFilter === 'unpaid') return invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'overdue'
     return invoice.status === statusFilter
-  }), [invoices, requestedClientId, statusFilter, hiddenIds, showHidden])
+  }), [invoices, requestedClientId, statusFilter])
   const applySavedInvoiceView = useCallback((view: InvoiceTableViewState) => {
     setStatusFilter(view.statusFilter)
     setSelectedInvoiceIds(new Set())
@@ -1186,9 +1161,12 @@ function WorkspaceInvoices() {
       if (clientRes.error) throw clientRes.error
       if (productRes.error && !['42P01', 'PGRST205'].includes(productRes.error.code ?? '')) throw productRes.error
 
+      const eligibility = await supabase.rpc('manageable_invoice_ids', { p_company: currentCompany.id })
+      const manageable = new Set<string>(eligibility.error ? [] : eligibility.data ?? [])
       setLoadedInvoiceWorkspace(currentCompany.id)
       setInvoices(((invoiceRes.data ?? []) as InvoiceRecord[]).map((invoice) => ({
         ...invoice,
+        manageable: manageable.has(invoice.id),
         clients: invoice.clients
           ? {
             ...invoice.clients,
@@ -1389,7 +1367,7 @@ function WorkspaceInvoices() {
       ? invoice.invoice_items
       : [newItem(getTaxRate('DE', 'standard'))]
     setEditingInvoice(invoice)
-    setOverrides(invoice.status === 'draft' && invoice.seller_snapshot?.draftSender
+    setOverrides((invoice.status === 'draft' || invoice.manageable) && invoice.seller_snapshot?.draftSender
       ? invoiceParties(invoice.seller_snapshot.draftSender, invoice.buyer_snapshot?.draftBuyer) : null)
     setInvoiceLocalDraftId(null)
     setInvoiceDraftWorkspaceId(null)
@@ -1708,7 +1686,7 @@ function WorkspaceInvoices() {
     const captureDocumentSnapshot = formData.status !== 'draft'
       && !editingInvoice?.document_snapshot
       && (!editingInvoice || editingInvoice.status === 'draft')
-    if (captureDocumentSnapshot) {
+    if (captureDocumentSnapshot || revising) {
       const snapshotModel = createInvoiceDocumentModel({
         id: editingInvoice?.id ?? 'new-invoice',
         invoice_number: formData.invoice_number.trim(),
@@ -1761,6 +1739,17 @@ function WorkspaceInvoices() {
       let invoiceItemsAlreadySaved = false
       let invoiceAlreadyFinalized = isFinalizedInvoice
       const saveInvoiceRecord = async (payloadToSave: Record<string, unknown>) => {
+        if (editingInvoice && revising) {
+          const { error } = await supabase.rpc('manage_saved_invoice', {
+            p_company: currentCompany.id, p_id: editingInvoice.id, p_updated: editingInvoice.updated_at,
+            p_action: 'update', p_invoice: invoicePayload,
+            p_items: totals.items.map(item => ({
+              description: item.description.trim(), quantity: item.quantity, unit_price: item.unit_price,
+              tax_rate: item.tax_rate, line_total: item.line_total, unit: item.unit?.trim() || null,
+            })),
+          })
+          return { invoiceId: editingInvoice.id, error, alreadyFinalized: true }
+        }
         if (editingInvoice) {
           let updateQuery = supabase
             .from('invoices')
@@ -2026,10 +2015,14 @@ function WorkspaceInvoices() {
   }
 
   const handleDelete = async (invoice: InvoiceRecord) => {
-    if (deleting || !currentCompany || invoice.company_id !== currentCompany.id || !canDeleteInvoice(invoice)) return
+    if (deleting || !currentCompany || invoice.company_id !== currentCompany.id) return
+    const saved = invoice.manageable && cashInactive
+    if (!saved && !canDeleteInvoice(invoice)) return
     setDeleting(true)
     try {
-      const { data, error } = await supabase.from('invoices')
+      const { data, error } = saved ? await supabase.rpc('manage_saved_invoice', {
+        p_company: currentCompany.id, p_id: invoice.id, p_updated: invoice.updated_at, p_action: 'delete',
+      }) : await supabase.from('invoices')
         .delete()
         .eq('id', invoice.id)
         .eq('company_id', currentCompany.id)
@@ -2038,20 +2031,20 @@ function WorkspaceInvoices() {
         .is('issued_at', null)
         .select('id').maybeSingle()
       if (error || !data) throw new Error()
-      setMessage(t('invoices.draftDeleted'))
+      setMessage(t(saved ? 'invoices.savedDeleted' : 'invoices.draftDeleted'))
       if (editingInvoice?.id === invoice.id) resetForm()
       await loadInvoices()
     } catch {
-      setErrorMessage(t('invoices.draftDeleteFailed'))
+      setErrorMessage(t(saved ? 'invoices.savedDeleteFailed' : 'invoices.draftDeleteFailed'))
     } finally {
       setDeleteInvoice(null)
       setDeleting(false)
     }
   }
 
-  const exportFiles = async (rows: InvoiceRecord[], format: 'pdf' | 'docx') => {
+  const exportFiles = async (rows: InvoiceRecord[], format: 'pdf' | 'docx' | 'fixed' | 'print') => {
     if (exporting || !rows.length || !currentCompany || rows.some(row => row.company_id !== currentCompany.id)) return
-    if (!confirmLegacyPresentation(rows)) return
+    if (format !== 'print' && !confirmLegacyPresentation(rows)) return
     setExporting(true)
     setErrorMessage('')
     try {
@@ -2065,8 +2058,8 @@ function WorkspaceInvoices() {
     }
   }
 
-  const downloadButtons = (rows: InvoiceRecord[]) => (['pdf', 'docx'] as const).map(format => {
-    const label = format === 'pdf' ? 'PDF' : 'Word'
+  const downloadButtons = (rows: InvoiceRecord[]) => (['pdf', 'docx', 'fixed'] as const).map(format => {
+    const label = format === 'pdf' ? 'PDF' : format === 'fixed' ? 'Word 1:1' : 'Word'
     return <Button key={format} type="button" variant="outline" size="sm" disabled={exporting || refreshing}
       title={t('common.download') + ' ' + label} onClick={() => void exportFiles(rows, format)}>
       <Download className="h-4 w-4" />{label}
@@ -2173,6 +2166,10 @@ function WorkspaceInvoices() {
         </label>
         <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">
           <Button type="button" variant="outline" onClick={cancelPrintSetup}>{t('common.cancel')}</Button>
+          <Button type="button" variant="outline" disabled={exporting} onClick={() => {
+            setPrintTemplateDialogOpen(false)
+            void exportFiles(printingInvoice ? [printingInvoice] : combinedPrintInvoices, 'print')
+          }}><Printer className="h-4 w-4" />PDF 1:1</Button>
           <Button type="button" onClick={runPrint}><Printer className="h-4 w-4" />{t('invoices.print')}</Button>
         </div>
       </section>
@@ -2372,7 +2369,7 @@ function WorkspaceInvoices() {
                     : <AppSelect
                       value={formData.status}
                       onChange={(value) => setFormData({ ...formData, status: value as InvoiceStatus })}
-                      options={(isFinalizedInvoice ? visibleInvoiceStatuses : ['draft' as const, ...visibleInvoiceStatuses]).map((status) => ({ value: status, label: formatInvoiceStatus(status, t) }))}
+                      options={(isFinalizedInvoice || revising ? visibleInvoiceStatuses : ['draft' as const, ...visibleInvoiceStatuses]).map((status) => ({ value: status, label: formatInvoiceStatus(status, t) }))}
                     />}
                 </label>
                 <label className="space-y-1">
@@ -2737,14 +2734,6 @@ function WorkspaceInvoices() {
                   </span>
                   {t('invoices.selectVisible')}
                 </label>
-                {hiddenIds.size > 0 && <Button type="button" size="sm" variant="outline" aria-pressed={showHidden}
-                  onClick={() => {
-                    setSelectedInvoiceIds(new Set())
-                    setStatusFilter('all')
-                    setShowHidden(!showHidden)
-                  }}>
-                  <EyeOff className="h-4 w-4" />{showHidden ? t('invoices.filterAll') : t('invoices.hiddenHere')}
-                </Button>}
                 <Button type="button" variant="outline" size="sm" onClick={selectAllMatching} disabled={filteredInvoices.length === 0}>
                   {t('invoices.selectAllMatching')}
                 </Button>
@@ -2807,18 +2796,10 @@ function WorkspaceInvoices() {
                       {downloadingElectronicInvoiceId === invoice.id ? t('common.loading') : t('common.download')}
                     </Button>
                   )}
-                  {showHidden ? (
-                    <Button type="button" variant="outline" size="sm" onClick={() => changeVisibility(invoice.id)}>
-                      <Undo2 className="h-4 w-4" />{t('invoices.restore')}
-                    </Button>
-                  ) : canDeleteInvoice(invoice) ? (
+                  {(canDeleteInvoice(invoice) || (cashInactive && invoice.manageable)) && (
                     <Button type="button" variant="outline" size="sm" onClick={() => setDeleteInvoice(invoice)}>
                       <Trash2 className="h-4 w-4" />
                       {t('common.delete')}
-                    </Button>
-                  ) : cashInactive && hidden?.key === hiddenKey && (
-                    <Button type="button" variant="outline" size="sm" title={t('invoices.hiddenHere')} onClick={() => changeVisibility(invoice.id)}>
-                      <EyeOff className="h-4 w-4" />{t('invoices.removeFromList')}
                     </Button>
                   )}
                 </div>
@@ -2832,7 +2813,7 @@ function WorkspaceInvoices() {
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
             <h2 className="text-lg font-semibold text-slate-950">{t('common.confirmDelete')}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              {deleteInvoice.invoice_number} · {t('invoices.confirmDraftDelete')}
+              {deleteInvoice.invoice_number} · {t(deleteInvoice.manageable ? 'invoices.confirmSavedDelete' : 'invoices.confirmDraftDelete')}
             </p>
             <div className="mt-5 flex flex-col justify-end gap-2 sm:flex-row">
               <Button type="button" variant="outline" onClick={() => setDeleteInvoice(null)}>
