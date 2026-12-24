@@ -34,6 +34,7 @@
     "mailparser": "^3.9.38",
     "next": "^16.2.6",
     "nodemailer": "^10.1.0",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "react": "19.2.4",
     "react-dom": "19.2.4",

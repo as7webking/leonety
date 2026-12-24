@@ -152,12 +152,90 @@ async function word(documents: Block[][]) {
   }))
 }
 
-export async function downloadInvoices(models: InvoiceDocumentModel[], format: 'pdf' | 'docx',
+async function* renderedPages(blob: Blob) {
+  const pdfjs = await import('pdfjs-dist')
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href
+  const task = pdfjs.getDocument({ data: await blob.arrayBuffer(), useWorkerFetch: false })
+  try {
+    const source = await task.promise
+    for (let n = 1; n <= source.numPages; n++) {
+      const sheet = await source.getPage(n)
+      const viewport = sheet.getViewport({ scale: 2.5 })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.ceil(viewport.width)
+      canvas.height = Math.ceil(viewport.height)
+      await sheet.render({ canvas, viewport }).promise
+      const image = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(value => value ? resolve(value) : reject(new Error('Page encoding failed')), 'image/png'))
+      canvas.width = canvas.height = 0
+      sheet.cleanup()
+      yield image
+    }
+  } finally {
+    await task.destroy()
+  }
+}
+
+// Anchor each rendered PDF page to the Word sheet, independent of installed fonts.
+async function fixedWord(blob: Blob) {
+  const { Document, Paragraph, ImageRun, Packer } = await import('docx')
+  const children = []
+  for await (const image of renderedPages(blob)) {
+      children.push(new Paragraph({ pageBreakBefore: children.length > 0, children: [new ImageRun({
+        type: 'png', data: await image.arrayBuffer(),
+        transformation: { width: page.width * 4 / 3, height: page.height * 4 / 3 },
+        floating: {
+          horizontalPosition: { relative: 'page', offset: 0 },
+          verticalPosition: { relative: 'page', offset: 0 },
+          behindDocument: true,
+        },
+      })] }))
+  }
+  return Packer.toBlob(new Document({ sections: [{ children, properties: {
+    page: { size: { width: Math.round(page.width * 20), height: Math.round(page.height * 20) } },
+  } }] }))
+}
+
+async function printPages(blob: Blob) {
+  const frame = document.createElement('iframe')
+  frame.style.cssText = 'position:fixed;left:-10000px;width:210mm;height:297mm;border:0'
+  frame.setAttribute('aria-hidden', 'true')
+  document.body.append(frame)
+  const urls: string[] = []
+  const cleanup = () => {
+    frame.remove()
+    urls.forEach(url => URL.revokeObjectURL(url))
+  }
+  try {
+    const doc = frame.contentDocument!
+    const css = doc.createElement('style')
+    css.textContent = '@page{size:A4;margin:0}body{margin:0}img{display:block;width:210mm;height:296.9mm}img+img{break-before:page}'
+    doc.head.append(css)
+    for await (const image of renderedPages(blob)) {
+      const img = doc.createElement('img')
+      img.src = URL.createObjectURL(image)
+      urls.push(img.src)
+      doc.body.append(img)
+      await img.decode()
+    }
+    frame.contentWindow!.addEventListener('afterprint', cleanup, { once: true })
+    frame.contentWindow!.print()
+    setTimeout(cleanup, 300000)
+  } catch (error) {
+    cleanup()
+    throw error
+  }
+}
+
+export async function downloadInvoices(models: InvoiceDocumentModel[], format: 'pdf' | 'docx' | 'fixed' | 'print',
   locale: string, t: Translate, position: CurrencySymbolPosition) {
   const documents = models.map(model => invoiceBlocks(model, locale, t, position))
-  const blob = await (format === 'pdf' ? pdf(documents) : word(documents))
+  if (format === 'print') return printPages(await pdf(documents))
+  const blob = format === 'docx' ? await word(documents)
+    : format === 'fixed' ? await fixedWord(await pdf(documents)) : await pdf(documents)
   const link = document.createElement('a')
-  link.download = (models.length === 1 ? 'Invoice-' + models[0].invoiceNumber.replace(/[^\p{L}\p{N}_.-]/gu, '_') : 'Invoices') + '.' + format
+  link.download = (models.length === 1 ? 'Invoice-' + models[0].invoiceNumber.replace(/[^\p{L}\p{N}_.-]/gu, '_') : 'Invoices')
+    + (format === 'fixed' ? '-1-1.docx' : '.' + format)
   link.href = URL.createObjectURL(blob)
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60000)
