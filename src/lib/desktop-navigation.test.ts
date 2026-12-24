@@ -33,24 +33,23 @@ test('selects exactly one deepest matching item for representative application r
 })
 
 test('desktop and mobile navigation share exclusive active styling with distinct hover/focus states', () => {
-  const desktop = readFileSync(new URL('../components/app-shell/desktop-navigation-link.tsx', import.meta.url), 'utf8')
+  const desktop = readFileSync(new URL('../components/app-shell/navigation-list.tsx', import.meta.url), 'utf8')
   const mobile = readFileSync(new URL('../components/app-shell/mobile-drawer-client.tsx', import.meta.url), 'utf8')
   const sidebar = readFileSync(new URL('../components/app-shell/app-sidebar.tsx', import.meta.url), 'utf8')
   const navigationHook = readFileSync(new URL('../components/app-shell/use-app-navigation.ts', import.meta.url), 'utf8')
 
-  assert.match(sidebar, /useAppNavigation\(\)/)
+  assert.match(sidebar, /<NavigationList/)
+  assert.match(desktop, /useAppNavigation\(\)/)
   assert.match(desktop, /activeHref === href/)
   assert.match(desktop, /aria-current=\{active \? 'page' : undefined\}/)
   assert.match(desktop, /bg-blue-50 text-blue-700[\s\S]*text-slate-700 hover:bg-slate-100/)
-  assert.match(desktop, /focus-visible:ring-slate-900/)
-  assert.match(mobile, /useAppNavigation\(\)/)
+  assert.match(mobile, /<NavigationList onNavigate=\{closeDrawer\}/)
   assert.match(navigationHook, /getActiveNavigationHref\(pathname, items\)/)
   assert.match(navigationHook, /getEnabledAddonNavigationItems\(enabledAddonIds, builtInAddonRegistry, availableAddonIds\)/)
-  assert.equal((mobile.match(/aria-current=\{activeHref === item\.href \? 'page' : undefined\}/g) ?? []).length, 3)
-  assert.match(mobile, /bg-blue-50 text-blue-700[\s\S]*text-slate-700 hover:bg-slate-100/)
-  assert.match(mobile, /focus-visible:ring-slate-900/)
-  assert.match(sidebar, /min-h-0 flex-1 overflow-y-auto/)
-  assert.match(sidebar, /pb-\[calc\(var\(--app-footer-content-height\)\+env\(safe-area-inset-bottom\)\)\]/)
+  assert.match(desktop, /min-h-0 flex-1 overflow-y-auto/)
+  assert.match(sidebar, /w-60/)
+  const css = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8')
+  assert.match(css, /\[data-app-shell\].*:focus-visible/)
 })
 
 test('places a dropdown directly below its trigger when space is available', () => {

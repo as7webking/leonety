@@ -384,7 +384,8 @@ export function AppSearch({ commandLauncher = false }: { commandLauncher?: boole
           }}
           onKeyDown={handleKeyDown}
           onFocus={() => setOpen(true)}
-          placeholder={t('search.placeholder')}
+          placeholder={commandLauncher ? t('common.search') : t('search.placeholder')}
+          title={t('search.placeholder')}
           className="w-full min-w-0 rounded-md border bg-background py-2 pl-9 pr-20 text-sm"
         />
         <button type="button" onClick={openCommand} className="absolute right-2 top-1/2 -translate-y-1/2 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] text-slate-500 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" aria-label={t('search.openQuickActions')}>{t('search.shortcut')}</button>

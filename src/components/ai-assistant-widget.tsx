@@ -6,6 +6,7 @@ import { Bot, Edit3, LifeBuoy, Plus, RefreshCcw, Send, Trash2, X } from 'lucide-
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
 import { Button } from '@/components/ui/button'
+import { trapFocusWithin } from '@/lib/dialog-focus'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
 import {
   isRetryingLastUserMessage,
@@ -40,6 +41,17 @@ function makeChat(title = 'assistant.newChatTitle'): ChatSession {
   }
 }
 
+export function AssistantLauncher() {
+  const { t } = useI18n()
+  return (
+    <Button size="icon" type="button" className="h-11 w-11 shrink-0 rounded-lg xl:h-10 xl:w-10 [&_svg]:size-5"
+      aria-haspopup="dialog" aria-label={t('assistant.button')} title={t('assistant.button')}
+      onClick={event => window.dispatchEvent(new CustomEvent('leonety:open-assistant', { detail: event.currentTarget }))}>
+      <LifeBuoy aria-hidden="true" />
+    </Button>
+  )
+}
+
 export function AiAssistantWidget() {
   const pathname = usePathname()
   const { currentCompany } = useCompany()
@@ -68,6 +80,24 @@ export function AiAssistantWidget() {
   const messages = activeChat?.messages ?? []
   const chatReady = Boolean(scopeLoaded && activeChat)
   useBodyScrollLock(open)
+  const dialog = useRef<HTMLElement>(null)
+  const launcher = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const show = (event: Event) => {
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return
+      launcher.current = (event as CustomEvent<HTMLElement>).detail
+      setOpen(true)
+    }
+    window.addEventListener('leonety:open-assistant', show)
+    return () => window.removeEventListener('leonety:open-assistant', show)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    dialog.current?.querySelector('button')?.focus()
+    return () => launcher.current?.focus()
+  }, [open])
 
   const suggestedQuestions = useMemo(() => [
     t('assistant.suggestion.expense'),
@@ -287,12 +317,17 @@ export function AiAssistantWidget() {
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-[80] bg-slate-950/35 print:hidden sm:pointer-events-none sm:bg-transparent">
+        <div className="fixed inset-0 z-[80] bg-slate-950/35 print:hidden" onClick={event => { if (event.target === event.currentTarget) setOpen(false) }}>
         <section
+          ref={dialog}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && !renamingChatId) setOpen(false)
+            if (event.key === 'Tab') trapFocusWithin(event.currentTarget, event)
+          }}
           role="dialog"
           aria-modal="true"
           aria-label={t('assistant.title')}
-          className="absolute inset-0 flex h-dvh min-h-0 w-full max-w-full flex-col overflow-hidden bg-white shadow-2xl sm:pointer-events-auto sm:inset-auto sm:bottom-[calc(var(--app-footer-content-height)+1rem+env(safe-area-inset-bottom))] sm:right-[max(1.25rem,env(safe-area-inset-right))] sm:h-[min(38rem,calc(100dvh-6rem))] sm:w-[calc(100%-2.5rem)] sm:max-w-[44rem] sm:rounded-xl sm:border sm:border-slate-200"
+          className="absolute inset-0 flex h-dvh min-h-0 w-full max-w-full flex-col overflow-hidden bg-white shadow-2xl sm:pointer-events-auto sm:inset-auto sm:bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:right-[max(1rem,env(safe-area-inset-right))] sm:h-[min(38rem,calc(100dvh-6rem))] sm:w-[calc(100%-2.5rem)] sm:max-w-[44rem] sm:rounded-xl sm:border sm:border-slate-200"
         >
           <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-4">
             <div className="min-w-0">
@@ -449,16 +484,6 @@ export function AiAssistantWidget() {
         </div>
       )}
 
-      <Button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        className={`fixed bottom-[calc(var(--app-footer-content-height)+0.75rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[60] h-12 min-w-0 max-w-[calc(100%-2rem)] rounded-xl px-4 shadow-lg print:hidden ${open ? 'hidden sm:inline-flex' : ''}`}
-        aria-label={t('assistant.button')}
-        title={t('assistant.button')}
-      >
-        <LifeBuoy className="h-4 w-4" />
-        <span className="min-w-0 truncate">{t('assistant.button')}</span>
-      </Button>
     </>
   )
 }

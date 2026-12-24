@@ -85,7 +85,6 @@
 }
 
 :root {
-  --app-footer-content-height: 3.5rem;
   --background: 0 0% 100%;
   --foreground: 222.2 84% 4.9%;
   --card: 0 0% 100%;
@@ -107,10 +106,9 @@
   --ring: 221.2 83.2% 53.3%;
 }
 
-@media (min-width: 640px) {
-  :root {
-    --app-footer-content-height: 3rem;
-  }
+[data-app-shell] :is(aside, header) :is(a, button, input):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
 }
 
 .dark {
@@ -204,7 +202,7 @@ button, a, [role="button"] {
 }
 
 body:has([data-app-shell]) [data-pwa-installer] {
-  bottom: calc(var(--app-footer-content-height) + 1rem + env(safe-area-inset-bottom));
+  bottom: calc(1rem + env(safe-area-inset-bottom));
 }
 
 /* Better scrolling performance */

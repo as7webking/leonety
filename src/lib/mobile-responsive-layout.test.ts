@@ -49,18 +49,16 @@ test('employee, notification, and shift controls intentionally use one column on
 
 test('assistant launcher stays within the safe viewport without widening the document', () => {
   assert.match(assistantSource, /right-\[max\(1rem,env\(safe-area-inset-right\)\)\]/)
-  assert.match(assistantSource, /min-w-0 max-w-\[calc\(100%-2rem\)\]/)
-  assert.match(assistantSource, /<span className="min-w-0 truncate">/)
+  const launcher = assistantSource.split('export function AssistantLauncher')[1].split('export function AiAssistantWidget')[0]
+  assert.doesNotMatch(launcher, /fixed|absolute/)
+  assert.match(launcher, /aria-haspopup="dialog"/)
   assert.doesNotMatch(assistantSource, /100vw/)
 })
 
-test('authenticated fixed footer reserves content space and clears assistant controls', () => {
-  assert.match(footerSource, /data-app-fixed-footer/)
-  assert.match(footerSource, /h-\[calc\(var\(--app-footer-content-height\)\+env\(safe-area-inset-bottom\)\)\]/)
-  assert.match(shellSource, /pb-\[calc\(var\(--app-footer-content-height\)\+env\(safe-area-inset-bottom\)\)\]/)
-  assert.match(assistantSource, /bottom-\[calc\(var\(--app-footer-content-height\)\+0\.75rem\+env\(safe-area-inset-bottom\)\)\]/)
-  assert.match(globalCss, /--app-footer-content-height:\s*3\.5rem/)
-  assert.match(globalCss, /--app-footer-content-height:\s*3rem/)
+test('authenticated legal footer follows content without covering controls', () => {
+  assert.match(footerSource, /data-app-footer/)
+  assert.doesNotMatch(footerSource, /data-app-fixed-footer/)
+  assert.doesNotMatch(shellSource + assistantSource + globalCss, /--app-footer-content-height/)
   assert.match(globalCss, /body:has\(\[data-app-shell\]\) \[data-pwa-installer\]/)
   assert.match(footerSource, /isAppPage/)
 })
