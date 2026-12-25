@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Info } from 'lucide-react'
+import { Info, TriangleAlert } from 'lucide-react'
 import { useI18n } from '@/contexts/i18n-context'
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
 import { normalizeCurrencyCode } from '@/lib/currency'
@@ -62,7 +62,12 @@ export function FinanceFx({ record, market, locale }: {
   const from = normalizeCurrencyCode(record.currency)
   const saved = normalizeCurrencyCode(record.workspace_currency ?? market.to)
   const original = format(Number(record.amount), from, locale)
-  if (from === market.to && from === saved) return null
+  const amount = (
+    <div className="min-w-0 max-w-full overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums text-slate-950">
+      {original}
+    </div>
+  )
+  if (from === market.to && from === saved) return amount
   const historical = from !== saved && record.workspace_amount != null && Number.isFinite(Number(record.workspace_amount))
     ? format(Number(record.workspace_amount), saved, locale) : null
   const latest = market.quotes[from + ':' + market.to]
@@ -77,13 +82,18 @@ export function FinanceFx({ record, market, locale }: {
   const status = historical ? t('finance.booked') : indicative
     ? t(latest?.stale ? 'finance.stale' : 'finance.indicative') : t('currencySnapshot.noSnapshotShort')
   const label = t('finance.fxDetails') + ': ' + original
+  const missing = historical === null && from !== saved
+  const hint = missing ? label + ' · ' + t('currencySnapshot.noSnapshot') : label
   return (
     <>
-      <button ref={trigger} type="button" popoverTarget={id} aria-controls={id} title={label}
-        aria-label={label + ' · ' + status + ' ' + (historical ?? indicative ?? '')}
+      {amount}
+      <button ref={trigger} type="button" popoverTarget={id} aria-controls={id} title={hint}
+        aria-label={hint + ' · ' + status + ' ' + (historical ?? indicative ?? '')}
         className="flex min-h-8 max-w-full items-center justify-end gap-1 text-right text-xs leading-4 text-slate-600 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600 lg:min-h-6">
         <span className="min-w-0 [overflow-wrap:anywhere]">{status} {historical ?? indicative}</span>
-        <Info size={15} className="shrink-0 text-blue-700" aria-hidden="true" />
+        {missing
+          ? <TriangleAlert size={15} className="shrink-0 text-amber-800" aria-hidden="true" />
+          : <Info size={15} className="shrink-0 text-blue-700" aria-hidden="true" />}
       </button>
       <div id={id} popover="auto" role="group" aria-label={label}
         className="fixed inset-auto m-0 max-h-[85dvh] w-80 max-w-[94vw] space-y-3 overflow-auto rounded-md border border-slate-200 bg-white p-4 text-left text-xs leading-5 text-slate-600 shadow-lg [overflow-wrap:anywhere]"
@@ -95,13 +105,13 @@ export function FinanceFx({ record, market, locale }: {
           panel.style.top = Math.max(8, rect.bottom + panel.offsetHeight + 8 < innerHeight ? rect.bottom + 4 : rect.top - panel.offsetHeight - 4) + 'px'
         }}>
         <strong className="block text-sm text-slate-950">{t('currencySnapshot.originalAmount')}: {original}</strong>
-        <div>
+        {from !== saved && <div>
           <strong className="text-slate-900">{t('finance.booked')} {historical}</strong>
           {historical ? <>
             <p>{rate(record.exchange_rate, record.exchange_rate_source, record.exchange_rate_date, saved)}</p>
             {retrieved(record.exchange_rate_at)}
           </> : <p role="note">{t('currencySnapshot.noSnapshot')}</p>}
-        </div>
+        </div>}
         {from !== market.to && <div className="border-t pt-2">
           <strong className="text-slate-900">{t('finance.indicative')} {indicative}</strong>
           {quote ? <>

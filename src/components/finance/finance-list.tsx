@@ -218,14 +218,13 @@ interface FinanceListRowProps {
   category?: ReactNode
   date: ReactNode
   amount: ReactNode
-  amountDetail?: ReactNode
   badge?: ReactNode
   selection?: ReactNode
   actions?: ReactNode
   className?: string
 }
 
-export function FinanceListRow({ title, description, category, date, amount, amountDetail, badge, selection, actions, className }: FinanceListRowProps) {
+export function FinanceListRow({ title, description, category, date, amount, badge, selection, actions, className }: FinanceListRowProps) {
 
   return (
     <article className={cn('finance-list-grid min-h-14 min-w-0 gap-y-1 px-3 py-2 text-sm hover:bg-slate-50 has-[:checked]:bg-blue-50/60 lg:px-4 lg:py-1.5', selection ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', className)}>
@@ -241,10 +240,7 @@ export function FinanceListRow({ title, description, category, date, amount, amo
       <div className="min-w-0 text-slate-600 [overflow-wrap:anywhere]">{category}</div>
       <div className="tabular-nums text-slate-600">{date}</div>
       <div className="grid min-w-0 max-w-full grid-cols-1 gap-y-1 text-right">
-        <div className="min-w-0 max-w-full overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums text-slate-950">
-          {amount}
-        </div>
-        {amountDetail}
+        {amount}
       </div>
       <div className={cn('flex min-w-0 flex-wrap items-center justify-start gap-2 lg:flex-nowrap lg:justify-center', !selection && 'finance-list-actions-without-selection')}>{actions}</div>
       {selection && <div className="flex min-h-10 items-center justify-start lg:justify-center">{selection}</div>}

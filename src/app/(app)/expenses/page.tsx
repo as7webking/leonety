@@ -991,8 +991,7 @@ export default function ExpensesPage() {
                 description={expense.title ? expense.description : undefined}
                 category={formatCategoryLabel(expense.category, t)}
                 date={new Date(`${expense.date}T00:00:00`).toLocaleDateString(intlLocale)}
-                amount={formatCurrency(Number(expense.amount), normalizeCurrencyCode(expense.currency), intlLocale)}
-                amountDetail={<FinanceFx record={expense} market={market} locale={intlLocale} />}
+                amount={<FinanceFx record={expense} market={market} locale={intlLocale} />}
                 actions={<FinanceRowActions title={expense.title || expense.description} onEdit={() => handleEdit(expense)}
                   onDuplicate={() => void handleDuplicate(expense)} onDelete={() => setDeleteId(expense.id)} transactions />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedExpenseIdSet.has(expense.id)} onChange={(event) => toggleExpenseSelection(expense.id, event.target.checked)} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('transactions.select')} {expense.title || expense.description}</span></label>}

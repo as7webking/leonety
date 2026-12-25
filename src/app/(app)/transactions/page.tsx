@@ -1822,8 +1822,7 @@ export default function TransactionsPage() {
                 badge={<span title={isIncome ? t('income.title') : t('expenses.title')} className={`inline-flex shrink-0 items-center py-0.5 ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}><Icon className="h-4 w-4" /><span className="sr-only">{isIncome ? t('income.title') : t('expenses.title')}</span></span>}
                 category={formatCategoryLabel(transaction.category, t)}
                 date={new Date(`${transaction.date}T00:00:00`).toLocaleDateString(intlLocale)}
-                amount={formatCurrency(Number(transaction.amount), normalizeCurrencyCode(transaction.currency), intlLocale)}
-                amountDetail={<FinanceFx record={transaction} market={market} locale={intlLocale} />}
+                amount={<FinanceFx record={transaction} market={market} locale={intlLocale} />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedTransactionSet.has(getSelectionKey(transaction))} onChange={(event) => { const key = getSelectionKey(transaction); setSelectedTransactions((current) => event.target.checked ? [...new Set([...current, key])] : current.filter((value) => value !== key)) }} aria-label={`${t('transactions.select')} ${transaction.title || transaction.description || transaction.date}`} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /></label>}
                 actions={<Button size="icon" variant="outline" onClick={() => handleCopyTransaction(transaction)} aria-label={`${t('common.copy')} ${transaction.title || transaction.description || transaction.date}`} title={t('common.copy')}><Copy className="h-4 w-4" /></Button>}
               />

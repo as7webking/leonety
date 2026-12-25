@@ -1102,8 +1102,7 @@ export default function IncomePage() {
                 description={income.title ? income.description : undefined}
                 category={formatCategoryLabel(income.category, t)}
                 date={new Date(`${income.date}T00:00:00`).toLocaleDateString(intlLocale)}
-                amount={formatCurrency(Number(income.amount), normalizeCurrencyCode(income.currency), intlLocale)}
-                amountDetail={<FinanceFx record={income} market={market} locale={intlLocale} />}
+                amount={<FinanceFx record={income} market={market} locale={intlLocale} />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedIncomeIdSet.has(income.id)} onChange={(event) => toggleIncomeSelection(income.id, event.target.checked)} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('income.bulkSelectRow').replace('{title}', income.title || income.description)}</span></label>}
                 actions={<FinanceRowActions title={income.title || income.description} onEdit={() => handleEdit(income)}
                   onDuplicate={() => void handleDuplicate(income)} onDelete={() => setDeleteId(income.id)} />}
