@@ -13,7 +13,7 @@ test('mobile finance rows give amount and conversion metadata a full-width row',
   assert.match(css, /\.finance-list-grid\s*{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) max-content/)
   assert.match(css, /\.finance-list-grid > :nth-child\(4\)\s*{\s*grid-column:\s*1 \/ 3;\s*grid-row:\s*3/)
   assert.match(financeList, /grid min-w-0 max-w-full grid-cols-1 gap-y-1 text-right/)
-  assert.match(financeList, /\{amountDetail\}/)
+  assert.match(financeList, /\{amount\}/)
   assert.doesNotMatch(financeList, /bg-amber-50/)
 })
 

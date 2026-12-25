@@ -15,7 +15,7 @@ test('shared finance lists keep Amount, Actions and rightmost Select in the agre
   assert.ok(header.indexOf('{amountLabel}') < header.indexOf('{actionsLabel}'))
   assert.ok(header.indexOf('{actionsLabel}') < header.indexOf('selectPage ??'))
   assert.match(financeList, /\{actions\}[\s\S]*?\{selection\}/)
-  assert.match(financeList, /overflow-x-auto whitespace-nowrap font-semibold[\s\S]*?\{amount\}[\s\S]*?\{amountDetail\}[\s\S]*?\{actions\}/)
+  assert.match(financeList, /\{amount\}[\s\S]*?\{actions\}[\s\S]*?\{selection\}/)
   assert.match(globalStyles, /minmax\(14rem, 1\.2fr\) 6rem 44px/)
 })
 

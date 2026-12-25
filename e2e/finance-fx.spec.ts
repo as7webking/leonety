@@ -75,6 +75,8 @@ test('finance shows original, historical and unavailable conversions without cha
       await expect(historical).toContainText('51.25')
       await expect(historical).toContainText('100.00')
       await expect(fx(missing)).toBeVisible()
+      await expect(fx(missing)).toHaveAccessibleName(/No verified historical conversion/)
+      await expect(fx(missing).locator('svg')).toBeVisible()
       expect(requests).toBe(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
       if (info.project.name.includes('iphone')) await rows.first().evaluate(row => row.scrollIntoView({ block: 'center', behavior: 'instant' }))

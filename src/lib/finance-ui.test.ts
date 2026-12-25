@@ -134,7 +134,7 @@ test('income and expense rows constrain conversion details beside action columns
     assert.match(source, /<FinanceFx record=/)
     assert.match(source, /actions=\{<FinanceRowActions[\s\S]*?onDelete=/)
   }
-  assert.match(component, /\{amountDetail\}/)
+  assert.match(component, /\{amount\}/)
   assert.match(component, /lg:flex-nowrap/)
 })
 
@@ -143,8 +143,10 @@ test('conversion status stays separate from the unbroken amount and remains keyb
   const transactions = readFileSync(new URL('../app/(app)/transactions/page.tsx', import.meta.url), 'utf8')
   assert.match(transactions, /<FinanceFx record=/)
   assert.match(component, /grid-cols-1 gap-y-1 text-right/)
-  assert.match(component, /overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums/)
   const fx = readFileSync(new URL('../components/finance/finance-fx.tsx', import.meta.url), 'utf8')
+  assert.match(fx, /overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums/)
+  assert.match(fx, /\{amount\}\s*<button/)
+  assert.doesNotMatch(fx, /bg-(amber|yellow)/)
   assert.match(fx, /type="button" popoverTarget=\{id\}/)
   assert.match(fx, /focus-visible:outline-2/)
   assert.match(fx, /id=\{id\} popover="auto" role="group" aria-label=/)
