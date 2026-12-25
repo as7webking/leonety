@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createClient } from '@supabase/supabase-js'
 
 const email = process.env.E2E_TEST_EMAIL!
 const password = process.env.E2E_TEST_PASSWORD!
@@ -78,7 +79,59 @@ test.describe('synthetic finance workflow', () => {
     }
 
     await signIn()
+    const checkLifecycle = process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION === 'true'
+    const db = createClient(process.env.E2E_SUPABASE_URL!, process.env.E2E_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    let workspaceId = ''
+    const toggle = async (enabled: boolean) => {
+      const response = await page.request.patch('/api/addons', {
+        data: { workspaceId, addonId: 'kassenbuch-de', enabled },
+      })
+      expect(response.status()).toBe(200)
+      const { data } = await db.from('workspace_addon_activations').select('addon_id')
+        .eq('company_id', workspaceId).eq('enabled', true).throwOnError()
+      expect(data).toEqual(enabled ? [{ addon_id: 'kassenbuch-de' }] : [])
+    }
+    const ledger = async () => (await db.from('cash_book_entries').select('*')
+      .eq('company_id', workspaceId).order('id').throwOnError()).data
+    let history: Awaited<ReturnType<typeof ledger>> = []
+    let restore = false
     try {
+      if (checkLifecycle) {
+        expect(email).toBe('synthetic-e2e@example.invalid')
+        expect(process.env.E2E_SUPABASE_URL).toBe('http://127.0.0.1:55321')
+        const { data: { user } } = await db.auth.signInWithPassword({ email, password })
+        const { data: company } = await db.from('companies').select('id').eq('owner_id', user!.id)
+          .eq('name', 'E2E Synthetic Workspace A').single().throwOnError()
+        workspaceId = company.id
+        const { data } = await db.from('workspace_addon_activations').select('enabled')
+          .eq('company_id', workspaceId).eq('addon_id', 'kassenbuch-de').single().throwOnError()
+        expect(data.enabled).toBe(true)
+        const catalog = await page.request.get('/api/addons?workspaceId=' + workspaceId)
+        expect(catalog.ok()).toBe(true)
+        const { activationUsage } = await catalog.json()
+        if (activationUsage.limit === 1) {
+          const { data: other } = await db.from('companies').select('id').eq('owner_id', user!.id)
+            .eq('name', 'E2E Synthetic Workspace B').single().throwOnError()
+          const denied = await page.request.patch('/api/addons', {
+            data: { workspaceId: other.id, addonId: 'kassenbuch-de', enabled: true },
+          })
+          expect(denied.status()).toBe(409)
+          expect(await denied.json()).toEqual({ error: 'addon_activation_limit_reached' })
+        }
+        history = await ledger()
+        expect(history.length).toBeGreaterThan(0)
+        restore = true
+        await toggle(false)
+        expect(await ledger()).toEqual(history)
+        const denied = await page.request.post('/api/kassenbuch/entries', { data: {
+          workspaceId, registerId: crypto.randomUUID(), kind: 'income', amountMinor: 1,
+          description: marker, date: '2026-01-15', idempotencyKey: marker,
+        } })
+        expect(denied.status()).toBe(403)
+        expect(await denied.json()).toEqual({ error: 'addon_disabled' })
+      }
       await createFinanceRecord('/app/income', incomeTitle)
 
       const workspacePicker = page.locator('button[aria-haspopup="listbox"]:visible').first()
@@ -170,7 +223,26 @@ test.describe('synthetic finance workflow', () => {
       await expenseEditForm.locator('button[type="submit"]').click()
       await expect(page.locator('article.finance-list-grid').getByText(editedExpenseTitle, { exact: true })).toBeVisible()
       await deleteFinanceRecord(editedExpenseTitle)
+      if (checkLifecycle) {
+        await page.goto('/app/transactions?txSearch=' + marker)
+        await expect(page.locator('[data-app-shell] > aside')).toContainText('E2E Synthetic Workspace A')
+        await page.getByRole('button', { name: 'Add Transaction', exact: true }).first().click()
+        const form = page.locator('main form').filter({ has: page.locator('input[inputmode=decimal]') })
+        await form.locator('input[inputmode=decimal]').fill('43.21')
+        await form.locator('input:not([type])[placeholder]').fill(incomeTitle)
+        await form.locator('input:not([type])[required]').fill(marker)
+        await form.locator('button[type=submit]').click()
+        await expect(page.locator('article.finance-list-grid').filter({ hasText: incomeTitle })).toContainText('43.21')
+        await page.goto('/app/income')
+        await expect(actionsFor(incomeTitle)).toHaveCount(1)
+        await deleteFinanceRecord(incomeTitle)
+        expect(await ledger()).toEqual(history)
+      }
     } finally {
+      if (restore) {
+        await toggle(true)
+        expect(await ledger()).toEqual(history)
+      }
       await page.goto('/app/income')
       await page.waitForLoadState('networkidle')
       await deleteFinanceRecord(editedIncomeTitle).catch(() => undefined)
