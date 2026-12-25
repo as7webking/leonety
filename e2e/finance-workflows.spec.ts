@@ -180,9 +180,11 @@ test.describe('synthetic finance workflow', () => {
       await dateFilters.nth(1).fill('')
       await expect(page.locator('article.finance-list-grid').getByText(editedIncomeTitle, { exact: true })).toBeVisible()
 
-      const sortControl = page.locator('main button[aria-haspopup="listbox"]').filter({ hasText: /date|datum|дата|tarih|дата|data/i }).first()
-      await sortControl.click()
-      await page.getByRole('listbox').getByRole('option', { name: /amount|betrag|сумма|tutar|kwota|montant/i }).click()
+      const sort = page.getByRole('button', { name: 'Sort & group' })
+      await sort.click()
+      await page.getByRole('group', { name: 'Sort & group' }).locator('button[aria-haspopup=listbox]').click()
+      await page.getByRole('option', { name: 'Amount · high to low' }).click()
+      await sort.click()
       const pageSize = page.locator('main nav select').first()
       await expect(pageSize.locator('option')).toHaveText(['10', '25', '50', '100'])
       await pageSize.selectOption('10')
@@ -202,13 +204,25 @@ test.describe('synthetic finance workflow', () => {
       await expect(bulkDialog).toHaveCount(0)
       await expect(page.locator('article.finance-list-grid').getByText(incomeTitle, { exact: true })).toBeVisible()
 
+      const files = page.getByRole('button', { name: 'Import & export' })
+      await files.click()
       const printButton = page.getByRole('button', { name: /print|drucken|печать|yazdır|друк|drukuj|imprimer/i }).first()
       await printButton.click()
+      await expect(page.getByRole('dialog')).toContainText('Print includes all matching records')
+      await page.keyboard.press('Escape')
+      await page.getByRole('checkbox', { name: new RegExp(incomeTitle) }).check()
+      await files.click()
+      await printButton.click()
+      await expect(page.getByRole('dialog')).toContainText('1 selected')
+      await page.getByRole('dialog').getByRole('button', { name: 'Print' }).click()
       await expect.poll(() => page.evaluate(() => (window as Window & { __e2ePrintCalls?: number }).__e2ePrintCalls ?? 0)).toBe(1)
 
+      await files.click()
       const exportButton = page.getByRole('button', { name: /export csv|csv exportieren|экспорт csv|csv dışa aktar|експорт csv|eksport csv|exporter csv/i })
       const downloadPromise = page.waitForEvent('download')
       await exportButton.click()
+      await expect(page.getByRole('dialog')).toContainText('all records matching')
+      await page.getByRole('dialog').getByRole('button', { name: /export csv/i }).click()
       const download = await downloadPromise
       expect(download.suggestedFilename()).toMatch(/incomes-.*\.csv/)
 
@@ -216,11 +230,12 @@ test.describe('synthetic finance workflow', () => {
       await createFinanceRecord('/app/expenses', expenseTitle)
 
       const savedViewButton = page.getByRole('button', { name: /save current view|aktuelle ansicht speichern|сохранить текущий вид|geçerli görünümü kaydet|зберегти поточне подання|zapisz bieżący widok|enregistrer la vue actuelle/i })
+      await page.getByRole('button', { name: 'Saved views' }).click()
       await savedViewButton.click()
       const viewName = `${marker}-view`
       await page.locator('#expenses-saved-view-name').fill(viewName)
       await page.locator('main form').last().locator('button[type="submit"]').click()
-      await expect(page.locator('main select').first()).toContainText(viewName)
+      await expect(page.getByRole('group', { name: 'Saved views' }).locator('select')).toContainText(viewName)
 
       await page.goto('/app/transactions')
       await expect(page.locator('article.finance-list-grid').getByText(expenseTitle, { exact: true })).toBeVisible()

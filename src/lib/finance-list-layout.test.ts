@@ -21,32 +21,15 @@ test('desktop finance list retains its six-column table layout', () => {
   assert.match(css, /@media \(min-width:\s*1024px\)\s*{\s*\.finance-list-header,\s*\.finance-list-grid\s*{[\s\S]*grid-template-columns:\s*minmax\(0, 1\.6fr\)[\s\S]*minmax\(14rem, 1\.2fr\) 6rem 44px/)
 })
 
-test('finance toolbar adapts one mounted set of controls to mobile disclosures and desktop rows', () => {
-  const toolbar = financeList.slice(financeList.indexOf('export function FinanceToolbar'), financeList.indexOf('interface FinanceDateFiltersProps'))
-  const layouts = toolbar.slice(toolbar.indexOf('if (compact) return (')).split('\n  return (')
-  assert.equal(layouts.length, 2)
-  for (const layout of layouts) {
-    for (const control of ['{filters}', '{sorting}', '{utilities}']) {
-      assert.equal(layout.split(control).length - 1, 1, `${control} should only be mounted once per layout`)
-    }
+test('compact finance toolbar mounts controls once and keeps dates outside menus', () => {
+  const toolbar = financeList.slice(financeList.indexOf('export function FinanceToolbar'), financeList.indexOf('export function FinanceDateFilters'))
+  for (const control of ['{filters}', '{sorting}', '{utilities}']) {
+    assert.equal(toolbar.split(control).length - 1, 1)
   }
-  assert.equal((toolbar.match(/<summary/g) ?? []).length, 3)
-  assert.match(toolbar, /lg:block lg:space-y-3/)
-  assert.match(toolbar, /lg:hidden/)
-  assert.match(toolbar, /lg:flex/)
-  assert.match(toolbar, /alwaysVisibleFilters &&/)
-  assert.match(toolbar, /alwaysVisibleFilters\}/)
-  assert.match(toolbar, /matchMedia\('\(min-width: 1024px\)'\)/)
-  assert.match(toolbar, /disclosure\.open = media\.matches/)
-})
-
-test('Income and Expenses render date labels and inputs outside disclosure menus', () => {
-  for (const source of [incomePage, expensesPage]) {
-    assert.match(source, /alwaysVisibleFilters=\{<FinanceDateFilters/)
-    assert.doesNotMatch(source, /<input type="date" value=\{filterFromDate\}/)
-  }
-  assert.match(financeList, /<span>\{fromLabel\}<\/span>[\s\S]*<input type="date" lang=\{locale\}/)
-  assert.match(financeList, /<span>\{toLabel\}<\/span>[\s\S]*<input type="date" lang=\{locale\}/)
+  assert.match(toolbar, /flex-wrap/)
+  const records = readFileSync(new URL('../components/finance/record-toolbar.tsx', import.meta.url), 'utf8')
+  assert.match(records, /filters=\{<>[\s\S]*<FinanceDateFilters[\s\S]*sorting=\{<TransactionMenu/)
+  assert.match(financeList, /<TransactionDates from=\{fromDate\} to=\{toDate\}/)
   assert.match(financeList, /role="alert" className="text-sm text-red-700/)
 })
 
@@ -61,8 +44,8 @@ test('Income, Expenses and Transactions render date-only values in the active UI
 })
 
 test('Income and Expenses expose category filters while Expense Saved Views retain the selection', () => {
-  assert.match(incomePage, /value=\{categoryFilter\} onChange=\{\(value\) => \{ setCategoryFilter\(value\); setSelectedIncomeIds\(\[\]\) \}\}/)
-  assert.match(expensesPage, /value=\{categoryFilter\} onChange=\{\(value\) => \{ setCategoryFilter\(value\); setSelectedExpenseIds\(\[\]\) \}\}/)
+  assert.match(incomePage, /category=\{categoryFilter\} onCategory=\{value => \{ setCategoryFilter\(value\); setSelectedIncomeIds\(\[\]\) \}\}/)
+  assert.match(expensesPage, /category=\{categoryFilter\} onCategory=\{value => \{ setCategoryFilter\(value\); setSelectedExpenseIds\(\[\]\) \}\}/)
   assert.match(expensesPage, /state=\{\{ searchQuery, categoryFilter,/)
   assert.match(expensesPage, /filterFinanceRecordsByDate\(expenses, filterFromDate, filterToDate\)\.filter\(\(expense\) => \{[\s\S]*return matchesSearch && \(!categoryFilter \|\| expense\.category === categoryFilter\)/)
 })

@@ -96,7 +96,7 @@ test('print selection uses all filtered records by default and only selected fil
 test('income, expenses and transactions use the shared finance list architecture', () => {
   for (const route of ['income', 'expenses', 'transactions']) {
     const source = readFileSync(new URL(`../app/(app)/${route}/page.tsx`, import.meta.url), 'utf8')
-    assert.match(source, /FinanceToolbar/)
+    assert.match(source, route === 'transactions' ? /<FinanceToolbar/ : /<RecordToolbar/)
     assert.match(source, /FinanceListShell/)
     assert.match(source, /FinanceListRow/)
     assert.match(source, /FinanceEmptyState/)
@@ -161,29 +161,20 @@ test('shared financial rows keep actions before the rightmost selection slot and
   assert.match(css, /minmax\(14rem, 1\.2fr\) 6rem 44px/)
 })
 
-test('finance toolbars separate utilities, filters and sorting without changing control availability', () => {
-  const component = readFileSync(new URL('../components/finance/finance-list.tsx', import.meta.url), 'utf8')
+test('finance records use compact controls and keep print and export scopes distinct', () => {
+  const toolbar = readFileSync(new URL('../components/finance/record-toolbar.tsx', import.meta.url), 'utf8')
+  assert.match(toolbar, /<FinanceToolbar filtersLabel=/)
+  assert.match(toolbar, /finance\.orderMenu/)
+  assert.match(toolbar, /finance\.fileMenu/)
+  assert.match(toolbar, /<dialog[\s\S]*finance\.selectedCount[\s\S]*finance\.printScope[\s\S]*finance\.exportScope/)
+  assert.match(toolbar, /value="workspace".*currencySnapshot\.workspaceOnly/)
+  assert.match(toolbar, /value="both".*currencySnapshot\.originalAndWorkspace/)
   for (const route of ['income', 'expenses']) {
     const source = readFileSync(new URL(`../app/(app)/${route}/page.tsx`, import.meta.url), 'utf8')
-    assert.match(source, /sortingLabel=\{t\('common\.sortBy'\)\}/)
-    assert.match(source, /sorting=\{/)
-    assert.match(source, /utilities=\{/)
-    assert.match(source, /filters=\{/)
-  }
-  assert.match(component, /aria-label=\{filtersLabel\}/)
-  assert.match(component, /sorting &&/)
-  assert.match(component, /sortingLabel\}/)
-})
-
-test('Income and Expenses keep printing visible while preserving existing print currency formats', () => {
-  for (const route of ['income', 'expenses']) {
-    const source = readFileSync(new URL(`../app/(app)/${route}/page.tsx`, import.meta.url), 'utf8')
-    assert.match(source, /primaryAction=\{\w+\.length > 0 \? <Button variant="outline" onClick=\{handlePrint\} size="sm">\{selected\w+Ids\.length > 0 \? `\$\{t\('common\.print'\)\} · \$\{t\('finance\.selectedCount'\)/)
+    assert.match(source, /onPrint=\{handlePrint\} onExport=\{handleExportCSV\}/)
     assert.match(source, /const printable\w+ = selectFinanceRecordsForPrint\(sorted\w+, selected\w+Ids\)/)
     assert.match(source, /group\w+\(printable\w+\)/)
     assert.match(source, /printCurrencyMode, setPrintCurrencyMode/)
-    assert.match(source, /value: 'workspace', label: t\('currencySnapshot\.workspaceOnly'\)/)
-    assert.match(source, /value: 'both', label: t\('currencySnapshot\.originalAndWorkspace'\)/)
     assert.match(source, /window\.print\(\)/)
     assert.match(source, /createHistoricalTransactionFxSnapshot/)
     assert.match(source, /\.from\('\w+'\)\.delete\(\)\.eq\('id', id\)\.eq\('company_id', currentCompany\.id\)/)
@@ -284,7 +275,7 @@ test('income and expenses default to all dates while explicit date filters remai
     assert.match(source, /const \[filterFromDate, setFilterFromDate\] = useState\(''\)/)
     assert.match(source, /const \[filterToDate, setFilterToDate\] = useState\(''\)/)
     assert.match(source, /filterFinanceRecordsByDate\(/)
-    assert.match(source, /alwaysVisibleFilters=\{<FinanceDateFilters/)
+    assert.match(source, /from=\{filterFromDate\} to=\{filterToDate\}/)
   }
 })
 
