@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/contexts/i18n-context'
 import { cn } from '@/lib/utils'
 
-export function TransactionMenu({ label, icon: Icon, active, children }: {
+export function TransactionMenu({ label, icon: Icon, active, keepMounted, children }: {
   label: string
   icon: LucideIcon
   active?: boolean
+  keepMounted?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -36,10 +37,13 @@ export function TransactionMenu({ label, icon: Icon, active, children }: {
     }}>
       <Button type="button" ref={trigger} variant="outline" aria-expanded={open} aria-controls={id}
         className={cn('h-auto min-h-10 max-w-full whitespace-normal px-3 py-2', (open || active) && 'border-blue-300 bg-blue-50 text-blue-700')}
-        onClick={() => setOpen(!open)}>
+        onClick={event => {
+          event.currentTarget.focus({ preventScroll: true })
+          setOpen(!open)
+        }}>
         <Icon />{label}<ChevronDown />
       </Button>
-      {open && <div id={id} role="group" aria-label={label}
+      {(open || keepMounted) && <div id={id} role="group" aria-label={label} hidden={!open}
         onClick={event => {
           if ((event.target as Element).closest('[data-menu-action]')) {
             setOpen(false)

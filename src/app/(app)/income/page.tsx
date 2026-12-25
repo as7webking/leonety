@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { FINANCE_PAGE_SIZE, FinanceDateFilters, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceRowActions, FinanceSelectionBar, FinanceToolbar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
+import { FINANCE_PAGE_SIZE, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceRowActions, FinanceSelectionBar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
+import { RecordToolbar } from '@/components/finance/record-toolbar'
 import { FinanceFx, useFinanceQuotes } from '@/components/finance/finance-fx'
-import { Building2 } from "lucide-react"
+import { Building2, Plus } from "lucide-react"
 import { createClient } from '@/lib/supabase-client'
 import { formatValidationError, incomeSchema, type IncomeForm } from '@/lib/validations'
 import { useCompany } from '@/contexts/company-context'
@@ -673,8 +674,8 @@ export default function IncomePage() {
   const displayGroups = groupReportsByMonth ? Object.entries(groupIncomes(paginatedIncomes)).sort(([left], [right]) => sortDirection === 'asc' ? left.localeCompare(right) : right.localeCompare(left)) : [['all', paginatedIncomes] as const]
   const printableIncomes = selectFinanceRecordsForPrint(sortedIncomes, selectedIncomeIds)
   const printGroups = groupReportsByMonth ? Object.entries(groupIncomes(printableIncomes)).sort(([left], [right]) => sortDirection === 'asc' ? left.localeCompare(right) : right.localeCompare(left)) : [['all', printableIncomes] as const]
-  const hasForeignCurrencySnapshots = printableIncomes.some((income) => income.workspace_amount !== null && income.workspace_amount !== undefined
-    && normalizeCurrencyCode(income.currency) !== normalizeCurrencyCode(income.workspace_currency ?? currentCompany?.currency ?? 'USD'))
+  const hasForeignCurrency = (income: (typeof sortedIncomes)[number]) =>
+    normalizeCurrencyCode(income.currency) !== normalizeCurrencyCode(income.workspace_currency ?? currentCompany?.currency ?? 'USD')
   const formatMonthLabel = (monthKey: string) => {
     if (monthKey === 'all') return ''
     const [year, month] = monthKey.split('-').map(Number)
@@ -834,43 +835,25 @@ export default function IncomePage() {
   return (
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
-      <PageHeader title={t('income.title')} description={t('income.pageDescription').replace('{workspace}', currentCompany.name)}>
+      <PageHeader title={t('income.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
         <Button onClick={() => { setShowForm(!showForm); setEditingEntry(null) }}>
-          {showForm ? t('common.cancel') : t('income.add')}
+          <Plus />{showForm ? t('common.cancel') : t('income.add')}
         </Button>
       </PageHeader>
-      <FinanceToolbar
-        filtersLabel={t('finance.filters')}
-        utilitiesLabel={t('finance.utilities')}
-        alwaysVisibleFilters={<FinanceDateFilters
-          fromDate={filterFromDate}
-          toDate={filterToDate}
-          onFromDateChange={(value) => { setFilterFromDate(value); setSelectedIncomeIds([]) }}
-          onToDateChange={(value) => { setFilterToDate(value); setSelectedIncomeIds([]) }}
-          locale={locale}
-          fromLabel={t('dashboard.filterFrom')}
-          toLabel={t('dashboard.filterTo')}
-          presetLabel={t('dashboard.periodPreset')}
-          presetLabels={{ thisMonth: t('dashboard.periodThisMonth'), lastMonth: t('dashboard.periodLastMonth'), thisYear: t('dashboard.periodThisYear'), all: t('dashboard.periodAllTime'), custom: t('dashboard.periodCustom') }}
-          invalidRangeLabel={t('finance.invalidDateRange')}
-        />}
-        primaryAction={incomes.length > 0 ? <Button variant="outline" onClick={handlePrint} size="sm">{selectedIncomeIds.length > 0 ? `${t('common.print')} · ${t('finance.selectedCount').replace('{count}', String(printableIncomes.length))}` : t('common.print')}</Button> : undefined}
-        filters={incomes.length > 0 ? <>
-          <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setSelectedIncomeIds([]) }} label={t('finance.search')} placeholder={t('finance.searchPlaceholder')} />
-          <AppSelect value={groupReportsByMonth ? 'month' : 'default'} onChange={(value) => setGroupReportsByMonth(value === 'month')} options={[{ value: 'default', label: t('common.noMonthGrouping') }, { value: 'month', label: t('common.groupByMonth') }]} ariaLabel={t('common.groupByMonth')} className="w-full lg:w-48" />
-          <AppSelect value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setSelectedIncomeIds([]) }} options={[{ value: '', label: t('transactions.allCategories') }, ...availableIncomeCategories.map((category) => ({ value: category, label: formatCategoryLabel(category, t) }))]} ariaLabel={t('common.category')} className="w-full lg:w-48" />
-        </> : undefined}
-        sortingLabel={t('common.sortBy')}
-        sorting={incomes.length > 0 ? <>
-          <AppSelect value={sortBy} onChange={(value) => setSortBy(value as 'date' | 'amount' | 'title')} options={[{ value: 'date', label: t('common.sortDate') }, { value: 'amount', label: t('common.sortAmount') }, { value: 'title', label: t('common.sortTitle') }]} ariaLabel={t('common.sortBy')} className="w-full lg:w-36" />
-          <AppSelect value={sortDirection} onChange={(value) => setSortDirection(value as 'asc' | 'desc')} options={[{ value: 'desc', label: t('common.descending') }, { value: 'asc', label: t('common.ascending') }]} ariaLabel={t('common.sortDirection')} className="w-full lg:w-40" />
-        </> : undefined}
-        utilities={<>
-          <p className="w-full text-xs text-slate-600">{t('finance.exportScope')} {t('finance.printScope')}</p>
-          <Button variant="outline" onClick={() => fileInputRef.current?.click()} size="sm" disabled={importing}>{importing ? t('transactions.importing') : t('common.importCsv')}</Button>
-          {incomes.length > 0 && <Button variant="outline" onClick={handleExportCSV} size="sm">{t('common.exportCsv')}</Button>}
-          {hasForeignCurrencySnapshots && <AppSelect value={printCurrencyMode} onChange={(value) => setPrintCurrencyMode(value as 'workspace' | 'both')} options={[{ value: 'workspace', label: t('currencySnapshot.workspaceOnly') }, { value: 'both', label: t('currencySnapshot.originalAndWorkspace') }]} ariaLabel={t('common.currency')} className="w-full sm:w-56" />}
-        </>}
+      <RecordToolbar
+        search={searchQuery} onSearch={value => { setSearchQuery(value); setSelectedIncomeIds([]) }}
+        category={categoryFilter} onCategory={value => { setCategoryFilter(value); setSelectedIncomeIds([]) }}
+        categories={availableIncomeCategories.map(category => ({ value: category, label: formatCategoryLabel(category, t) }))}
+        from={filterFromDate} to={filterToDate}
+        onDates={(from, to) => { setFilterFromDate(from); setFilterToDate(to); setSelectedIncomeIds([]) }}
+        field={sortBy} direction={sortDirection}
+        onOrder={(field, direction) => { setSortBy(field); setSortDirection(direction) }}
+        grouped={groupReportsByMonth} onGroup={setGroupReportsByMonth}
+        importing={importing} onImport={() => fileInputRef.current?.click()}
+        onPrint={handlePrint} onExport={handleExportCSV}
+        selected={selectedIncomeIds.length ? printableIncomes.length : 0} filtered={sortedIncomes.length}
+        printForeign={printableIncomes.some(hasForeignCurrency)} exportForeign={sortedIncomes.some(hasForeignCurrency)}
+        currencyMode={printCurrencyMode} onCurrency={setPrintCurrencyMode}
       />
 
       <div className="print-area print-report hidden">

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T20:44:02.674Z",
+  "generatedAt": "2026-12-25T22:42:57.200Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -178,7 +178,7 @@
     },
     {
       "file": "src/components/finance/transaction-controls.tsx",
-      "line": 73,
+      "line": 77,
       "type": "jsx-text",
       "text": "&ndash;"
     },
@@ -293,7 +293,7 @@
   ],
   "summary": {
     "englishKeyCount": 3422,
-    "authenticatedSourceFileCount": 112,
+    "authenticatedSourceFileCount": 113,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 29
   }

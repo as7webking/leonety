@@ -1131,7 +1131,7 @@ export default function TransactionsPage() {
         </Button>
       </PageHeader>
       {refreshing && <p role="status" className="mb-3 text-xs text-slate-500">{t('app.refreshingData')}</p>}
-      <FinanceToolbar compact filtersLabel={t('finance.filters')} utilitiesLabel={t('finance.utilities')}
+      <FinanceToolbar filtersLabel={t('finance.filters')}
         filters={<>
           <div className={`min-w-0 flex-[1_1_13rem] [&>label]:w-full ${searchQuery ? '[&_input]:border-blue-300 [&_input]:bg-blue-50' : ''}`}>
             <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(1); setSelectedTransactions([]) }} label={t('finance.search')} placeholder={t('finance.search')} />

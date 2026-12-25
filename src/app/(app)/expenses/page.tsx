@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { FINANCE_PAGE_SIZE, FinanceDateFilters, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceRowActions, FinanceSelectionBar, FinanceToolbar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
+import { FINANCE_PAGE_SIZE, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceRowActions, FinanceSelectionBar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
+import { RecordToolbar } from '@/components/finance/record-toolbar'
 import { FinanceFx, useFinanceQuotes } from '@/components/finance/finance-fx'
-import { Building2 } from "lucide-react"
+import { Building2, Plus } from "lucide-react"
 import { createClient } from '@/lib/supabase-client'
 import { expenseSchema, formatValidationError, type ExpenseForm } from '@/lib/validations'
 import { useCompany } from '@/contexts/company-context'
@@ -616,8 +617,8 @@ export default function ExpensesPage() {
   const displayGroups = groupReportsByMonth ? Object.entries(groupExpenses(paginatedExpenses)).sort(([left], [right]) => sortDirection === 'asc' ? left.localeCompare(right) : right.localeCompare(left)) : [['all', paginatedExpenses] as const]
   const printableExpenses = selectFinanceRecordsForPrint(sortedExpenses, selectedExpenseIds)
   const printGroups = (groupReportsByMonth ? Object.entries(groupExpenses(printableExpenses)).sort(([left], [right]) => sortDirection === 'asc' ? left.localeCompare(right) : right.localeCompare(left)) : [['all', printableExpenses] as const]).filter(([, groupItems]) => groupItems.length > 0)
-  const hasForeignCurrencySnapshots = printableExpenses.some((expense) => expense.workspace_amount !== null && expense.workspace_amount !== undefined
-    && normalizeCurrencyCode(expense.currency) !== normalizeCurrencyCode(expense.workspace_currency ?? currentCompany?.currency ?? 'USD'))
+  const hasForeignCurrency = (expense: (typeof sortedExpenses)[number]) =>
+    normalizeCurrencyCode(expense.currency) !== normalizeCurrencyCode(expense.workspace_currency ?? currentCompany?.currency ?? 'USD')
   const formatMonthLabel = (monthKey: string) => {
     if (monthKey === 'all') return ''
     const [year, month] = monthKey.split('-').map(Number)
@@ -777,53 +778,35 @@ export default function ExpensesPage() {
   return (
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
-      <PageHeader title={t('expenses.title')} description={t('expenses.pageDescription').replace('{workspace}', currentCompany.name)}>
+      <PageHeader title={t('expenses.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
         <Button asChild variant="outline"><Link href="/app/expenses/incoming">{getIncomingEInvoiceMessages(locale).title}</Link></Button>
         <Button onClick={() => { setShowForm(!showForm); setEditingEntry(null) }}>
-          {showForm ? t('common.cancel') : t('expenses.add')}
+          <Plus />{showForm ? t('common.cancel') : t('expenses.add')}
         </Button>
       </PageHeader>
-      <SavedTableViews
-        kind="expenses"
-        userId={userId}
-        workspaceId={currentCompany.id}
-        state={{ searchQuery, categoryFilter, groupReportsByMonth, filterFromDate, filterToDate, sortBy, sortDirection, pageSize }}
-        applyDefault={!searchParams.toString()}
-        onApply={applySavedExpenseView}
-        compact
-      />
-      <FinanceToolbar
-        filtersLabel={t('finance.filters')}
-        utilitiesLabel={t('finance.utilities')}
-        alwaysVisibleFilters={<FinanceDateFilters
-          fromDate={filterFromDate}
-          toDate={filterToDate}
-          onFromDateChange={(value) => { setFilterFromDate(value); setSelectedExpenseIds([]) }}
-          onToDateChange={(value) => { setFilterToDate(value); setSelectedExpenseIds([]) }}
-          locale={locale}
-          fromLabel={t('dashboard.filterFrom')}
-          toLabel={t('dashboard.filterTo')}
-          presetLabel={t('dashboard.periodPreset')}
-          presetLabels={{ thisMonth: t('dashboard.periodThisMonth'), lastMonth: t('dashboard.periodLastMonth'), thisYear: t('dashboard.periodThisYear'), all: t('dashboard.periodAllTime'), custom: t('dashboard.periodCustom') }}
-          invalidRangeLabel={t('finance.invalidDateRange')}
-        />}
-        primaryAction={expenses.length > 0 ? <Button variant="outline" onClick={handlePrint} size="sm">{selectedExpenseIds.length > 0 ? `${t('common.print')} · ${t('finance.selectedCount').replace('{count}', String(printableExpenses.length))}` : t('common.print')}</Button> : undefined}
-        filters={expenses.length > 0 ? <>
-          <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setSelectedExpenseIds([]) }} label={t('finance.search')} placeholder={t('finance.searchPlaceholder')} />
-          <AppSelect value={groupReportsByMonth ? 'month' : 'default'} onChange={(value) => setGroupReportsByMonth(value === 'month')} options={[{ value: 'default', label: t('common.noMonthGrouping') }, { value: 'month', label: t('common.groupByMonth') }]} ariaLabel={t('common.groupByMonth')} className="w-full lg:w-48" />
-          <AppSelect value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setSelectedExpenseIds([]) }} options={[{ value: '', label: t('transactions.allCategories') }, ...availableExpenseCategories.map((category) => ({ value: category, label: formatCategoryLabel(category, t) }))]} ariaLabel={t('common.category')} className="w-full lg:w-48" />
-        </> : undefined}
-        sortingLabel={t('common.sortBy')}
-        sorting={expenses.length > 0 ? <>
-          <AppSelect value={sortBy} onChange={(value) => setSortBy(value as 'date' | 'amount' | 'title')} options={[{ value: 'date', label: t('common.sortDate') }, { value: 'amount', label: t('common.sortAmount') }, { value: 'title', label: t('common.sortTitle') }]} ariaLabel={t('common.sortBy')} className="w-full lg:w-36" />
-          <AppSelect value={sortDirection} onChange={(value) => setSortDirection(value as 'asc' | 'desc')} options={[{ value: 'desc', label: t('common.descending') }, { value: 'asc', label: t('common.ascending') }]} ariaLabel={t('common.sortDirection')} className="w-full lg:w-40" />
-        </> : undefined}
-        utilities={<>
-          <p className="w-full text-xs text-slate-600">{t('finance.exportScope')} {t('finance.printScope')}</p>
-          <Button variant="outline" onClick={() => fileInputRef.current?.click()} size="sm" disabled={importing}>{importing ? t('transactions.importing') : t('common.importCsv')}</Button>
-          {expenses.length > 0 && <Button variant="outline" onClick={handleExportCSV} size="sm">{t('common.exportCsv')}</Button>}
-          {hasForeignCurrencySnapshots && <AppSelect value={printCurrencyMode} onChange={(value) => setPrintCurrencyMode(value as 'workspace' | 'both')} options={[{ value: 'workspace', label: t('currencySnapshot.workspaceOnly') }, { value: 'both', label: t('currencySnapshot.originalAndWorkspace') }]} ariaLabel={t('common.currency')} className="w-full sm:w-56" />}
-        </>}
+      <RecordToolbar
+        search={searchQuery} onSearch={value => { setSearchQuery(value); setSelectedExpenseIds([]) }}
+        category={categoryFilter} onCategory={value => { setCategoryFilter(value); setSelectedExpenseIds([]) }}
+        categories={availableExpenseCategories.map(category => ({ value: category, label: formatCategoryLabel(category, t) }))}
+        from={filterFromDate} to={filterToDate}
+        onDates={(from, to) => { setFilterFromDate(from); setFilterToDate(to); setSelectedExpenseIds([]) }}
+        field={sortBy} direction={sortDirection}
+        onOrder={(field, direction) => { setSortBy(field); setSortDirection(direction) }}
+        grouped={groupReportsByMonth} onGroup={setGroupReportsByMonth}
+        views={<SavedTableViews
+            kind="expenses"
+            userId={userId}
+            workspaceId={currentCompany.id}
+            state={{ searchQuery, categoryFilter, groupReportsByMonth, filterFromDate, filterToDate, sortBy, sortDirection, pageSize }}
+            applyDefault={!searchParams.toString()}
+            onApply={applySavedExpenseView}
+            compact
+          />}
+        importing={importing} onImport={() => fileInputRef.current?.click()}
+        onPrint={handlePrint} onExport={handleExportCSV}
+        selected={selectedExpenseIds.length ? printableExpenses.length : 0} filtered={sortedExpenses.length}
+        printForeign={printableExpenses.some(hasForeignCurrency)} exportForeign={sortedExpenses.some(hasForeignCurrency)}
+        currencyMode={printCurrencyMode} onCurrency={setPrintCurrencyMode}
       />
 
       <div className="print-area print-compact print-report hidden">
@@ -972,7 +955,6 @@ export default function ExpensesPage() {
       {selectedExpenseIds.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-3 py-1 text-sm">
           <span aria-live="polite">{t('finance.selectedCount').replace('{count}', String(selectedExpenseIds.length))}</span>
-          <Button size="sm" onClick={handlePrint}>{t('common.print')}</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelectedExpenseIds([])}>{t('common.cancel')}</Button>
         </div>
       )}

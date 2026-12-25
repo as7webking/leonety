@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useI18n } from '@/contexts/i18n-context'
-import { ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, Search, SlidersHorizontal, Wrench } from 'lucide-react'
+import { ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, Search } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { FINANCE_PAGE_SIZES, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
-import type { Locale } from '@/lib/i18n-shared'
+import { TransactionDates } from './transaction-controls'
 import { cn } from '@/lib/utils'
 
 export const FINANCE_PAGE_SIZE = 25
@@ -55,35 +55,13 @@ export function FinanceSearchInput({ value, onChange, label, placeholder }: Fina
   )
 }
 
-interface FinanceToolbarProps {
-  compact?: boolean
+export function FinanceToolbar({ filtersLabel, filters, sorting, utilities }: {
   filtersLabel: string
-  sortingLabel?: string
-  utilitiesLabel: string
-  primaryAction?: ReactNode
-  filters?: ReactNode
-  sorting?: ReactNode
-  utilities?: ReactNode
-  alwaysVisibleFilters?: ReactNode
-}
-
-export function FinanceToolbar({ compact, filtersLabel, sortingLabel, utilitiesLabel, primaryAction, filters, sorting, utilities, alwaysVisibleFilters }: FinanceToolbarProps) {
-  const disclosureRefs = useRef<Array<HTMLDetailsElement | null>>([])
-
-  useLayoutEffect(() => {
-    if (compact) return
-    const media = window.matchMedia('(min-width: 1024px)')
-    const syncDisclosureState = () => {
-      for (const disclosure of disclosureRefs.current) {
-        if (disclosure) disclosure.open = media.matches
-      }
-    }
-    syncDisclosureState()
-    media.addEventListener('change', syncDisclosureState)
-    return () => media.removeEventListener('change', syncDisclosureState)
-  }, [compact])
-
-  if (compact) return (
+  filters: ReactNode
+  sorting: ReactNode
+  utilities: ReactNode
+}) {
+  return (
     <section aria-label={filtersLabel} className="relative mb-3 flex min-w-0 flex-wrap items-center gap-2">
       {filters}
       <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
@@ -92,96 +70,32 @@ export function FinanceToolbar({ compact, filtersLabel, sortingLabel, utilitiesL
       </div>
     </section>
   )
-
-  return (
-    <section className="mb-5 space-y-3" aria-label={filtersLabel}>
-      {primaryAction && <div className="flex justify-end">{primaryAction}</div>}
-      {alwaysVisibleFilters && <div className="rounded-md border border-slate-200 bg-white p-3" aria-label={filtersLabel}>{alwaysVisibleFilters}</div>}
-      <div className="grid grid-cols-2 gap-2 lg:block lg:space-y-3">
-        {filters && (
-          <details ref={(element) => { disclosureRefs.current[0] = element }} className="group rounded-md border border-slate-200 bg-white open:col-span-2 lg:border-0 lg:bg-transparent">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-slate-700 lg:hidden">
-              <SlidersHorizontal className="h-4 w-4" />
-              {filtersLabel}
-            </summary>
-            <div className="grid min-w-0 gap-2 border-t border-slate-200 p-3 [&>*]:max-w-full lg:flex lg:flex-wrap lg:items-center lg:gap-2 lg:border-0 lg:p-0">
-              <span className="hidden text-xs font-semibold uppercase text-slate-500 lg:inline">{filtersLabel}</span>
-              {filters}
-            </div>
-          </details>
-        )}
-        {sorting && (
-          <details ref={(element) => { disclosureRefs.current[1] = element }} className="group rounded-md border border-slate-200 bg-white open:col-span-2 lg:border-0 lg:bg-transparent">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-slate-700 lg:hidden">
-              <SlidersHorizontal className="h-4 w-4" />
-              {sortingLabel}
-            </summary>
-            <div className="grid min-w-0 gap-2 border-t border-slate-200 p-3 [&>*]:max-w-full lg:flex lg:flex-wrap lg:items-center lg:gap-2 lg:border-0 lg:p-0">
-              <span className="hidden text-xs font-semibold uppercase text-slate-500 lg:inline">{sortingLabel}</span>
-              {sorting}
-            </div>
-          </details>
-        )}
-        {utilities && (
-          <details ref={(element) => { disclosureRefs.current[2] = element }} className="group col-span-2 rounded-md border border-slate-200 bg-white open:col-span-2 lg:border-0 lg:bg-transparent">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-slate-700 lg:hidden">
-              <Wrench className="h-4 w-4" />
-              {utilitiesLabel}
-            </summary>
-            <div className="grid min-w-0 gap-2 border-t border-slate-200 p-3 [&>*]:max-w-full lg:flex lg:min-w-0 lg:flex-wrap lg:items-center lg:gap-2 lg:border-y lg:bg-slate-50/70 lg:px-3 lg:py-3">
-              <h2 className="hidden shrink-0 text-xs font-semibold uppercase text-slate-500 lg:block">{utilitiesLabel}</h2>
-              {utilities}
-            </div>
-          </details>
-        )}
-      </div>
-    </section>
-  )
 }
 
-interface FinanceDateFiltersProps {
+export function FinanceDateFilters({ fromDate, toDate, change }: {
   fromDate: string
   toDate: string
-  onFromDateChange: (value: string) => void
-  onToDateChange: (value: string) => void
-  locale: Locale
-  fromLabel: string
-  toLabel: string
-  presetLabel: string
-  presetLabels: Record<Exclude<FinanceDatePreset, 'custom'> | 'custom', string>
-  invalidRangeLabel: string
-}
-
-export function FinanceDateFilters({ fromDate, toDate, onFromDateChange, onToDateChange, locale, fromLabel, toLabel, presetLabel, presetLabels, invalidRangeLabel }: FinanceDateFiltersProps) {
-  const validRange = isValidOptionalDateRange(fromDate, toDate)
-  const preset = getFinanceDatePreset(fromDate, toDate)
-  const dateInputClass = 'h-10 min-w-0 w-full rounded-md border border-slate-200 bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-
-  const updatePreset = (value: string) => {
-    if (value === 'custom') return
-    const range = getFinanceDatePresetRange(value as Exclude<FinanceDatePreset, 'custom'>)
-    onFromDateChange(range.fromDate)
-    onToDateChange(range.toDate)
+  change: (from: string, to: string) => void
+}) {
+  const { t } = useI18n()
+  const labels = {
+    thisMonth: t('dashboard.periodThisMonth'), lastMonth: t('dashboard.periodLastMonth'),
+    thisYear: t('dashboard.periodThisYear'), all: t('dashboard.periodAllTime'), custom: t('dashboard.periodCustom'),
   }
-
   return (
-    <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,0.8fr)_minmax(10rem,1fr)_minmax(10rem,1fr)]">
-      <label className="grid min-w-0 gap-1 text-sm font-medium text-slate-700">
-        <span>{presetLabel}</span>
-        <select value={preset} onChange={(event) => updatePreset(event.target.value)} className={dateInputClass}>
-          {(['thisMonth', 'lastMonth', 'thisYear', 'all', 'custom'] as const).map((value) => <option key={value} value={value}>{presetLabels[value]}</option>)}
-        </select>
-      </label>
-      <label className="grid min-w-0 gap-1 text-sm font-medium text-slate-700">
-        <span>{fromLabel}</span>
-        <input type="date" lang={locale} value={fromDate} onChange={(event) => onFromDateChange(event.target.value)} className={dateInputClass} aria-invalid={!validRange} />
-      </label>
-      <label className="grid min-w-0 gap-1 text-sm font-medium text-slate-700">
-        <span>{toLabel}</span>
-        <input type="date" lang={locale} value={toDate} onChange={(event) => onToDateChange(event.target.value)} className={dateInputClass} aria-invalid={!validRange} />
-      </label>
-      {!validRange && <p role="alert" className="text-sm text-red-700 sm:col-span-2 lg:col-span-3">{invalidRangeLabel}</p>}
-    </div>
+    <>
+      <select aria-label={t('dashboard.periodPreset')} value={getFinanceDatePreset(fromDate, toDate)}
+        className="h-10 min-w-0 max-w-full rounded-md border border-slate-200 bg-white px-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-600"
+        onChange={event => {
+          if (event.target.value === 'custom') return
+          const range = getFinanceDatePresetRange(event.target.value as Exclude<FinanceDatePreset, 'custom'>)
+          change(range.fromDate, range.toDate)
+        }}>
+        {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      <TransactionDates from={fromDate} to={toDate} change={change} />
+      {!isValidOptionalDateRange(fromDate, toDate) && <p role="alert" className="text-sm text-red-700">{t('finance.invalidDateRange')}</p>}
+    </>
   )
 }
 
