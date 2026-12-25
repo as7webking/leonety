@@ -41,7 +41,7 @@ test('finance lists keep amounts, warnings, selection and actions accessible', a
     await warning.click()
     await expect(rows.getByRole('note')).toBeVisible()
     await page.screenshot({ path: info.outputPath(path + '-fx.png'), scale: 'css', animations: 'disabled', style: 'nextjs-portal {display:none!important}' })
-    await warning.click()
+    await page.keyboard.press('Escape')
     const standard = rows.filter({ hasText: 'Studio 3' }).first()
     if (page.viewportSize()!.width >= 1024) {
       const height = (await standard.boundingBox())!.height
