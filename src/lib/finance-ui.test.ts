@@ -131,25 +131,24 @@ test('income and expense rows constrain conversion details beside action columns
   for (const route of ['income', 'expenses']) {
     const source = readFileSync(new URL(`../app/(app)/${route}/page.tsx`, import.meta.url), 'utf8')
     assert.match(source, /currencySnapshot\.noSnapshot/)
-    assert.match(source, /conversionStatus=\{/)
+    assert.match(source, /<FinanceFx record=/)
     assert.match(source, /actions=\{<FinanceRowActions[\s\S]*?onDelete=/)
   }
-  assert.match(component, /min-w-0 max-w-full whitespace-normal break-words text-xs leading-4/)
-  assert.match(component, /aria-label=\{conversionStatus\.label\}/)
+  assert.match(component, /\{amountDetail\}/)
   assert.match(component, /lg:flex-nowrap/)
 })
 
 test('conversion status stays separate from the unbroken amount and remains keyboard/touch expandable', () => {
   const component = readFileSync(new URL('../components/finance/finance-list.tsx', import.meta.url), 'utf8')
   const transactions = readFileSync(new URL('../app/(app)/transactions/page.tsx', import.meta.url), 'utf8')
-  assert.match(transactions, /conversionStatus=\{/)
+  assert.match(transactions, /<FinanceFx record=/)
   assert.match(component, /grid-cols-1 gap-y-1 text-right/)
   assert.match(component, /overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums/)
-  assert.match(component, /type="button"[\s\S]*aria-expanded=\{conversionDetailsOpen\}[\s\S]*aria-controls=\{conversionDetailsId\}/)
-  assert.match(component, /className="flex min-h-11 max-w-full items-center justify-end/)
-  assert.match(component, /focus-visible:ring-2/)
-  assert.match(component, /<p id=\{conversionDetailsId\} role="note" hidden=\{!conversionDetailsOpen\}/)
-  assert.match(component, /setConversionDetailsOpen\(\(open\) => !open\)/)
+  const fx = readFileSync(new URL('../components/finance/finance-fx.tsx', import.meta.url), 'utf8')
+  assert.match(fx, /type="button" popoverTarget=\{id\}/)
+  assert.match(fx, /focus-visible:outline-2/)
+  assert.match(fx, /id=\{id\} popover="auto" role="group" aria-label=/)
+  assert.match(fx, /currencySnapshot\.noSnapshot/)
 })
 
 test('shared financial rows keep actions before the rightmost selection slot and compact spacing', () => {

@@ -13,9 +13,8 @@ test('mobile finance rows give amount and conversion metadata a full-width row',
   assert.match(css, /\.finance-list-grid\s*{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0, 1fr\) max-content/)
   assert.match(css, /\.finance-list-grid > :nth-child\(4\)\s*{\s*grid-column:\s*1 \/ 3;\s*grid-row:\s*3/)
   assert.match(financeList, /grid min-w-0 max-w-full grid-cols-1 gap-y-1 text-right/)
-  assert.match(financeList, /whitespace-normal break-words text-left text-xs leading-4 text-amber-800/)
-  assert.match(financeList, /<span>\{conversionStatus\.label\}<\/span>/)
-  assert.match(financeList, /<p id=\{conversionDetailsId\} role="note" hidden=\{!conversionDetailsOpen\}/)
+  assert.match(financeList, /\{amountDetail\}/)
+  assert.doesNotMatch(financeList, /bg-amber-50/)
 })
 
 test('desktop finance list retains its six-column table layout', () => {

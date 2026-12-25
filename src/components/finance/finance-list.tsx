@@ -1,10 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useI18n } from '@/contexts/i18n-context'
-import { ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, TriangleAlert, Search, SlidersHorizontal, Wrench } from 'lucide-react'
+import { ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, Search, SlidersHorizontal, Wrench } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
-import { FINANCE_PAGE_SIZES, formatHistoricalRateDetail, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
+import { FINANCE_PAGE_SIZES, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
 import type { Locale } from '@/lib/i18n-shared'
 import { cn } from '@/lib/utils'
 
@@ -219,26 +219,13 @@ interface FinanceListRowProps {
   date: ReactNode
   amount: ReactNode
   amountDetail?: ReactNode
-  conversionRate?: {
-    rate: number | string | null | undefined
-    source: string | null | undefined
-    rateDate: string | null | undefined
-    fromCurrency: string
-    toCurrency: string
-    locale: string
-    label: string
-  }
-  conversionStatus?: { label: string; detail: string }
   badge?: ReactNode
   selection?: ReactNode
   actions?: ReactNode
   className?: string
 }
 
-export function FinanceListRow({ title, description, category, date, amount, amountDetail, conversionRate, conversionStatus, badge, selection, actions, className }: FinanceListRowProps) {
-  const [conversionDetailsOpen, setConversionDetailsOpen] = useState(false)
-  const conversionDetailsId = useId()
-  const conversionRateText = conversionRate ? formatHistoricalRateDetail(conversionRate) : null
+export function FinanceListRow({ title, description, category, date, amount, amountDetail, badge, selection, actions, className }: FinanceListRowProps) {
 
   return (
     <article className={cn('finance-list-grid min-h-14 min-w-0 gap-y-1 px-3 py-2 text-sm hover:bg-slate-50 has-[:checked]:bg-blue-50/60 lg:px-4 lg:py-1.5', selection ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', className)}>
@@ -257,20 +244,7 @@ export function FinanceListRow({ title, description, category, date, amount, amo
         <div className="min-w-0 max-w-full overflow-x-auto whitespace-nowrap font-semibold leading-5 tabular-nums text-slate-950">
           {amount}
         </div>
-        {conversionStatus && <button
-          type="button"
-          aria-label={conversionStatus.label}
-          aria-expanded={conversionDetailsOpen}
-          aria-controls={conversionDetailsId}
-          onClick={() => setConversionDetailsOpen((open) => !open)}
-          className="flex min-h-11 max-w-full items-center justify-end gap-1 rounded-md bg-amber-50 px-2 text-xs font-medium leading-4 text-amber-900 lg:min-h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 lg:justify-end"
-        >
-          <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{conversionStatus.label}</span>
-        </button>}
-        {conversionStatus && <p id={conversionDetailsId} role="note" hidden={!conversionDetailsOpen} className="min-w-0 whitespace-normal break-words text-left text-xs leading-4 text-amber-800 lg:text-right">{conversionStatus.detail}</p>}
-        {amountDetail && <div className="min-w-0 max-w-full overflow-x-auto whitespace-nowrap text-xs leading-4 tabular-nums text-slate-600">{amountDetail}</div>}
-        {conversionRateText && <div className="min-w-0 max-w-full whitespace-normal break-words text-xs leading-4 text-slate-500 [overflow-wrap:anywhere]">{conversionRateText}</div>}
+        {amountDetail}
       </div>
       <div className={cn('flex min-w-0 flex-wrap items-center justify-start gap-2 lg:flex-nowrap lg:justify-center', !selection && 'finance-list-actions-without-selection')}>{actions}</div>
       {selection && <div className="flex min-h-10 items-center justify-start lg:justify-center">{selection}</div>}

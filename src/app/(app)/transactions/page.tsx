@@ -6,6 +6,7 @@ import { TransactionDates, TransactionMenu } from '@/components/finance/transact
 import { trapFocusWithin } from '@/lib/dialog-focus'
 import { ArrowDownUp, ArrowRightLeft, Download, Upload, RotateCcw, ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, Building2, Copy, GripVertical, Printer, Plus } from 'lucide-react'
 import { FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceSelectionBar, FinanceToolbar, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
+import { FinanceFx, useFinanceQuotes } from '@/components/finance/finance-fx'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AppSelect } from '@/components/app-select'
@@ -899,6 +900,7 @@ export default function TransactionsPage() {
   const financePage = useMemo(() => paginateFinanceRecords(sortedTransactions, page, pageSize), [page, pageSize, sortedTransactions])
   const totalPages = financePage.totalPages
   const paginatedTransactions = financePage.items
+  const market = useFinanceQuotes(paginatedTransactions, currentCompany?.currency)
   useEffect(() => setPage((current) => Math.min(current, totalPages)), [totalPages])
   const visibleTransactionKeys = useMemo(() => paginatedTransactions.map(getSelectionKey), [paginatedTransactions])
   const selectedTransactionSet = useMemo(() => new Set(selectedTransactions), [selectedTransactions])
@@ -1765,21 +1767,21 @@ export default function TransactionsPage() {
                   options={currencyOptions.map((option) => ({ value: option.code, label: `${option.code} - ${option.label}` }))}
                 />
               </label>
-              <div className="text-sm text-slate-600 md:col-span-3" aria-live="polite">
-                {latestRateLoading
-                  ? t('currencySnapshot.rateLoading')
-                  : latestRate === null && normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD')
-                    ? t('currencySnapshot.rateUnavailable')
-                    : normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD')
-                      ? `${t('currencySnapshot.rate')}: 1 ${normalizeCurrencyCode(formData.currency)} = ${Number(latestRate).toFixed(6)} ${normalizeCurrencyCode(currentCompany.currency ?? 'USD')}`
-                      : t('currencySnapshot.rate') + ': 1'}
-                {conversionPreview !== null && normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
-                  <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
-                )}
-                {latestRate === null && normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
-                  <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
-                )}
-              </div>
+              {normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
+                <div className="text-sm text-slate-600 md:col-span-3" aria-live="polite">
+                  {latestRateLoading
+                    ? t('currencySnapshot.rateLoading')
+                    : latestRate === null
+                      ? t('currencySnapshot.rateUnavailable')
+                      : `${t('finance.indicative')}: 1 ${normalizeCurrencyCode(formData.currency)} = ${Number(latestRate).toFixed(6)} ${normalizeCurrencyCode(currentCompany.currency ?? 'USD')}`}
+                  {conversionPreview !== null && (
+                    <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
+                  )}
+                  {latestRate === null && (
+                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
+                  )}
+                </div>
+              )}
               <label className="space-y-1">
                 <span className="text-sm font-medium">{t('common.date')}</span>
                 <input type="date" value={formData.date} onChange={(event) => setFormData({ ...formData, date: event.target.value })} className="w-full rounded-md border px-3 py-2" required />
@@ -1820,22 +1822,8 @@ export default function TransactionsPage() {
                 badge={<span title={isIncome ? t('income.title') : t('expenses.title')} className={`inline-flex shrink-0 items-center py-0.5 ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}><Icon className="h-4 w-4" /><span className="sr-only">{isIncome ? t('income.title') : t('expenses.title')}</span></span>}
                 category={formatCategoryLabel(transaction.category, t)}
                 date={new Date(`${transaction.date}T00:00:00`).toLocaleDateString(intlLocale)}
-                amount={transaction.workspace_amount !== null && transaction.workspace_amount !== undefined
-                  && normalizeCurrencyCode(transaction.workspace_currency ?? currentCompany.currency) !== normalizeCurrencyCode(transaction.currency)
-                  ? formatCurrency(Number(transaction.workspace_amount), normalizeCurrencyCode(transaction.workspace_currency), intlLocale)
-                  : formatCurrency(transaction.amount, normalizeCurrencyCode(transaction.currency), intlLocale)}
-                amountDetail={transaction.workspace_amount !== null && transaction.workspace_amount !== undefined
-                  && normalizeCurrencyCode(transaction.workspace_currency ?? currentCompany.currency) !== normalizeCurrencyCode(transaction.currency)
-                  ? formatCurrency(transaction.amount, normalizeCurrencyCode(transaction.currency), intlLocale)
-                  : undefined}
-                conversionRate={transaction.workspace_amount !== null && transaction.workspace_amount !== undefined
-                  && normalizeCurrencyCode(transaction.workspace_currency ?? currentCompany.currency) !== normalizeCurrencyCode(transaction.currency)
-                  ? { rate: transaction.exchange_rate, source: transaction.exchange_rate_source, rateDate: transaction.exchange_rate_date, fromCurrency: normalizeCurrencyCode(transaction.currency), toCurrency: normalizeCurrencyCode(transaction.workspace_currency ?? currentCompany.currency), locale: intlLocale, label: t('currencySnapshot.rate') }
-                  : undefined}
-                conversionStatus={normalizeCurrencyCode(transaction.workspace_currency ?? currentCompany.currency) !== normalizeCurrencyCode(transaction.currency)
-                  && (transaction.workspace_amount === null || transaction.workspace_amount === undefined)
-                  ? { label: t('currencySnapshot.noSnapshotShort'), detail: t('currencySnapshot.noSnapshot') }
-                  : undefined}
+                amount={formatCurrency(Number(transaction.amount), normalizeCurrencyCode(transaction.currency), intlLocale)}
+                amountDetail={<FinanceFx record={transaction} market={market} locale={intlLocale} />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedTransactionSet.has(getSelectionKey(transaction))} onChange={(event) => { const key = getSelectionKey(transaction); setSelectedTransactions((current) => event.target.checked ? [...new Set([...current, key])] : current.filter((value) => value !== key)) }} aria-label={`${t('transactions.select')} ${transaction.title || transaction.description || transaction.date}`} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /></label>}
                 actions={<Button size="icon" variant="outline" onClick={() => handleCopyTransaction(transaction)} aria-label={`${t('common.copy')} ${transaction.title || transaction.description || transaction.date}`} title={t('common.copy')}><Copy className="h-4 w-4" /></Button>}
               />

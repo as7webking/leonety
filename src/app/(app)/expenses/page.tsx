@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { FINANCE_PAGE_SIZE, FinanceDateFilters, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceRowActions, FinanceSelectionBar, FinanceToolbar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
+import { FinanceFx, useFinanceQuotes } from '@/components/finance/finance-fx'
 import { Building2 } from "lucide-react"
 import { createClient } from '@/lib/supabase-client'
 import { expenseSchema, formatValidationError, type ExpenseForm } from '@/lib/validations'
@@ -579,6 +580,7 @@ export default function ExpensesPage() {
   const financePage = useMemo(() => paginateFinanceRecords(sortedExpenses, page, pageSize), [page, pageSize, sortedExpenses])
   const totalPages = financePage.totalPages
   const paginatedExpenses = financePage.items
+  const market = useFinanceQuotes(paginatedExpenses, currentCompany?.currency)
   useEffect(() => setPage((current) => Math.min(current, totalPages)), [totalPages])
   useEffect(() => setPage(1), [categoryFilter, filterFromDate, filterToDate, searchQuery, sortBy, sortDirection])
 
@@ -944,22 +946,24 @@ export default function ExpensesPage() {
                 </div>
               </div>
               <Button type="submit" disabled={submitting}>{!isOnline ? t('offline.saveLocalDraft') : submitting ? t('common.loading') : t('expenses.save')}</Button>
-              <div className="text-sm text-slate-500">
-                {latestRateLoading
-                  ? t('currencySnapshot.rateLoading')
-                  : latestRate === null && normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD')
-                    ? t('currencySnapshot.rateUnavailable')
-                  : t('expenses.latestRate')
-                    .replace('{from}', normalizeCurrencyCode(formData.currency))
-                    .replace('{rate}', Number(latestRate ?? '1').toFixed(4))
-                    .replace('{to}', normalizeCurrencyCode(currentCompany.currency ?? 'USD'))}
-                {conversionPreview !== null && normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
-                  <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
-                )}
-                {latestRate === null && normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
-                  <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
-                )}
-              </div>
+              {normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
+                <div className="text-sm text-slate-500">
+                  {latestRateLoading
+                    ? t('currencySnapshot.rateLoading')
+                    : latestRate === null
+                      ? t('currencySnapshot.rateUnavailable')
+                    : t('expenses.latestRate')
+                      .replace('{from}', normalizeCurrencyCode(formData.currency))
+                      .replace('{rate}', Number(latestRate).toFixed(4))
+                      .replace('{to}', normalizeCurrencyCode(currentCompany.currency ?? 'USD'))}
+                  {conversionPreview !== null && (
+                    <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
+                  )}
+                  {latestRate === null && (
+                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
+                  )}
+                </div>
+              )}
             </form>
           </CardContent>
         </Card>
@@ -987,18 +991,8 @@ export default function ExpensesPage() {
                 description={expense.title ? expense.description : undefined}
                 category={formatCategoryLabel(expense.category, t)}
                 date={new Date(`${expense.date}T00:00:00`).toLocaleDateString(intlLocale)}
-                amount={getWorkspaceAmount(expense) === null
-                  ? formatCurrency(Number(expense.amount), expense.currency)
-                  : formatCurrency(getWorkspaceAmount(expense)!, expense.workspace_currency ?? currentCompany.currency ?? 'USD')}
-                conversionStatus={normalizeCurrencyCode(expense.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && getWorkspaceAmount(expense) === null
-                  ? { label: t('currencySnapshot.noSnapshotShort'), detail: t('currencySnapshot.noSnapshot') }
-                  : undefined}
-                amountDetail={normalizeCurrencyCode(expense.currency) !== normalizeCurrencyCode(expense.workspace_currency ?? currentCompany.currency ?? 'USD') && getWorkspaceAmount(expense) !== null
-                  ? formatCurrency(Number(expense.amount), expense.currency, intlLocale)
-                  : undefined}
-                conversionRate={normalizeCurrencyCode(expense.currency) !== normalizeCurrencyCode(expense.workspace_currency ?? currentCompany.currency ?? 'USD') && getWorkspaceAmount(expense) !== null
-                  ? { rate: expense.exchange_rate, source: expense.exchange_rate_source, rateDate: expense.exchange_rate_date, fromCurrency: normalizeCurrencyCode(expense.currency), toCurrency: normalizeCurrencyCode(expense.workspace_currency ?? currentCompany.currency), locale: intlLocale, label: t('currencySnapshot.rate') }
-                  : undefined}
+                amount={formatCurrency(Number(expense.amount), normalizeCurrencyCode(expense.currency), intlLocale)}
+                amountDetail={<FinanceFx record={expense} market={market} locale={intlLocale} />}
                 actions={<FinanceRowActions title={expense.title || expense.description} onEdit={() => handleEdit(expense)}
                   onDuplicate={() => void handleDuplicate(expense)} onDelete={() => setDeleteId(expense.id)} transactions />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedExpenseIdSet.has(expense.id)} onChange={(event) => toggleExpenseSelection(expense.id, event.target.checked)} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('transactions.select')} {expense.title || expense.description}</span></label>}
