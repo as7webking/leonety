@@ -10,6 +10,13 @@ export async function seedLocalFixtures({ admin, url, anonKey, owner, values, en
   const save = () => writeFileSync(envPath,
     Object.entries(values).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join('\n') + '\n',
     { mode: 0o600 })
+  if (url !== 'http://127.0.0.1:55321' || owner.email !== 'synthetic-e2e@example.invalid') {
+    throw new Error('Expected the dedicated local synthetic owner')
+  }
+  // Local Auth can create a user without the profile required by Account & Security.
+  check(await admin.from('profiles').upsert({
+    id: owner.id, email: owner.email, full_name: 'E2E Synthetic Owner', currency: 'EUR',
+  }, { onConflict: 'id', ignoreDuplicates: true }))
   const outsiderEmail = 'synthetic-unauthorized@example.invalid'
   const outsiderPassword = previous?.E2E_UNAUTHORIZED_PASSWORD ?? randomBytes(32).toString('base64url')
   values.E2E_UNAUTHORIZED_EMAIL = outsiderEmail
