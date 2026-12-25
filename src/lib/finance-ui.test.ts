@@ -7,6 +7,24 @@ import { financeUiDictionaries } from './finance-ui-i18n.ts'
 import { FINANCE_PAGE_SIZES, filterFinanceRecordsByDate, formatHistoricalRateDetail, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, matchesFinanceSearch, matchesOptionalDateRange, normalizeFinancePageSize, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from './finance-ui.ts'
 
 const locales = ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const
+
+test('calendar input and imported dates stay independent of the audit instant', async () => {
+  const { localDateInputValue } = await import(new URL('./finance-ui.ts', import.meta.url).href)
+  const { parseTransactionDate } = await import(new URL('./transaction-utils.ts', import.meta.url).href)
+  assert.equal(localDateInputValue(new Date(2026, 0, 1, 0, 1)), '2026-01-01')
+  assert.equal(localDateInputValue(new Date(2026, 11, 31, 23, 59)), '2026-12-31')
+  assert.equal(parseTransactionDate('29.02.2024'), '2024-02-29')
+  for (const invalid of ['29.02.2026', '2026-04-31', '2026-03-01T00:00:00Z']) {
+    assert.equal(parseTransactionDate(invalid), '')
+  }
+  const rows = [
+    { id: 'a', amount: 1, date: '2026-01-01', created_at: '2026-02-02T00:00:00.000102+01:00' },
+    { id: 'b', amount: 2, date: '2026-01-01', created_at: '2026-02-01T23:00:00.000101Z' },
+    { id: 'c', amount: 3, date: '2026-01-01', created_at: '2026-02-02T00:30:00+02:00' },
+  ]
+  assert.deepEqual(filterFinanceRecordsByDate(rows, '2026-01-01', '2026-01-01'), rows)
+  assert.deepEqual(sortFinanceRecords(rows, 'date', 'desc', 'en').map(row => row.id), ['c', 'b', 'a'])
+})
 const requiredKeys = Object.keys(financeUiDictionaries.en)
 
 test('finance UI labels have complete seven-locale coverage', () => {
