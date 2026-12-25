@@ -35,6 +35,11 @@ test('import synthetic transactions and reconcile filtered EKS totals', async ({
     await expect(rows).toHaveCount(20)
     await page.reload()
     await expect(rows).toHaveCount(20)
+    for (const table of ['incomes', 'expenses']) {
+      const { data } = await db.from(table).select('id').eq('company_id', company.id)
+        .in('title', titles).eq('imported_from_csv', true).throwOnError()
+      expect(data).toHaveLength(10)
+    }
     const mobile = info.project.name.includes('mobile') || info.project.name.includes('iphone')
     const sizes = mobile ? [[390, 844]] : [[1280, 720], [1440, 900], [1920, 1080], [820, 1180]]
     for (const [width, height] of sizes) {

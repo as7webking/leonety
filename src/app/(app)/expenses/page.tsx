@@ -8,6 +8,7 @@ import { Building2 } from "lucide-react"
 import { createClient } from '@/lib/supabase-client'
 import { expenseSchema, formatValidationError, type ExpenseForm } from '@/lib/validations'
 import { useCompany } from '@/contexts/company-context'
+import { insertFinanceCsv } from '@/lib/finance-csv-import'
 import { buildCsv, parseCsv } from '@/lib/csv'
 import { formatCategoryLabel } from '@/lib/category-labels'
 import { loadCompanyBranding } from '@/lib/company-branding'
@@ -720,9 +721,9 @@ export default function ExpensesPage() {
         }
       })
 
-      let { error } = await supabase.from('expenses').insert(payload)
+      let { error } = await insertFinanceCsv(payload, values => supabase.from('expenses').insert(values))
       if (isMissingOptionalColumn(error)) {
-        const fallback = await supabase.from('expenses').insert(payload.map(stripTitle))
+        const fallback = await insertFinanceCsv(payload.map(stripTitle), values => supabase.from('expenses').insert(values))
         error = fallback.error
       }
       if (error) throw error

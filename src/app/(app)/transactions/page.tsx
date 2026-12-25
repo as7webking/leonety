@@ -17,6 +17,7 @@ import { currencyOptions, isSupportedCurrency, normalizeCurrencyCode } from '@/l
 import { useCurrencyFormat } from '@/contexts/currency-format-context'
 import { fetchLatestExchangeRate } from '@/lib/exchange-rates-client'
 import { createHistoricalTransactionFxSnapshot, getMoneyConversionPreview } from '@/lib/transaction-fx'
+import { insertFinanceCsv } from '@/lib/finance-csv-import'
 import { parseCsv } from '@/lib/csv'
 import { createClient } from '@/lib/supabase-client'
 import { getIntlLocale } from '@/lib/i18n-shared'
@@ -660,18 +661,18 @@ export default function TransactionsPage() {
       }
 
       if (payloads.income.length > 0) {
-        let { error } = await supabase.from('incomes').insert(payloads.income)
+        let { error } = await insertFinanceCsv(payloads.income, values => supabase.from('incomes').insert(values))
         if (isMissingOptionalColumn(error)) {
-          const fallback = await supabase.from('incomes').insert(payloads.income.map(stripTitle))
+          const fallback = await insertFinanceCsv(payloads.income.map(stripTitle), values => supabase.from('incomes').insert(values))
           error = fallback.error
         }
         if (error) throw error
       }
 
       if (payloads.expense.length > 0) {
-        let { error } = await supabase.from('expenses').insert(payloads.expense)
+        let { error } = await insertFinanceCsv(payloads.expense, values => supabase.from('expenses').insert(values))
         if (isMissingOptionalColumn(error)) {
-          const fallback = await supabase.from('expenses').insert(payloads.expense.map(stripTitle))
+          const fallback = await insertFinanceCsv(payloads.expense.map(stripTitle), values => supabase.from('expenses').insert(values))
           error = fallback.error
         }
         if (error) throw error
