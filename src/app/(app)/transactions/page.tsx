@@ -21,7 +21,7 @@ import { insertFinanceCsv } from '@/lib/finance-csv-import'
 import { parseCsv } from '@/lib/csv'
 import { createClient } from '@/lib/supabase-client'
 import { getIntlLocale } from '@/lib/i18n-shared'
-import { filterFinanceRecordsByDate, isValidOptionalDateRange, matchesFinanceSearch, normalizeFinancePageSize, paginateFinanceRecords } from '@/lib/finance-ui'
+import { localDateInputValue, filterFinanceRecordsByDate, isValidOptionalDateRange, matchesFinanceSearch, normalizeFinancePageSize, paginateFinanceRecords } from '@/lib/finance-ui'
 import { buildKassenbuch, getKassenbuchText, isFullCalendarMonthSelected } from '@/lib/kassenbuch'
 import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
@@ -184,12 +184,12 @@ export default function TransactionsPage() {
     if (initialViewMemory?.printFromDate) return initialViewMemory.printFromDate
     const date = new Date()
     date.setDate(1)
-    return date.toISOString().split('T')[0]
+    return localDateInputValue(date)
   })
   const [printToDate, setPrintToDate] = useState(() => {
     const queryDate = readCanonicalDate(queryState?.get('txTo') ?? null)
     if (queryDate) return queryDate
-    return initialViewMemory?.printToDate ?? new Date().toISOString().split('T')[0]
+    return initialViewMemory?.printToDate ?? localDateInputValue()
   })
   const [includeOpeningBalance, setIncludeOpeningBalance] = useState(false)
   const [printFormatDialogOpen, setPrintFormatDialogOpen] = useState(false)
@@ -208,7 +208,7 @@ export default function TransactionsPage() {
     title: '',
     description: '',
     category: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDateInputValue(),
     currency: 'USD',
   })
   const [latestRate, setLatestRate] = useState<string | null>(null)
@@ -553,7 +553,7 @@ export default function TransactionsPage() {
       title: '',
       description: '',
       category: '',
-      date: new Date().toISOString().split('T')[0],
+      date: localDateInputValue(),
       currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'),
     })
     await loadTransactions()

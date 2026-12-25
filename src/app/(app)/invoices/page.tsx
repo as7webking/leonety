@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { localDateInputValue } from '@/lib/finance-ui'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
@@ -361,7 +362,7 @@ function formatInvoiceStatus(status: InvoiceStatus, t: (key: string) => string) 
 }
 
 function today() {
-  return new Date().toISOString().split('T')[0]
+  return localDateInputValue()
 }
 
 function calculateItems(items: InvoiceItem[]) {

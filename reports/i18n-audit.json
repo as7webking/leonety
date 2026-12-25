@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T22:48:21.261Z",
+  "generatedAt": "2026-12-25T20:27:47.264Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -65,50 +65,50 @@
   ],
   "coverage": {
     "en": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "de": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "ru": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "tr": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "uk": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "pl": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
     },
     "fr": {
-      "translated": 3415,
-      "total": 3415,
+      "translated": 3416,
+      "total": 3416,
       "percent": 100,
       "missing": [],
       "usedMissing": []
@@ -118,13 +118,13 @@
   "hardcodedStrings": [
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2172,
+      "line": 2173,
       "type": "jsx-text",
       "text": "PDF 1:1"
     },
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2447,
+      "line": 2448,
       "type": "jsx-text",
       "text": "IBAN:"
     },
@@ -175,6 +175,12 @@
       "line": 337,
       "type": "jsx-text",
       "text": "Esc"
+    },
+    {
+      "file": "src/components/finance/transaction-controls.tsx",
+      "line": 73,
+      "type": "jsx-text",
+      "text": "&ndash;"
     },
     {
       "file": "src/components/footer.tsx",
@@ -286,9 +292,9 @@
     }
   ],
   "summary": {
-    "englishKeyCount": 3415,
+    "englishKeyCount": 3416,
     "authenticatedSourceFileCount": 111,
     "usedMissingInEnglishCount": 0,
-    "hardcodedStringSuspectCount": 28
+    "hardcodedStringSuspectCount": 29
   }
 }

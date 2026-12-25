@@ -10,6 +10,28 @@ import { cn } from '@/lib/utils'
 
 export const FINANCE_PAGE_SIZE = 25
 
+export function FinanceAuditTimes({ record, locale }: {
+  record: { created_at: string | null; updated_at?: string | null }
+  locale: string
+}) {
+  const { t } = useI18n()
+  const format = new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit',
+    minute: '2-digit', second: '2-digit', timeZoneName: 'shortOffset',
+  })
+  return (
+    <dl className="col-span-full flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
+      {([['workspaces.createdAt', record.created_at], ['finance.modifiedAt', record.updated_at]] as const)
+        .map(([label, value]) => value && Number.isFinite(Date.parse(value)) ? (
+          <div className="flex flex-wrap gap-x-1" key={label}>
+            <dt>{t(label)}:</dt>
+            <dd><time dateTime={value}>{format.format(new Date(value))}</time></dd>
+          </div>
+        ) : null)}
+    </dl>
+  )
+}
+
 interface FinanceSearchInputProps {
   value: string
   onChange: (value: string) => void

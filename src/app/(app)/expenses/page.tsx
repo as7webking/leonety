@@ -22,7 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { AppSelect } from '@/components/app-select'
 import { getIntlLocale } from '@/lib/i18n-shared'
-import { filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
+import { localDateInputValue, filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
 import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
 import { useOfflineMode } from '@/contexts/offline-mode-context'
 import { useLocalDraft } from '@/hooks/use-local-draft'
@@ -30,7 +30,11 @@ import { SavedTableViews } from '@/components/saved-table-views'
 import type { ExpenseTableViewState } from '@/lib/saved-table-views'
 import { getIncomingEInvoiceMessages } from '@/lib/incoming-e-invoice-i18n'
 
+import { FinanceAuditTimes } from '@/components/finance/finance-list'
+
 interface Expense extends ExpenseForm {
+  readonly created_at: string | null
+  readonly updated_at?: string | null
   id: string
   company_id: string
   title?: string | null
@@ -91,7 +95,7 @@ export default function ExpensesPage() {
     title: '',
     description: '',
     category: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDateInputValue(),
     currency: 'USD',
   })
   const [customCategory, setCustomCategory] = useState('')
@@ -161,7 +165,7 @@ export default function ExpensesPage() {
     setFormData({
       amount: '', title: '', description: '', category: '',
       currency: normalizeCurrencyCode(currentCompany?.currency ?? 'USD'),
-      date: new Date().toISOString().split('T')[0],
+      date: localDateInputValue(),
     })
   }, [currentCompany?.currency, currentCompany?.id])
 
@@ -421,7 +425,7 @@ export default function ExpensesPage() {
         description: '',
         category: '',
         currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'),
-        date: new Date().toISOString().split('T')[0],
+        date: localDateInputValue(),
       })
       setCustomCategory('')
       setShowForm(false)
@@ -544,7 +548,7 @@ export default function ExpensesPage() {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `expenses-${new Date().toISOString().split('T')[0]}.csv`
+    anchor.download = `expenses-${localDateInputValue()}.csv`
     anchor.click()
     URL.revokeObjectURL(url)
   }
@@ -890,7 +894,7 @@ export default function ExpensesPage() {
                 <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
                 <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => void discardExpenseDraft().then(() => {
                   setShowForm(false)
-                  setFormData({ amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: new Date().toISOString().split('T')[0] })
+                  setFormData({ amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
                   setCustomCategory('')
                 })}>{t('offline.discardDraft')}</Button>
               </div>
@@ -1003,6 +1007,7 @@ export default function ExpensesPage() {
               <Card className="border-primary/30 bg-slate-50">
                 <CardContent className="p-4">
                   <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
+                    <FinanceAuditTimes record={editingEntry} locale={intlLocale} />
                     <input type="text" inputMode="decimal" value={formData.amount} onChange={(event) => setFormData({ ...formData, amount: event.target.value })} className="rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} aria-label={t('common.amount')} required />
                     <input list="expense-title-suggestions" value={formData.title} onChange={(event) => setFormData({ ...formData, title: event.target.value })} className="rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} aria-label={t('expenses.titleName')} maxLength={255} required />
                     <input list="expense-description-suggestions" value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="rounded-md border px-3 py-2" aria-label={t('expenses.descriptionOptional')} maxLength={255} />

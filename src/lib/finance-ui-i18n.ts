@@ -4,6 +4,7 @@ type Dictionary = Record<string, string>
 
 export const financeUiDictionaries: Record<Locale, Dictionary> = {
   en: {
+    'finance.modifiedAt': 'Last modified',
     'finance.reset': 'Reset filters',
     'finance.orderMenu': 'Sort & group',
     'finance.fileMenu': 'Import & export',
@@ -24,6 +25,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Could not duplicate expense.',
   },
   de: {
+    'finance.modifiedAt': 'Zuletzt geändert',
     'finance.reset': 'Filter zurücksetzen',
     'finance.orderMenu': 'Sortieren & gruppieren',
     'finance.fileMenu': 'Import & Export',
@@ -44,6 +46,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Ausgabe konnte nicht dupliziert werden.',
   },
   ru: {
+    'finance.modifiedAt': 'Изменено',
     'finance.reset': 'Сбросить фильтры',
     'finance.orderMenu': 'Порядок и группы',
     'finance.fileMenu': 'Импорт и экспорт',
@@ -64,6 +67,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не удалось продублировать расход.',
   },
   tr: {
+    'finance.modifiedAt': 'Son değişiklik',
     'finance.reset': 'Filtreleri sıfırla',
     'finance.orderMenu': 'Sırala ve grupla',
     'finance.fileMenu': 'İçe ve dışa aktar',
@@ -84,6 +88,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Gider çoğaltılamadı.',
   },
   uk: {
+    'finance.modifiedAt': 'Змінено',
     'finance.reset': 'Скинути фільтри',
     'finance.orderMenu': 'Порядок і групи',
     'finance.fileMenu': 'Імпорт та експорт',
@@ -104,6 +109,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не вдалося продублювати витрату.',
   },
   pl: {
+    'finance.modifiedAt': 'Ostatnia zmiana',
     'finance.reset': 'Wyczyść filtry',
     'finance.orderMenu': 'Sortuj i grupuj',
     'finance.fileMenu': 'Import i eksport',
@@ -124,6 +130,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Nie udało się zduplikować wydatku.',
   },
   fr: {
+    'finance.modifiedAt': 'Dernière modification',
     'finance.reset': 'Réinitialiser les filtres',
     'finance.orderMenu': 'Trier et grouper',
     'finance.fileMenu': 'Import et export',

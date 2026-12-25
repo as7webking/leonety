@@ -22,13 +22,17 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { IncomeBulkTitleDialog } from '@/components/income-bulk-title-dialog'
 import { AppSelect } from '@/components/app-select'
 import { getIntlLocale } from '@/lib/i18n-shared'
-import { filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
+import { localDateInputValue, filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
 import { applyIncomeTitleToSelection } from '@/lib/income-bulk-title'
 import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
 import { useOfflineMode } from '@/contexts/offline-mode-context'
 import { useLocalDraft } from '@/hooks/use-local-draft'
 
+import { FinanceAuditTimes } from '@/components/finance/finance-list'
+
 interface Income extends IncomeForm {
+  readonly created_at: string | null
+  readonly updated_at?: string | null
   id: string
   company_id: string
   title?: string | null
@@ -123,7 +127,7 @@ export default function IncomePage() {
     client_id: '',
     invoice_id: '',
     payment_method: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDateInputValue(),
     currency: 'USD',
   })
   const [customCategory, setCustomCategory] = useState('')
@@ -186,7 +190,7 @@ export default function IncomePage() {
       amount: '', title: '', description: '', category: '', reference: '', note: '',
       client_id: '', invoice_id: '', payment_method: '',
       currency: normalizeCurrencyCode(currentCompany?.currency ?? 'USD'),
-      date: new Date().toISOString().split('T')[0],
+      date: localDateInputValue(),
     })
   }, [currentCompany?.currency, currentCompany?.id])
 
@@ -430,7 +434,7 @@ export default function IncomePage() {
         invoice_id: '',
         payment_method: '',
         currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'),
-        date: new Date().toISOString().split('T')[0],
+        date: localDateInputValue(),
       })
       setCustomCategory('')
       setShowForm(false)
@@ -560,7 +564,7 @@ export default function IncomePage() {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = `incomes-${new Date().toISOString().split('T')[0]}.csv`
+    anchor.download = `incomes-${localDateInputValue()}.csv`
     anchor.click()
     URL.revokeObjectURL(url)
   }
@@ -937,7 +941,7 @@ export default function IncomePage() {
                 <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
                 <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => void discardIncomeDraft().then(() => {
                   setShowForm(false)
-                  setFormData({ amount: '', title: '', description: '', category: '', reference: '', note: '', client_id: '', invoice_id: '', payment_method: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: new Date().toISOString().split('T')[0] })
+                  setFormData({ amount: '', title: '', description: '', category: '', reference: '', note: '', client_id: '', invoice_id: '', payment_method: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
                   setCustomCategory('')
                 })}>{t('offline.discardDraft')}</Button>
               </div>
@@ -1114,6 +1118,7 @@ export default function IncomePage() {
               <Card className="border-primary/30 bg-slate-50">
                 <CardContent className="p-4">
                   <form onSubmit={handleSubmit} className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                    <FinanceAuditTimes record={editingEntry} locale={intlLocale} />
                     <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('common.amount')}</span><input type="text" inputMode="decimal" value={formData.amount} onChange={(event) => setFormData({ ...formData, amount: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required /></label>
                     <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('transactions.titleLabel')}</span><input list="income-title-suggestions" value={formData.title} onChange={(event) => setFormData({ ...formData, title: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} /></label>
                     <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('common.category')}</span><input list="income-category-suggestions" value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} className="w-full rounded-md border px-3 py-2" /></label>

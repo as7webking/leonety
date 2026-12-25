@@ -1,3 +1,6 @@
+// @ts-expect-error Node's native TypeScript runner requires explicit extensions.
+import { compareCreationTime } from './finance-ui.ts'
+
 export type TransactionOrder = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc' | 'title-asc' | 'title-desc'
 export type TransactionGroupOrder = 'chronological' | 'income-first' | 'expenses-first'
 export type TransactionDayOrder = 'chronological' | 'income-first' | 'expenses-first'
@@ -37,7 +40,7 @@ function typeRank(type: OrderableTransaction['type'], order: TransactionGroupOrd
 }
 
 function compareStable(left: OrderableTransaction, right: OrderableTransaction) {
-  return (left.created_at ?? '').localeCompare(right.created_at ?? '')
+  return compareCreationTime(left.created_at, right.created_at)
     || left.id.localeCompare(right.id)
     || left.type.localeCompare(right.type)
 }

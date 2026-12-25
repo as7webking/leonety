@@ -27,7 +27,7 @@ export function filterFinanceRecordsByDate<T extends { date: string }>(records: 
 
 export type FinanceDatePreset = 'all' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'custom'
 
-function localDateInputValue(date: Date) {
+export function localDateInputValue(date = new Date()) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
@@ -75,7 +75,14 @@ export function paginateFinanceRecords<T>(records: readonly T[], requestedPage: 
   return { items: records.slice(start, start + pageSize), page, pageSize, totalPages }
 }
 
-export function sortFinanceRecords<T extends { id: string; date: string; amount: number | string; title?: string | null; description?: string | null }>(
+export function compareCreationTime(a?: string | null, b?: string | null) {
+  if (!a || !b) return Number(!a) - Number(!b)
+  // Date.parse normalizes offsets but drops PostgreSQL sub-millisecond precision.
+  const micros = (value: string) => Number((value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(3, 6))
+  return Date.parse(a) - Date.parse(b) || micros(a) - micros(b)
+}
+
+export function sortFinanceRecords<T extends { id: string; date: string; created_at?: string | null; amount: number | string; title?: string | null; description?: string | null }>(
   records: T[],
   sortBy: FinanceSortBy,
   direction: FinanceSortDirection,
@@ -84,7 +91,7 @@ export function sortFinanceRecords<T extends { id: string; date: string; amount:
   return [...records].sort((left, right) => {
     let comparison = 0
     if (sortBy === 'date') {
-      comparison = new Date(left.date).getTime() - new Date(right.date).getTime()
+      comparison = left.date.localeCompare(right.date)
     } else if (sortBy === 'amount') {
       comparison = Number(left.amount) - Number(right.amount)
     } else {
@@ -92,7 +99,8 @@ export function sortFinanceRecords<T extends { id: string; date: string; amount:
     }
 
     if (comparison !== 0) return direction === 'asc' ? comparison : -comparison
-    return left.id.localeCompare(right.id)
+    return (sortBy === 'date' ? compareCreationTime(left.created_at, right.created_at) : 0)
+      || left.id.localeCompare(right.id)
   })
 }
 
@@ -108,11 +116,11 @@ export function formatHistoricalRateDetail(input: {
   const rate = Number(input.rate)
   if (!Number.isFinite(rate) || rate <= 0 || !input.rateDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.rateDate)) return null
 
-  const rateDate = new Date(`${input.rateDate}T12:00:00`)
-  if (Number.isNaN(rateDate.getTime()) || rateDate.toISOString().slice(0, 10) !== input.rateDate) return null
+  if (!isDateOnly(input.rateDate)) return null
+  const rateDate = new Date(`${input.rateDate}T00:00:00Z`)
 
   const formattedRate = rate.toLocaleString(input.locale, { maximumFractionDigits: 8 })
-  const formattedDate = rateDate.toLocaleDateString(input.locale)
+  const formattedDate = rateDate.toLocaleDateString(input.locale, { timeZone: 'UTC' })
   const source = input.source ? ` · ${input.source}` : ''
   return `${input.label}: 1 ${input.fromCurrency} = ${formattedRate} ${input.toCurrency} · ${formattedDate}${source}`
 }
