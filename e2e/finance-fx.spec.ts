@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
+import { readFile } from 'node:fs/promises'
 
 test('finance shows original, historical and unavailable conversions without changing records', async ({ page }, info) => {
   const url = 'http://127.0.0.1:55321'
@@ -54,9 +55,13 @@ test('finance shows original, historical and unavailable conversions without cha
     page.on('request', request => {
       if (request.url().includes('/api/exchange-rates?from=AZN&to=EUR')) requests++
     })
+    const live = process.env.E2E_FX_LIVE === 'YES'
     for (const path of ['transactions', 'income', 'expenses']) {
       requests = 0
-      await page.goto('/app/' + path)
+      if (live && path === 'expenses') await page.clock.install()
+      const response = live && page.waitForResponse(r => r.url().endsWith('/api/exchange-rates?from=AZN&to=EUR'))
+      const dates = path === 'transactions' ? '?txFrom=2026-01-01&txTo=2026-01-31' : ''
+      await page.goto('/app/' + path + dates)
       const search = page.locator('main input[type=search]')
       await search.waitFor({ state: 'attached' })
       const summary = page.locator('main details').filter({ has: page.locator('input[type=search]') }).locator('summary')
@@ -74,6 +79,9 @@ test('finance shows original, historical and unavailable conversions without cha
       await expect(fx(rows.filter({ hasText: /Studio (rental|supplies)/ }))).toHaveCount(0)
       await expect(historical).toContainText('51.25')
       await expect(historical).toContainText('100.00')
+      await expect(historical).toContainText('AZN')
+      await expect(fx(historical)).toContainText('Booked')
+      await expect(rows.locator('[class*="bg-yellow-"], [class*="bg-amber-"]')).toHaveCount(0)
       await expect(fx(missing)).toBeVisible()
       await expect(fx(missing)).toHaveAccessibleName(/No verified historical conversion/)
       await expect(fx(missing).locator('svg')).toBeVisible()
@@ -85,7 +93,24 @@ test('finance shows original, historical and unavailable conversions without cha
       await page.keyboard.press('Enter')
       const detail = page.locator('[popover]:visible')
       await expect(detail).toContainText('0.5125 EUR')
+      await expect(detail).toContainText('1/14/2026')
       await expect(detail.locator('time').first()).toHaveAttribute('datetime', /^2026-01-15T12:05:32/)
+      if (response) {
+        const result = await response
+        expect(result.status()).toBe(200)
+        const quote = await result.json()
+        expect(quote).toMatchObject({ provider: 'frankfurter', from: 'AZN', to: 'EUR' })
+        const day = new Date(quote.rateDate + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC' })
+        const latest = detail.locator('div').filter({ hasText: 'Indicative' }).last()
+        await expect(latest).toContainText(day)
+        await expect(latest).toContainText('Not used in accounting totals.')
+        await expect(latest.locator('time')).toHaveAttribute('datetime', quote.fetchedAt)
+        const converted = (Number(quote.rate) * 100).toFixed(2)
+        await expect(latest).toContainText('≈ €' + converted)
+        await expect(fx(missing)).toContainText('Indicative')
+        await expect(fx(missing)).toContainText(converted)
+        console.log(path, quote.rate, quote.rateDate, quote.fetchedAt)
+      }
       await expect(detail).not.toContainText('Loading current')
       await page.screenshot({ path: info.outputPath(path + '-details.png'), animations: 'disabled', style: 'nextjs-portal {display:none!important}' })
       await page.keyboard.press('Escape')
@@ -93,9 +118,26 @@ test('finance shows original, historical and unavailable conversions without cha
       await expect(detail).toContainText('No verified historical conversion')
       await expect(detail).not.toContainText('1 AZN = 1 EUR')
       await page.keyboard.press('Escape')
+      expect(requests).toBe(1)
+      if (path === 'transactions' && info.project.name === 'chromium-desktop') {
+        await search.fill('Studio design')
+        await expect(rows).toHaveCount(1)
+        await page.getByRole('button', { name: 'Import & export' }).click()
+        await page.getByRole('button', { name: /EKS/ }).click()
+        const dialog = page.getByRole('dialog')
+        await dialog.getByRole('checkbox').check()
+        const download = page.waitForEvent('download')
+        await dialog.getByRole('button', { name: /EKS/ }).click()
+        expect(await readFile(await (await download).path(), 'utf8')).toContain('"2026-01";"51,25";"0,00";"51,25";"EUR"')
+      }
     }
     await page.route('**/api/exchange-rates?from=AZN&to=EUR', route => route.fulfill({ status: 503 }))
-    await page.goto('/app/transactions?txSearch=Studio')
+    if (live) {
+      await page.clock.fastForward(16 * 60 * 1000)
+      await expect(page.locator('article').filter({ hasText: 'Studio travel' })).toContainText('Stale cache')
+      expect(requests).toBe(2)
+    }
+    await page.goto('/app/transactions?txSearch=Studio&txFrom=2026-01-01&txTo=2026-01-31')
     const unavailable = page.locator('article').filter({ hasText: 'Studio consulting' })
     await expect(unavailable).toContainText('Conversion unavailable')
     await expect(unavailable).toContainText('AZN')
