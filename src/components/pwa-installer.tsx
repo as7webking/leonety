@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { isStandalone } from '@/lib/pwa-display'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/contexts/i18n-context'
 
@@ -11,13 +13,13 @@ interface BeforeInstallPromptEvent extends Event {
 
 const DISMISSED_KEY = 'leonety-install-dismissed'
 
-function isStandalone() {
-  if (typeof window === 'undefined') return false
-  const navigatorWithStandalone = window.navigator as Navigator & { standalone?: boolean }
-  return window.matchMedia('(display-mode: standalone)').matches || Boolean(navigatorWithStandalone.standalone)
-}
-
 export function PwaInstaller() {
+  const pathname = usePathname()
+  useEffect(() => {
+    if (pathname === '/' && !location.search && !location.hash && isStandalone()) {
+      location.replace('/app')
+    }
+  }, [pathname])
   const { t } = useI18n()
   const [mounted, setMounted] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -53,7 +55,7 @@ export function PwaInstaller() {
       })
     } else if ('serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('/sw.js', { scope: '/' })
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then((registration) => {
           console.log('Service Worker registered:', registration)
         })

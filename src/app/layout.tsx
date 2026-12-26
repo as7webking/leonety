@@ -5,6 +5,7 @@ import { CookieNotice } from "@/components/cookie-notice";
 import { Footer } from "@/components/footer";
 import { NumberInputWheelGuard } from "@/components/number-input-wheel-guard";
 import { PwaInstaller } from "@/components/pwa-installer";
+import { legacyLaunchScript } from "@/lib/pwa-display";
 import { I18nProvider } from "@/contexts/i18n-context";
 import { dictionaries, missingTranslationKeys } from "@/lib/i18n";
 import { LOCALE_COOKIE, normalizeLocale, resolveLocaleFromAcceptLanguage } from "@/lib/i18n-shared";
@@ -75,6 +76,9 @@ export default async function RootLayout({
 
   return (
     <html lang={initialLocale} className="h-full antialiased scroll-smooth" data-scroll-behavior="smooth">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: legacyLaunchScript }} />
+      </head>
       <body className="min-h-screen bg-background font-sans">
         <div className="flex min-h-screen flex-col bg-background">
           <I18nProvider
