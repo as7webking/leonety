@@ -36,6 +36,13 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const pathname = request.nextUrl.pathname
+  // Supabase may have rotated or cleared session cookies during getUser().
+  function redirect(url: URL) {
+    const response = NextResponse.redirect(url)
+    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
   const appRouteRedirects = [
     '/dashboard',
     '/income',
@@ -62,7 +69,7 @@ export async function proxy(request: NextRequest) {
   if (matchingLegacyRoute) {
     const url = request.nextUrl.clone()
     url.pathname = `/app${pathname}`
-    return NextResponse.redirect(url)
+    return redirect(url)
   }
 
   const protectedRoutes = ['/app']
@@ -73,7 +80,7 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     url.searchParams.set('next', `${pathname}${request.nextUrl.search}`)
-    return NextResponse.redirect(url)
+    return redirect(url)
   }
 
   if (user) {
@@ -92,13 +99,13 @@ export async function proxy(request: NextRequest) {
     if (pathname === '/login' && !request.nextUrl.searchParams.has('error')) {
       const url = request.nextUrl.clone()
       url.pathname = hasCompany ? '/app/dashboard' : '/app/onboarding'
-      return NextResponse.redirect(url)
+      return redirect(url)
     }
 
     if (!hasCompany && workspaceRequiredRoutes.some((route) => pathname.startsWith(route))) {
       const url = request.nextUrl.clone()
       url.pathname = '/app/onboarding'
-      return NextResponse.redirect(url)
+      return redirect(url)
     }
 
   }
