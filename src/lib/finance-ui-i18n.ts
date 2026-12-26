@@ -4,6 +4,7 @@ type Dictionary = Record<string, string>
 
 export const financeUiDictionaries: Record<Locale, Dictionary> = {
   en: {
+    'finance.closeUnsaved': 'Close without saving changes to the record?',
     'finance.fxDetails': 'Exchange rate details',
     'finance.booked': 'Booked',
     'finance.indicative': 'Indicative',
@@ -31,6 +32,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Could not duplicate expense.',
   },
   de: {
+    'finance.closeUnsaved': 'Schließen, ohne die Änderungen am Eintrag zu speichern?',
     'finance.fxDetails': 'Kursdetails',
     'finance.booked': 'Gebucht',
     'finance.indicative': 'Richtwert',
@@ -58,6 +60,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Ausgabe konnte nicht dupliziert werden.',
   },
   ru: {
+    'finance.closeUnsaved': 'Закрыть без сохранения изменений в записи?',
     'finance.fxDetails': 'Данные курса',
     'finance.booked': 'В учёте',
     'finance.indicative': 'Ориентир',
@@ -85,6 +88,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не удалось продублировать расход.',
   },
   tr: {
+    'finance.closeUnsaved': 'Kayıttaki değişiklikleri kaydetmeden kapatılsın mı?',
     'finance.fxDetails': 'Kur ayrıntıları',
     'finance.booked': 'Kaydedilen',
     'finance.indicative': 'Tahmini',
@@ -112,6 +116,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Gider çoğaltılamadı.',
   },
   uk: {
+    'finance.closeUnsaved': 'Закрити без збереження змін у записі?',
     'finance.fxDetails': 'Дані курсу',
     'finance.booked': 'В обліку',
     'finance.indicative': 'Орієнтовно',
@@ -139,6 +144,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не вдалося продублювати витрату.',
   },
   pl: {
+    'finance.closeUnsaved': 'Zamknąć bez zapisywania zmian we wpisie?',
     'finance.fxDetails': 'Szczegóły kursu',
     'finance.booked': 'Zaksięgowano',
     'finance.indicative': 'Szacunek',
@@ -166,6 +172,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Nie udało się zduplikować wydatku.',
   },
   fr: {
+    'finance.closeUnsaved': 'Fermer sans enregistrer les modifications de cette opération ?',
     'finance.fxDetails': 'Détails du taux',
     'finance.booked': 'Comptabilisé',
     'finance.indicative': 'Indicatif',
