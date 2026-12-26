@@ -16,9 +16,9 @@ export default function SettingsPage() {
 
   return (
     <PageContainer>
-      <PageHeader title={t('settings.title')} description={t('settings.description')} />
+      <PageHeader title={t('settings.title')} description={t('settings.description')} className="pb-3 [&_p]:text-sm" />
 
-      <div className="space-y-6">
+      <div className="space-y-3 [&_.bg-card]:shadow-none [&_.bg-card>div:first-child]:p-4 [&_.bg-card>div:first-child]:pb-2 [&_.bg-card>div:nth-child(2)]:px-4 [&_.bg-card>div:nth-child(2)]:pb-4 [&_h3]:text-lg">
         <WorkspaceSettingsPanel />
 
         {currentCompany?.type === 'business' && <EmployeeNumberSettingsCard key={currentCompany.id} companyId={currentCompany.id} />}

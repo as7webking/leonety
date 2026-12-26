@@ -120,31 +120,30 @@ export function WorkspaceSettingsPanel() {
           <CardTitle>{t('settings.workspaceTitle')}</CardTitle>
           <CardDescription>{t('settings.workspaceDescription')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-4">
           {message && (
             <p className={`rounded-md border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`}>
               {message}
             </p>
           )}
 
-          <fieldset className="space-y-3">
+          <fieldset className="min-w-0 space-y-2">
             <legend className="text-sm font-semibold text-slate-950">{t('settings.modeTitle')}</legend>
-            <p className="text-sm text-slate-600">{t('settings.modeDescription')}</p>
-            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="inline-flex max-w-full flex-wrap gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5">
               {(['personal', 'business'] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setMode(value)}
                   aria-pressed={mode === value}
-                  className={`min-w-0 max-w-full rounded-md border p-4 text-left transition ${mode === value ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-slate-200 hover:border-slate-300'}`}
+                  className="min-h-9 flex-auto rounded px-4 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:bg-blue-100 aria-pressed:text-blue-800"
                 >
-                  <span className="block font-semibold text-slate-950">{t(`settings.${value}Mode`)}</span>
-                  <span className="mt-1 block text-sm text-slate-600">{t(`settings.${value}ModeDescription`)}</span>
+                  {t(`settings.${value}Mode`)}
                 </button>
               ))}
             </div>
-            <p className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">{t('settings.modeVisibilityNotice')}</p>
+            <p aria-live="polite" className="text-sm text-slate-600">{t(`settings.${mode}ModeDescription`)}</p>
+            <p className="text-xs text-slate-600">{t('settings.modeVisibilityNotice')}</p>
           </fieldset>
 
           <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -163,7 +162,7 @@ export function WorkspaceSettingsPanel() {
           </div>
 
           {mode === 'business' && (
-            <div className="space-y-4 border-t border-slate-200 pt-5">
+            <div className="space-y-3 border-t border-slate-200 pt-3">
               <div className="flex flex-wrap items-center gap-4">
                 {logo ? (
                   <img src={logo} alt={name} className="h-14 w-14 rounded-md object-contain" />
