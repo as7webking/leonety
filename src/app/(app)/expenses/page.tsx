@@ -1,6 +1,8 @@
 'use client'
 
 import { FinanceHeader } from '@/components/finance/finance-header'
+import { BulkEditDialog, type BulkValues } from '@/components/finance/bulk-dialog'
+import { updateSelectedRows } from '@/components/finance/bulk-update'
 import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -118,6 +120,14 @@ export default function ExpensesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([])
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState<string[]>([])
+  useEffect(() => {
+    if (!selectedExpenseIds.length) {
+      setBulkOpen(false)
+      setUnconfirmed([])
+    }
+  }, [selectedExpenseIds.length])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(FINANCE_PAGE_SIZE)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -245,7 +255,7 @@ export default function ExpensesPage() {
     setCompanyAddress(branding.address)
   }, [currentCompany])
 
-  const loadExpenses = useCallback(async () => {
+  const loadExpenses = useCallback(async (refreshOnly = false) => {
     const requestId = ++expenseLoadRequestRef.current
     if (!currentCompany) {
       setExpenses([])
@@ -255,10 +265,12 @@ export default function ExpensesPage() {
     }
 
     try {
-      setLoading(true)
       setErrorMessage('')
-      setExpenses([])
-      setSelectedExpenseIds([])
+      if (!refreshOnly) {
+        setLoading(true)
+        setExpenses([])
+        setSelectedExpenseIds([])
+      }
       setFormData((prev) => ({ ...prev, currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD') }))
 
       const { data, error } = await supabase
@@ -586,6 +598,19 @@ export default function ExpensesPage() {
   const visibleExpenseIds = useMemo(() => paginatedExpenses.map((expense) => expense.id), [paginatedExpenses])
   const selectedExpenseIdSet = useMemo(() => new Set(selectedExpenseIds), [selectedExpenseIds])
   const allVisibleSelected = visibleExpenseIds.length > 0 && visibleExpenseIds.every((id) => selectedExpenseIdSet.has(id))
+
+  const updateExpenses = async (values: BulkValues) => {
+    if (!currentCompany || !isOnline) throw new Error('offline')
+    const workspace = currentCompany.id
+    const updated = await updateSelectedRows(supabase, workspace, 'expenses', selectedExpenseIds, values)
+    if (workspace !== currentWorkspaceIdRef.current) return
+    const missed = selectedExpenseIds.filter(id => !updated.includes(id))
+    setSelectedExpenseIds(missed)
+    setUnconfirmed(missed)
+    setBulkOpen(false)
+    setSuccessMessage(updated.length ? t('transactions.bulkSelectedDone').replace('{count}', String(updated.length)) : '')
+    await loadExpenses(true)
+  }
 
   const toggleVisibleSelection = (checked: boolean) => {
     setSelectedExpenseIds((current) => {
@@ -981,7 +1006,15 @@ export default function ExpensesPage() {
       {selectedExpenseIds.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-3 py-1 text-sm">
           <span aria-live="polite">{t('finance.selectedCount').replace('{count}', String(selectedExpenseIds.length))}</span>
-          <Button size="sm" variant="ghost" onClick={() => setSelectedExpenseIds([])}>{t('common.cancel')}</Button>
+          <Button size="sm" onClick={() => setBulkOpen(true)} disabled={!isOnline}>{t('income.bulkEdit')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedExpenseIds([])}>{t('finance.clearSelection')}</Button>
+          {unconfirmed.length > 0 && (
+            <details className="w-full break-words text-red-700">
+              <summary>{t('finance.unconfirmed').replace('{count}', String(unconfirmed.length))}</summary>
+              {unconfirmed.map(id => <p key={id}>{id}</p>)}
+            </details>
+          )}
+          {bulkOpen && <BulkEditDialog count={selectedExpenseIds.length} onApply={updateExpenses} onCancel={() => setBulkOpen(false)} />}
         </div>
       )}
       {sortedExpenses.length === 0 ? (

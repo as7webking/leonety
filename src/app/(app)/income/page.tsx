@@ -1091,8 +1091,8 @@ export default function IncomePage() {
       {selectedIncomeIds.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-3 py-1 text-sm">
           <span aria-live="polite">{t('finance.selectedCount').replace('{count}', String(selectedIncomeIds.length))}</span>
-          <Button size="sm" onClick={() => setShowBulkTitleDialog(true)}>{t('income.bulkEdit')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelectedIncomeIds([])}>{t('common.cancel')}</Button>
+          <Button size="sm" onClick={() => { setErrorMessage(''); setShowBulkTitleDialog(true) }}>{t('income.bulkEdit')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedIncomeIds([])}>{t('finance.clearSelection')}</Button>
         </div>
       )}
       {sortedIncomes.length === 0 ? (
@@ -1137,9 +1137,9 @@ export default function IncomePage() {
           setDeleteId(null)
         }}
       />
-      {showBulkTitleDialog && (
+      {showBulkTitleDialog && selectedIncomeIds.length > 0 && (
         <IncomeBulkTitleDialog
-          submitting={bulkTitleSubmitting}
+          error={errorMessage}
           labels={{
             title: t('income.bulkDialogTitle').replace('{count}', String(selectedIncomeIds.length)),
             warning: t('income.bulkWarning').replace('{count}', String(selectedIncomeIds.length)),
@@ -1153,7 +1153,7 @@ export default function IncomePage() {
           onCancel={() => {
             if (!bulkTitleSubmitting) setShowBulkTitleDialog(false)
           }}
-          onSubmit={(title) => void handleBulkTitleUpdate(title)}
+          onSubmit={handleBulkTitleUpdate}
         />
       )}
     </PageContainer>

@@ -11,7 +11,8 @@ import { ArrowDownUp, ArrowRightLeft, Download, Upload, RotateCcw, ArrowDown, Ar
 import { FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceSelectionBar, FinanceToolbar, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { FinanceFx, useFinanceQuotes } from '@/components/finance/finance-fx'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { BulkDialog, BulkEditDialog, type BulkValues } from '@/components/finance/bulk-dialog'
+import { updateSelectedRows } from '@/components/finance/bulk-update'
 import { AppSelect } from '@/components/app-select'
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
@@ -160,12 +161,8 @@ export default function TransactionsPage() {
   const [searchQuery, setSearchQuery] = useState(() => queryState?.get('txSearch') ?? initialViewMemory?.searchQuery ?? '')
   const [page, setPage] = useState(() => Math.max(1, Number(queryState?.get('txPage')) || initialViewMemory?.page || 1))
   const [pageSize, setPageSize] = useState(() => normalizeFinancePageSize(queryState?.get('txPageSize') ?? initialViewMemory?.pageSize))
-  const [bulkEdit, setBulkEdit] = useState({
-    category: { enabled: false, value: '' },
-    date: { enabled: false, value: '' },
-    payment_method: { enabled: false, value: '' },
-    note: { enabled: false, value: '' },
-  })
+  const [showBulkEdit, setShowBulkEdit] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState<string[]>([])
   const [sortOrder, setSortOrder] = useState<TransactionOrder>(() => (['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'].includes(queryState?.get('txSort') ?? '')
     ? queryState?.get('txSort') as TransactionOrder
     : initialViewMemory?.sortOrder) ?? (
@@ -239,7 +236,11 @@ export default function TransactionsPage() {
     return () => { if (previous instanceof HTMLElement) previous.focus() }
   }, [reportOpen])
   useEffect(() => {
-    if (!selectedTransactions.length) setShowBulkRename(false)
+    if (!selectedTransactions.length) {
+      setShowBulkRename(false)
+      setShowBulkEdit(false)
+      setUnconfirmed([])
+    }
   }, [selectedTransactions.length])
   const conversionPreview = getMoneyConversionPreview(formData.amount, latestRate, currentCompany?.currency ?? 'USD')
 
@@ -696,132 +697,36 @@ export default function TransactionsPage() {
     }
   }
 
-  const handleBulkRename = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setMessage('')
-    setErrorMessage('')
-
-    if (!currentCompany) {
-      setErrorMessage('Create or select a workspace first.')
-      return
-    }
-
-    const fromValue = bulkRename.from.trim()
-    const toValue = bulkRename.to.trim()
-
-    if (!fromValue || !toValue) {
-      setErrorMessage(t('transactions.bulkRenameRequired'))
-      return
-    }
-
-    const selectedMatches = bulkRenameMatches.filter((transaction) =>
-      selectedBulkRenameIds.includes(`${transaction.type}:${transaction.id}`)
-    )
-
-    if (selectedMatches.length === 0) {
-      setErrorMessage(t('transactions.bulkRenameSelectRequired'))
-      return
-    }
-
-    const tables = [
-      {
-        table: 'incomes',
-        ids: selectedMatches.filter((transaction) => transaction.type === 'income').map((transaction) => transaction.id),
-      },
-      {
-        table: 'expenses',
-        ids: selectedMatches.filter((transaction) => transaction.type === 'expense').map((transaction) => transaction.id),
-      },
-    ]
-    let updatedCount = 0
-
-    for (const { table, ids } of tables) {
-      if (ids.length === 0) continue
-
-      const { error } = await supabase
-        .from(table)
-        .update({ [bulkRename.field]: toValue })
-        .eq('company_id', currentCompany.id)
-        .in('id', ids)
-
-      if (error) {
-        if (bulkRename.field === 'title' && isMissingOptionalColumn(error)) {
-          setErrorMessage(t('transactions.titleMigrationRequired'))
-          return
-        }
-        setErrorMessage(error.message)
-        return
-      }
-
-      updatedCount += ids.length
-    }
-
-    setMessage(t('transactions.bulkRenameDone').replace('{count}', String(updatedCount)))
-    setBulkRename((prev) => ({ ...prev, from: '', to: '' }))
-    setSelectedBulkRenameIds([])
-    await loadTransactions()
-  }
-
   const getSelectionKey = (transaction: TransactionRow) => `${transaction.type}:${transaction.id}`
 
-  const handleSelectedUpdate = async () => {
-    if (!currentCompany || selectedTransactions.length === 0) return
-
-    const payload: Record<string, string | null> = {}
-    if (bulkEdit.category.enabled) payload.category = bulkEdit.category.value.trim() || null
-    if (bulkEdit.date.enabled) payload.date = bulkEdit.date.value
-    if (bulkEdit.payment_method.enabled) payload.payment_method = bulkEdit.payment_method.value || null
-    if (bulkEdit.note.enabled) payload.note = bulkEdit.note.value.trim() || null
-
-    if (Object.keys(payload).length === 0) {
-      setErrorMessage(t('transactions.bulkChooseField'))
-      return
-    }
-    if (bulkEdit.date.enabled && !bulkEdit.date.value) {
-      setErrorMessage(t('transactions.bulkChooseField'))
-      return
-    }
-
-    if (!window.confirm(t('transactions.bulkEditWarning').replace('{count}', String(selectedTransactions.length)))) return
-
-    setErrorMessage('')
-    setMessage('')
-    let updatedCount = 0
-
+  const applySelection = async (keys: string[], payload: BulkValues) => {
+    if (!currentCompany || !keys.length) return
+    const workspace = currentCompany.id
+    const confirmed = new Set<string>()
+    let failure = ''
     for (const type of ['income', 'expense'] as const) {
-      const ids = selectedTransactions
-        .filter((value) => value.startsWith(`${type}:`))
-        .map((value) => value.slice(type.length + 1))
-
-      if (ids.length === 0) continue
-
-      const { error } = await supabase
-        .from(type === 'income' ? 'incomes' : 'expenses')
-        .update(payload)
-        .eq('company_id', currentCompany.id)
-        .in('id', ids)
-
-      if (error) {
-        if (isMissingOptionalColumn(error)) {
-          setErrorMessage(t('transactions.bulkMigrationRequired'))
-          return
-        }
-        setErrorMessage(error.message)
-        return
+      const ids = keys.filter(key => key.startsWith(type + ':')).map(key => key.slice(type.length + 1))
+      try {
+        const updated = await updateSelectedRows(supabase, workspace, type === 'income' ? 'incomes' : 'expenses', ids, payload)
+        updated.forEach(id => confirmed.add(type + ':' + id))
+      } catch (error) {
+        failure = isMissingOptionalColumn(error as { code?: string; message?: string })
+          ? ('title' in payload ? t('transactions.titleMigrationRequired') : t('transactions.bulkMigrationRequired'))
+          : t('common.error')
+        break
       }
-
-      updatedCount += ids.length
+      if (currentWorkspaceIdRef.current !== workspace) return
     }
-
-    setMessage(t('transactions.bulkSelectedDone').replace('{count}', String(updatedCount)))
-    setSelectedTransactions([])
-    setBulkEdit({
-      category: { enabled: false, value: '' },
-      date: { enabled: false, value: '' },
-      payment_method: { enabled: false, value: '' },
-      note: { enabled: false, value: '' },
-    })
+    if (currentWorkspaceIdRef.current !== workspace) return
+    const missed = keys.filter(key => !confirmed.has(key))
+    setUnconfirmed(missed)
+    setSelectedTransactions(current => current.filter(key => !confirmed.has(key)))
+    setShowBulkEdit(false)
+    setShowBulkRename(false)
+    setBulkRename(prev => ({ ...prev, from: '', to: '' }))
+    setMessage(confirmed.size ? t('transactions.bulkSelectedDone').replace('{count}', String(confirmed.size)) : '')
     await loadTransactions()
+    if (failure && currentWorkspaceIdRef.current === workspace) setErrorMessage(failure)
   }
 
   const handleEksExport = () => {
@@ -1588,158 +1493,134 @@ export default function TransactionsPage() {
       )}
 
       {selectedTransactions.length > 0 && (
-        <section className="mb-3 flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1" aria-label={t('transactions.bulkActions')}>
-          {selectedTransactions.length > 0 && <span aria-live="polite" className="text-sm text-slate-600">{t('finance.selectedCount').replace('{count}', String(selectedTransactions.length))}</span>}
-          <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => setShowBulkRename((value) => !value)}>{showBulkRename ? t('common.cancel') : t('transactions.bulkRename')}</Button>
+        <section className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-3 py-1 text-sm" aria-label={t('transactions.bulkActions')}>
+          <span aria-live="polite">{t('finance.selectedCount').replace('{count}', String(selectedTransactions.length))}</span>
+          <Button size="sm" onClick={() => setShowBulkEdit(true)}>{t('income.bulkEdit')}</Button>
+          <Button size="sm" variant="outline" onClick={() => setShowBulkRename(true)}>{t('transactions.bulkRename')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedTransactions([])}>{t('finance.clearSelection')}</Button>
+          {unconfirmed.length > 0 && (
+            <details className="w-full break-words text-red-700">
+              <summary>{t('finance.unconfirmed').replace('{count}', String(unconfirmed.length))}</summary>
+              {unconfirmed.map(key => <p key={key}>{key}</p>)}
+            </details>
+          )}
         </section>
       )}
 
-      {selectedTransactions.length > 0 && (
-        <Card className="mb-6">
-          <CardHeader><CardTitle>{t('transactions.bulkEditTitle').replace('{count}', String(selectedTransactions.length))}</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-slate-600">{t('transactions.bulkEditWarning').replace('{count}', String(selectedTransactions.length))}</p>
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-              <label className="rounded-md border p-3">
-                <span className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={bulkEdit.category.enabled} onChange={(event) => setBulkEdit((current) => ({ ...current, category: { ...current.category, enabled: event.target.checked } }))} />{t('transactions.bulkCategory')}</span>
-                <input disabled={!bulkEdit.category.enabled} value={bulkEdit.category.value} onChange={(event) => setBulkEdit((current) => ({ ...current, category: { ...current.category, value: event.target.value } }))} className="mt-2 w-full rounded-md border px-3 py-2 disabled:bg-slate-100" />
-              </label>
-              <label className="rounded-md border p-3">
-                <span className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={bulkEdit.date.enabled} onChange={(event) => setBulkEdit((current) => ({ ...current, date: { ...current.date, enabled: event.target.checked } }))} />{t('transactions.bulkDate')}</span>
-                <input type="date" disabled={!bulkEdit.date.enabled} value={bulkEdit.date.value} onChange={(event) => setBulkEdit((current) => ({ ...current, date: { ...current.date, value: event.target.value } }))} className="mt-2 w-full rounded-md border px-3 py-2 disabled:bg-slate-100" />
-              </label>
-              <label className="rounded-md border p-3">
-                <span className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={bulkEdit.payment_method.enabled} onChange={(event) => setBulkEdit((current) => ({ ...current, payment_method: { ...current.payment_method, enabled: event.target.checked } }))} />{t('transactions.bulkPaymentMethod')}</span>
-                <AppSelect disabled={!bulkEdit.payment_method.enabled} value={bulkEdit.payment_method.value} onChange={(value) => setBulkEdit((current) => ({ ...current, payment_method: { ...current.payment_method, value } }))} options={[{ value: '', label: t('common.none') }, { value: 'cash', label: t('invoices.paymentCash') }, { value: 'bank_transfer', label: t('invoices.paymentBankTransfer') }, { value: 'card', label: t('invoices.paymentCard') }]} className="mt-2" />
-              </label>
-              <label className="rounded-md border p-3">
-                <span className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={bulkEdit.note.enabled} onChange={(event) => setBulkEdit((current) => ({ ...current, note: { ...current.note, enabled: event.target.checked } }))} />{t('transactions.bulkNote')}</span>
-                <input disabled={!bulkEdit.note.enabled} value={bulkEdit.note.value} onChange={(event) => setBulkEdit((current) => ({ ...current, note: { ...current.note, value: event.target.value } }))} className="mt-2 w-full rounded-md border px-3 py-2 disabled:bg-slate-100" />
-              </label>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setSelectedTransactions([])}>{t('common.cancel')}</Button>
-              <Button type="button" onClick={() => void handleSelectedUpdate()}>{t('transactions.bulkConfirm')}</Button>
-            </div>
-          </CardContent>
-        </Card>
+      {selectedTransactions.length > 0 && showBulkEdit && (
+        <BulkEditDialog count={selectedTransactions.length} onCancel={() => setShowBulkEdit(false)}
+          onApply={values => applySelection(selectedTransactions, values)} />
       )}
 
       {selectedTransactions.length > 0 && showBulkRename && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>{t('transactions.bulkRename')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleBulkRename} className="grid gap-4 md:grid-cols-5">
-              <label className="space-y-1">
-                <span className="text-sm font-medium">{t('transactions.bulkTarget')}</span>
-                <AppSelect
-                  value={bulkRename.target}
-                  onChange={(value) => setBulkRename({ ...bulkRename, target: value as BulkRenameTarget })}
-                  options={[
-                    { value: 'income', label: t('income.title') },
-                    { value: 'expense', label: t('expenses.title') },
-                    { value: 'all', label: t('transactions.all') },
-                  ]}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-sm font-medium">{t('transactions.bulkField')}</span>
-                <AppSelect
-                  value={bulkRename.field}
-                  onChange={(value) => setBulkRename({ ...bulkRename, field: value as BulkRenameField })}
-                  options={[
-                    { value: 'title', label: t('transactions.titleLabel') },
-                    { value: 'description', label: t('common.description') },
-                    { value: 'category', label: t('common.category') },
-                  ]}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-sm font-medium">{t('transactions.bulkOldValue')}</span>
-                <input
-                  value={bulkRename.from}
-                  onChange={(event) => setBulkRename({ ...bulkRename, from: event.target.value })}
-                  className="w-full rounded-md border px-3 py-2"
-                  placeholder={t('transactions.bulkOldValuePlaceholder')}
-                  required
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-sm font-medium">{t('transactions.bulkNewValue')}</span>
-                <input
-                  value={bulkRename.to}
-                  onChange={(event) => setBulkRename({ ...bulkRename, to: event.target.value })}
-                  className="w-full rounded-md border px-3 py-2"
-                  placeholder={t('transactions.bulkNewValuePlaceholder')}
-                  required
-                />
-              </label>
-              <div className="flex items-end">
-                <Button type="submit" className="w-full">{t('transactions.bulkApply')}</Button>
-              </div>
-              <p className="text-xs text-slate-500 md:col-span-5">
-                {t('transactions.bulkHint')}
-              </p>
-              <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3 md:col-span-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-medium text-slate-700">
-                    {t('transactions.bulkMatches').replace('{count}', String(bulkRenameMatches.length))}
-                  </p>
-                  {bulkRenameMatches.length > 0 && (
-                    <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                      <input
-                        type="checkbox"
-                        checked={selectedBulkRenameIds.length === bulkRenameMatches.length}
-                        onChange={(event) => {
-                          setSelectedBulkRenameIds(event.target.checked
-                            ? bulkRenameMatches.map((transaction) => `${transaction.type}:${transaction.id}`)
-                            : []
-                          )
-                        }}
-                        className="h-4 w-4"
-                      />
-                      {t('transactions.bulkSelectAll')}
-                    </label>
-                  )}
-                </div>
-                {bulkRenameMatches.length === 0 ? (
-                  <p className="text-sm text-slate-500">{t('transactions.bulkNoMatches')}</p>
-                ) : (
-                  <div className="max-h-56 space-y-2 overflow-y-auto">
-                    {bulkRenameMatches.map((transaction) => {
-                      const rowId = `${transaction.type}:${transaction.id}`
-                      return (
-                        <label key={rowId} className="flex items-start gap-2 rounded-md bg-white p-2 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={selectedBulkRenameIds.includes(rowId)}
-                            onChange={(event) => {
-                              setSelectedBulkRenameIds((prev) => event.target.checked
-                                ? [...prev, rowId]
-                                : prev.filter((id) => id !== rowId)
-                              )
-                            }}
-                            className="mt-1 h-4 w-4"
-                          />
-                          <span className="min-w-0">
-                            <span className="block font-medium text-slate-900">
-                              {transaction.type === 'income' ? t('income.title') : t('expenses.title')} · {transaction.title || transaction.description || transaction.date}
-                            </span>
-                            <span className="block truncate text-slate-600">
-                              {transaction.title && transaction.description ? `${transaction.description} · ` : ''}{formatCategoryLabel(transaction.category, t)} · {transaction.date} · {formatCurrency(transaction.amount, normalizeCurrencyCode(transaction.currency), intlLocale)}
-                            </span>
-                          </span>
-                        </label>
-                      )
-                    })}
-                  </div>
+        <BulkDialog title={t('transactions.bulkRename')} onCancel={() => setShowBulkRename(false)}
+          action={t('transactions.bulkApply') + ' (' + selectedBulkRenameIds.length + ')'}
+          valid={Boolean(selectedBulkRenameIds.length && bulkRename.to.trim() && bulkRename.to.trim() !== bulkRename.from.trim())}
+          onApply={() => applySelection(bulkRenameMatches.map(getSelectionKey).filter(key => selectedBulkRenameIds.includes(key)),
+            { [bulkRename.field]: bulkRename.to.trim() })}>
+          <div className="grid gap-3 sm:grid-cols-2 [&>label]:min-w-0">
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('transactions.bulkTarget')}</span>
+              <RecordSelect ariaLabel={t('transactions.bulkTarget')} value={bulkRename.target}
+                onChange={(value) => setBulkRename({ ...bulkRename, target: value as BulkRenameTarget })}
+                options={[
+                  { value: 'income', label: t('income.title') },
+                  { value: 'expense', label: t('expenses.title') },
+                  { value: 'all', label: t('transactions.all') },
+                ]}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('transactions.bulkField')}</span>
+              <RecordSelect ariaLabel={t('transactions.bulkField')} value={bulkRename.field}
+                onChange={(value) => setBulkRename({ ...bulkRename, field: value as BulkRenameField })}
+                options={[
+                  { value: 'title', label: t('transactions.titleLabel') },
+                  { value: 'description', label: t('common.description') },
+                  { value: 'category', label: t('common.category') },
+                ]}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('transactions.bulkOldValue')}</span>
+              <input
+                value={bulkRename.from}
+                onChange={(event) => setBulkRename({ ...bulkRename, from: event.target.value })}
+                className="w-full rounded-md border px-3 py-2"
+                placeholder={t('transactions.bulkOldValuePlaceholder')}
+                required
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('transactions.bulkNewValue')}</span>
+              <input
+                value={bulkRename.to}
+                onChange={(event) => setBulkRename({ ...bulkRename, to: event.target.value })}
+                className="w-full rounded-md border px-3 py-2"
+                placeholder={t('transactions.bulkNewValuePlaceholder')}
+                required
+              />
+            </label>
+            <p className="text-xs text-slate-500 col-span-full">
+              {t('transactions.bulkHint')}
+            </p>
+            <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3 col-span-full">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-slate-700">
+                  {t('transactions.bulkMatches').replace('{count}', String(bulkRenameMatches.length))}
+                </p>
+                {bulkRenameMatches.length > 0 && (
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={selectedBulkRenameIds.length === bulkRenameMatches.length}
+                      onChange={(event) => {
+                        setSelectedBulkRenameIds(event.target.checked
+                          ? bulkRenameMatches.map((transaction) => `${transaction.type}:${transaction.id}`)
+                          : []
+                        )
+                      }}
+                      className="h-4 w-4"
+                    />
+                    {t('transactions.bulkSelectAll')}
+                  </label>
                 )}
               </div>
-            </form>
-          </CardContent>
-        </Card>
+              {bulkRenameMatches.length === 0 ? (
+                <p className="text-sm text-slate-500">{t('transactions.bulkNoMatches')}</p>
+              ) : (
+                <div className="max-h-56 space-y-2 overflow-y-auto">
+                  {bulkRenameMatches.map((transaction) => {
+                    const rowId = `${transaction.type}:${transaction.id}`
+                    return (
+                      <label key={rowId} className="flex items-start gap-2 rounded-md bg-white p-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={selectedBulkRenameIds.includes(rowId)}
+                          onChange={(event) => {
+                            setSelectedBulkRenameIds((prev) => event.target.checked
+                              ? [...prev, rowId]
+                              : prev.filter((id) => id !== rowId)
+                            )
+                          }}
+                          className="mt-1 h-4 w-4"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-slate-900">
+                            {transaction.type === 'income' ? t('income.title') : t('expenses.title')} · {transaction.title || transaction.description || transaction.date}
+                          </span>
+                          <span className="block truncate text-slate-600">
+                            {transaction.title && transaction.description ? `${transaction.description} · ` : ''}{formatCategoryLabel(transaction.category, t)} · {transaction.date} · {formatCurrency(transaction.amount, normalizeCurrencyCode(transaction.currency), intlLocale)}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </BulkDialog>
       )}
 
       {showForm && (
