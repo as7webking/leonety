@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T22:42:57.200Z",
+  "generatedAt": "2026-12-25T23:05:53.685Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -184,19 +184,19 @@
     },
     {
       "file": "src/components/footer.tsx",
-      "line": 22,
+      "line": 25,
       "type": "jsx-text",
       "text": "© 2026 Leonety."
     },
     {
       "file": "src/components/footer.tsx",
-      "line": 32,
+      "line": 35,
       "type": "jsx-text",
       "text": "© 2026 Leonety."
     },
     {
       "file": "src/components/footer.tsx",
-      "line": 82,
+      "line": 88,
       "type": "jsx-text",
       "text": "© 2026 Leonety."
     },

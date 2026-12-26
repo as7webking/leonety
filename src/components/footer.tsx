@@ -1,13 +1,16 @@
 'use client'
 
 import Link from 'next/link'
+import { ExternalLink } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { useI18n } from '@/contexts/i18n-context'
 import { Logo } from '@/components/logo'
+import { useStandalone } from '@/hooks/use-standalone'
 
 export function Footer() {
   const { t } = useI18n()
   const pathname = usePathname()
+  const installed = useStandalone()
   const isAuthPage = pathname === '/login' || pathname === '/reset-password'
   const isAppPage = pathname === '/app' || pathname.startsWith('/app/') || pathname === '/kassenbuch'
 
@@ -25,15 +28,18 @@ export function Footer() {
     )
   }
 
-  if (isAppPage) {
+  if (isAppPage || installed) {
     return (
-      <footer data-app-footer className="bg-slate-50 pb-[env(safe-area-inset-bottom)] xl:pl-60 print:hidden">
+      <footer data-app-footer className={`bg-slate-50 pb-[env(safe-area-inset-bottom)] print:hidden ${isAppPage ? 'xl:pl-60' : ''}`}>
         <div className="mx-4 flex flex-wrap-reverse items-center justify-center gap-x-4 border-t border-slate-200 py-2 text-xs text-slate-500 sm:justify-between sm:mx-6">
           <p>© 2026 Leonety. {t('footer.rights')}</p>
           <div className="flex flex-wrap justify-center gap-x-4 text-slate-600">
             <Link href="/privacy" className="py-2 hover:underline">{t('legal.privacy')}</Link>
             <Link href="/terms" className="py-2 hover:underline">{t('legal.terms')}</Link>
             <Link href="/impressum" className="py-2 hover:underline">{t('legal.impressum')}</Link>
+            {!isAppPage && <a href="/#product" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 py-2 hover:underline">
+              {t('public.product')} <ExternalLink size={14} aria-hidden="true" />
+            </a>}
           </div>
         </div>
       </footer>

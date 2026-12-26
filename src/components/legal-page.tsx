@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { PublicHeader } from '@/components/public-header'
+import { useStandalone } from '@/hooks/use-standalone'
 import { useI18n } from '@/contexts/i18n-context'
 
 type LegalSection = {
@@ -21,15 +22,16 @@ interface LegalPageProps {
 
 export function LegalPage({ title, titleKey, intro, introKey, sections }: LegalPageProps) {
   const { t } = useI18n()
+  const installed = useStandalone()
   const resolvedTitle = titleKey ? t(titleKey) : title
 
   return (
     <>
-      <PublicHeader />
+      {!installed && <PublicHeader />}
       <main className="bg-background">
         <div className="container mx-auto max-w-4xl px-4 py-12 sm:py-16">
           <div className="mb-8">
-            <Link href="/" className="text-sm font-medium text-slate-600 hover:text-slate-950">
+            <Link href={installed ? '/app' : '/'} className="text-sm font-medium text-slate-600 hover:text-slate-950">
               {t('legal.back')}
             </Link>
           </div>
