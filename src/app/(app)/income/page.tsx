@@ -1,6 +1,7 @@
 'use client'
 
 import { FinanceHeader } from '@/components/finance/finance-header'
+import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -21,10 +22,8 @@ import { fetchLatestExchangeRate } from '@/lib/exchange-rates-client'
 import { createHistoricalTransactionFxSnapshot, getMoneyConversionPreview, getStoredWorkspaceAmount, mapWithConcurrency, transactionFxInputsChanged } from '@/lib/transaction-fx'
 import { useI18n } from '@/contexts/i18n-context'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { IncomeBulkTitleDialog } from '@/components/income-bulk-title-dialog'
-import { AppSelect } from '@/components/app-select'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { localDateInputValue, filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
 import { applyIncomeTitleToSelection } from '@/lib/income-bulk-title'
@@ -119,7 +118,6 @@ export default function IncomePage() {
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const consumedQuickCreateRef = useRef(false)
-  const [submitting, setSubmitting] = useState(false)
   const [editingEntry, setEditingEntry] = useState<Income | null>(null)
   const [formData, setFormData] = useState<IncomeFormState>({
     amount: '',
@@ -357,7 +355,6 @@ export default function IncomePage() {
       return
     }
 
-    setSubmitting(true)
     try {
       const desiredTitle = formData.title.trim()
       const effectiveCategory = isBusinessWorkspace ? (formData.category || 'Sales') : formData.category
@@ -453,8 +450,6 @@ export default function IncomePage() {
           ? t('currencySnapshot.migrationRequired')
           : formatValidationError(error))
       window.setTimeout(() => setErrorMessage(''), 5000)
-    } finally {
-      setSubmitting(false)
     }
   }
 
@@ -463,6 +458,7 @@ export default function IncomePage() {
       setErrorMessage(t('offline.requiresConnection'))
       return
     }
+    setErrorMessage('')
     setEditingEntry(entry)
     setFormData({
       amount: String(entry.amount),
@@ -839,7 +835,7 @@ export default function IncomePage() {
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
       <FinanceHeader>
         <PageHeader title={t('income.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
-          <Button onClick={() => { if (!showForm) window.scrollTo({ top: 0, behavior: 'instant' }); setShowForm(!showForm); setEditingEntry(null) }}>
+          <Button onClick={() => { setErrorMessage(''); setShowForm(true); setEditingEntry(null) }}>
             <Plus />{showForm ? t('common.cancel') : t('income.add')}
           </Button>
         </PageHeader>
@@ -918,37 +914,80 @@ export default function IncomePage() {
       {successMessage && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{successMessage}</div>}
       {errorMessage && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
 
-      {showForm && !editingEntry && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>{editingEntry ? t('income.edit') : t('income.add')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {incomeDraft && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <strong>{t('offline.localDraft')}</strong>
-                <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
-                <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => void discardIncomeDraft().then(() => {
-                  setShowForm(false)
-                  setFormData({ amount: '', title: '', description: '', category: '', reference: '', note: '', client_id: '', invoice_id: '', payment_method: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
-                  setCustomCategory('')
-                })}>{t('offline.discardDraft')}</Button>
-              </div>
+      {showForm && (
+        <RecordDrawer
+          title={editingEntry ? t('income.edit') : t('income.add')}
+          saveLabel={editingEntry ? t('common.saveChanges') : !isOnline ? t('offline.saveLocalDraft') : t('income.save')}
+          version={JSON.stringify([formData, customCategory])}
+          error={errorMessage}
+          onSubmit={handleSubmit}
+          onClose={() => {
+            if (editingEntry) {
+              setFormData(incomeDraft?.payload ?? { amount: '', title: '', description: '', category: '', reference: '', note: '', client_id: '', invoice_id: '', payment_method: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
+              setCustomCategory(incomeDraft?.payload.customCategory ?? '')
+              setEditingEntry(null)
+            }
+            setShowForm(false)
+            setErrorMessage('')
+          }}
+        >
+          <label className="space-y-1 col-span-full">
+            <span className="text-sm font-medium">{t('transactions.titleLabel')}</span>
+            <input type="text" list="income-title-suggestions" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} />
+          </label>
+          <datalist id="income-title-suggestions">{titleSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('common.amount')}</span>
+            <input type="text" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
+          </label>
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('common.currency')}</span>
+            {editingEntry ? <span className="flex h-10 items-center text-slate-600">{formData.currency}</span> : (
+              <RecordSelect ariaLabel={t('common.currency')} value={formData.currency}
+                    onChange={(value) => setFormData({ ...formData, currency: normalizeCurrencyCode(value) })}
+                    options={currencyOptions.map((option) => ({ value: option.code, label: `${option.code} - ${option.label}` }))}
+                  />
             )}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="mb-1 block text-sm font-medium">{t('common.amount')}</label>
-                <input type="text" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">{t('transactions.titleLabel')}</label>
-                <input type="text" list="income-title-suggestions" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} />
-                <datalist id="income-title-suggestions">{titleSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
-              </div>
+          </label>
+          {normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
+            <div className="col-span-full text-xs text-slate-600">
+              {latestRateLoading
+                  ? t('currencySnapshot.rateLoading')
+                  : latestRate === null
+                    ? t('currencySnapshot.rateUnavailable')
+                  : t('income.latestRate')
+                    .replace('{from}', normalizeCurrencyCode(formData.currency))
+                    .replace('{rate}', Number(latestRate).toFixed(4))
+                    .replace('{to}', normalizeCurrencyCode(currentCompany.currency ?? 'USD'))}
+              {conversionPreview !== null && (
+                <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
+              )}
+              {latestRate === null && (
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
+              )}
+            </div>
+          )}
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('common.date')}</span>
+            <input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full rounded-md border px-3 py-2" required />
+          </label>
+          {editingEntry ? (
+            <>
+              <label className="space-y-1">
+                <span className="text-sm font-medium">{t('common.category')}</span>
+                <input list="income-category-suggestions" value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} className="w-full rounded-md border px-3 py-2" />
+              </label>
+              <label className="space-y-1 col-span-full">
+                <span className="text-sm font-medium">{t('common.description')}</span>
+                <input list="income-description-suggestions" value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="w-full rounded-md border px-3 py-2" />
+              </label>
+            </>
+          ) : (
+            <>
               {isBusinessWorkspace && (
                 <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.category')}</label>
-                  <AppSelect
+                  <span className="mb-1 block text-sm font-medium">{t('common.category')}</span>
+                  <RecordSelect ariaLabel={t('common.category')}
                     value={formData.category || 'Sales'}
                     onChange={(value) => setFormData({ ...formData, category: value })}
                     options={categoryOptions.map((option) => ({ value: option, label: formatCategoryLabel(option, t) }))}
@@ -956,10 +995,11 @@ export default function IncomePage() {
                 </div>
               )}
               {isBusinessWorkspace ? (
-                <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.description')}</label>
+                <div className="col-span-full">
+                  <span className="mb-1 block text-sm font-medium">{t('common.description')}</span>
                   <input
                     type="text"
+                    aria-label={t('common.description')}
                     list="income-description-suggestions"
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value, category: formData.category || 'Sales' })}
@@ -970,9 +1010,8 @@ export default function IncomePage() {
                 </div>
               ) : (
                 <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.category')}</label>
-                  <AppSelect
-                    value={formData.category}
+                  <span className="mb-1 block text-sm font-medium">{t('common.category')}</span>
+                  <RecordSelect ariaLabel={t('common.category')} value={formData.category}
                     onChange={(value) => setFormData({ ...formData, category: value })}
                     options={[
                       { value: '', label: t('income.categoryPlaceholder'), disabled: true },
@@ -981,90 +1020,72 @@ export default function IncomePage() {
                   />
                   {formData.category === 'Other' && (
                     <div className="mt-2 space-y-2">
-                      <input type="text" list="income-category-suggestions" value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} className="w-full rounded-md border px-3 py-2" placeholder={t('income.customCategory')} required />
+                      <input type="text" list="income-category-suggestions" value={customCategory} onChange={(e) => setCustomCategory(e.target.value)} className="w-full rounded-md border px-3 py-2" aria-label={t('income.customCategory')} placeholder={t('income.customCategory')} required />
                       <datalist id="income-category-suggestions">{categorySuggestions.map((value) => <option key={value} value={value} />)}</datalist>
                       <input type="text" list="income-description-suggestions" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('common.description')} required />
                     </div>
                   )}
                 </div>
               )}
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-1">
-                  <span className="text-sm font-medium">{t('income.client')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
-                  <AppSelect
-                    value={formData.client_id}
-                    onChange={(value) => setFormData({ ...formData, client_id: value, invoice_id: value ? formData.invoice_id : '' })}
-                    options={[{ value: '', label: t('income.noClient') }, ...clients.map((client) => ({ value: client.id, label: client.client_company || client.name }))]}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-sm font-medium">{t('income.invoiceReference')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
-                  <AppSelect
-                    value={formData.invoice_id}
-                    onChange={(value) => {
-                      const invoice = invoices.find((item) => item.id === value)
-                      setFormData({ ...formData, invoice_id: value, client_id: invoice?.client_id || formData.client_id })
-                    }}
-                    options={[
-                      { value: '', label: t('income.noInvoice') },
-                      ...invoices.filter((invoice) => !formData.client_id || invoice.client_id === formData.client_id).map((invoice) => ({ value: invoice.id, label: invoice.invoice_number })),
-                    ]}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-sm font-medium">{t('income.reference')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
-                  <input value={formData.reference} onChange={(event) => setFormData({ ...formData, reference: event.target.value })} className="w-full rounded-md border px-3 py-2" />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-sm font-medium">{t('income.paymentMethod')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
-                  <AppSelect value={formData.payment_method} onChange={(value) => setFormData({ ...formData, payment_method: value })} options={[
-                    { value: '', label: t('common.none') },
-                    { value: 'cash', label: t('invoices.paymentCash') },
-                    { value: 'bank_transfer', label: t('invoices.paymentBankTransfer') },
-                    { value: 'card', label: t('invoices.paymentCard') },
-                  ]} />
-                </label>
-                <label className="space-y-1 md:col-span-2">
-                  <span className="text-sm font-medium">{t('income.note')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
-                  <textarea value={formData.note} onChange={(event) => setFormData({ ...formData, note: event.target.value })} className="min-h-20 w-full rounded-md border px-3 py-2" />
-                </label>
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.date')}</label>
-                  <input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full rounded-md border px-3 py-2" required />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.currency')}</label>
-                  <AppSelect
-                    value={formData.currency}
-                    onChange={(value) => setFormData({ ...formData, currency: normalizeCurrencyCode(value) })}
-                    options={currencyOptions.map((option) => ({ value: option.code, label: `${option.code} - ${option.label}` }))}
-                  />
-                </div>
-              </div>
-              <Button type="submit" disabled={submitting}>{!isOnline ? t('offline.saveLocalDraft') : submitting ? t('common.loading') : t('income.save')}</Button>
-              {normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
-                <div className="text-sm text-slate-500">
-                  {latestRateLoading
-                      ? t('currencySnapshot.rateLoading')
-                      : latestRate === null
-                        ? t('currencySnapshot.rateUnavailable')
-                      : t('income.latestRate')
-                        .replace('{from}', normalizeCurrencyCode(formData.currency))
-                        .replace('{rate}', Number(latestRate).toFixed(4))
-                        .replace('{to}', normalizeCurrencyCode(currentCompany.currency ?? 'USD'))}
-                  {conversionPreview !== null && (
-                    <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
-                  )}
-                  {latestRate === null && (
-                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
-                  )}
-                </div>
-              )}
-            </form>
-          </CardContent>
-        </Card>
+            </>
+          )}
+          <div className="col-span-full grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('income.client')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
+              <RecordSelect ariaLabel={t('income.client')} value={formData.client_id}
+                onChange={(value) => setFormData({ ...formData, client_id: value, invoice_id: editingEntry || value ? formData.invoice_id : '' })}
+                options={[{ value: '', label: t('income.noClient') }, ...clients.map((client) => ({ value: client.id, label: client.client_company || client.name }))]}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('income.invoiceReference')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
+              <RecordSelect ariaLabel={t('income.invoiceReference')} value={formData.invoice_id}
+                onChange={(value) => {
+                  const invoice = invoices.find((item) => item.id === value)
+                  setFormData({ ...formData, invoice_id: value, client_id: editingEntry ? formData.client_id : invoice?.client_id || formData.client_id })
+                }}
+                options={[
+                  { value: '', label: t('income.noInvoice') },
+                  ...invoices.filter((invoice) => editingEntry || !formData.client_id || invoice.client_id === formData.client_id).map((invoice) => ({ value: invoice.id, label: invoice.invoice_number })),
+                ]}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('income.reference')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
+              <input value={formData.reference} onChange={(event) => setFormData({ ...formData, reference: event.target.value })} className="w-full rounded-md border px-3 py-2" />
+            </label>
+            <label className="space-y-1">
+              <span className="text-sm font-medium">{t('income.paymentMethod')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
+              <RecordSelect ariaLabel={t('income.paymentMethod')} value={formData.payment_method} onChange={(value) => setFormData({ ...formData, payment_method: value })} options={[
+                { value: '', label: t('common.none') },
+                { value: 'cash', label: t('invoices.paymentCash') },
+                { value: 'bank_transfer', label: t('invoices.paymentBankTransfer') },
+                { value: 'card', label: t('invoices.paymentCard') },
+              ]} />
+            </label>
+            <label className="space-y-1 sm:col-span-2">
+              <span className="text-sm font-medium">{t('income.note')} <span className="font-normal text-slate-500">({t('income.optional')})</span></span>
+              <textarea value={formData.note} onChange={(event) => setFormData({ ...formData, note: event.target.value })} className="min-h-20 w-full rounded-md border px-3 py-2" />
+            </label>
+          </div>
+          {editingEntry && (
+            <div className="col-span-full space-y-2 border-t pt-3 text-sm">
+              <FinanceAuditTimes record={editingEntry} locale={intlLocale} />
+              <FinanceFx record={editingEntry} market={market} locale={intlLocale} />
+            </div>
+          )}
+          {!editingEntry && incomeDraft && (
+            <div className="col-span-full flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <strong>{t('offline.localDraft')}</strong>
+              <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
+              <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => window.confirm(t('finance.closeUnsaved')) && void discardIncomeDraft().then(() => {
+                setShowForm(false)
+                setFormData({ amount: '', title: '', description: '', category: '', reference: '', note: '', client_id: '', invoice_id: '', payment_method: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
+                setCustomCategory('')
+              }).catch(() => setErrorMessage(t('offline.storageUnavailable')))}>{t('offline.discardDraft')}</Button>
+            </div>
+          )}
+        </RecordDrawer>
       )}
 
       {selectedIncomeIds.length > 0 && (
@@ -1094,29 +1115,6 @@ export default function IncomePage() {
                 actions={<FinanceRowActions title={income.title || income.description} onEdit={() => handleEdit(income)}
                   onDuplicate={() => void handleDuplicate(income)} onDelete={() => setDeleteId(income.id)} />}
               />
-            {editingEntry?.id === income.id && (
-              <Card className="border-primary/30 bg-slate-50">
-                <CardContent className="p-4">
-                  <form onSubmit={handleSubmit} className="grid min-w-0 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                    <FinanceAuditTimes record={editingEntry} locale={intlLocale} />
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('common.amount')}</span><input type="text" inputMode="decimal" value={formData.amount} onChange={(event) => setFormData({ ...formData, amount: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('transactions.titleLabel')}</span><input list="income-title-suggestions" value={formData.title} onChange={(event) => setFormData({ ...formData, title: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('common.category')}</span><input list="income-category-suggestions" value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} className="w-full rounded-md border px-3 py-2" /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('common.description')}</span><input list="income-description-suggestions" value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="w-full rounded-md border px-3 py-2" /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('income.reference')}</span><input value={formData.reference} onChange={(event) => setFormData({ ...formData, reference: event.target.value })} className="w-full rounded-md border px-3 py-2" /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('common.date')}</span><input type="date" value={formData.date} onChange={(event) => setFormData({ ...formData, date: event.target.value })} className="w-full rounded-md border px-3 py-2" required /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('income.client')}</span><AppSelect value={formData.client_id} onChange={(value) => setFormData({ ...formData, client_id: value })} options={[{ value: '', label: t('income.noClient') }, ...clients.map((client) => ({ value: client.id, label: client.client_company || client.name }))]} /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('income.invoiceReference')}</span><AppSelect value={formData.invoice_id} onChange={(value) => setFormData({ ...formData, invoice_id: value })} options={[{ value: '', label: t('income.noInvoice') }, ...invoices.map((invoice) => ({ value: invoice.id, label: invoice.invoice_number }))]} /></label>
-                    <label className="space-y-1"><span className="text-xs font-medium text-slate-600">{t('income.paymentMethod')}</span><AppSelect value={formData.payment_method} onChange={(value) => setFormData({ ...formData, payment_method: value })} options={[{ value: '', label: t('common.none') }, { value: 'cash', label: t('invoices.paymentCash') }, { value: 'bank_transfer', label: t('invoices.paymentBankTransfer') }, { value: 'card', label: t('invoices.paymentCard') }]} /></label>
-                    <label className="space-y-1 md:col-span-2 lg:col-span-3"><span className="text-xs font-medium text-slate-600">{t('income.note')}</span><textarea value={formData.note} onChange={(event) => setFormData({ ...formData, note: event.target.value })} className="min-h-20 w-full rounded-md border px-3 py-2" /></label>
-                    <div className="flex gap-2 md:col-span-2 lg:col-span-3">
-                      <Button type="submit">{t('common.saveChanges')}</Button>
-                      <Button type="button" variant="outline" onClick={() => { setEditingEntry(null); setShowForm(false) }}>{t('common.cancel')}</Button>
-                    </div>
-                  </form>
-                </CardContent>
-              </Card>
-            )}
             </div>
               ))}
               </FinanceListShell>

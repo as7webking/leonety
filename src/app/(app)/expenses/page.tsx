@@ -1,6 +1,7 @@
 'use client'
 
 import { FinanceHeader } from '@/components/finance/finance-header'
+import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -22,9 +23,7 @@ import { fetchLatestExchangeRate } from '@/lib/exchange-rates-client'
 import { createHistoricalTransactionFxSnapshot, getMoneyConversionPreview, getStoredWorkspaceAmount, mapWithConcurrency, transactionFxInputsChanged } from '@/lib/transaction-fx'
 import { useI18n } from '@/contexts/i18n-context'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { AppSelect } from '@/components/app-select'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { localDateInputValue, filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
 import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
@@ -92,7 +91,6 @@ export default function ExpensesPage() {
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const consumedQuickCreateRef = useRef(false)
-  const [submitting, setSubmitting] = useState(false)
   const [editingEntry, setEditingEntry] = useState<Expense | null>(null)
   const [formData, setFormData] = useState<ExpenseFormState>({
     amount: '',
@@ -355,7 +353,6 @@ export default function ExpensesPage() {
       return
     }
 
-    setSubmitting(true)
     try {
       const desiredTitle = formData.title.trim()
       if (!desiredTitle) {
@@ -444,8 +441,6 @@ export default function ExpensesPage() {
           ? t('currencySnapshot.migrationRequired')
           : formatValidationError(error))
       window.setTimeout(() => setErrorMessage(''), 5000)
-    } finally {
-      setSubmitting(false)
     }
   }
 
@@ -454,6 +449,7 @@ export default function ExpensesPage() {
       setErrorMessage(t('offline.requiresConnection'))
       return
     }
+    setErrorMessage('')
     setEditingEntry(entry)
     setCustomCategory('')
     setFormData({
@@ -783,7 +779,7 @@ export default function ExpensesPage() {
       <FinanceHeader>
         <PageHeader title={t('expenses.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
           <Button asChild variant="outline"><Link href="/app/expenses/incoming">{getIncomingEInvoiceMessages(locale).title}</Link></Button>
-          <Button onClick={() => { if (!showForm) window.scrollTo({ top: 0, behavior: 'instant' }); setShowForm(!showForm); setEditingEntry(null) }}>
+          <Button onClick={() => { setErrorMessage(''); setShowForm(true); setEditingEntry(null) }}>
             <Plus />{showForm ? t('common.cancel') : t('expenses.add')}
           </Button>
         </PageHeader>
@@ -871,42 +867,79 @@ export default function ExpensesPage() {
       {successMessage && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{successMessage}</div>}
       {errorMessage && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
 
-      {showForm && !editingEntry && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>{editingEntry ? t('expenses.edit') : t('expenses.add')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {expenseDraft && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <strong>{t('offline.localDraft')}</strong>
-                <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
-                <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => void discardExpenseDraft().then(() => {
-                  setShowForm(false)
-                  setFormData({ amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
-                  setCustomCategory('')
-                })}>{t('offline.discardDraft')}</Button>
-              </div>
+      {showForm && (
+        <RecordDrawer
+          title={editingEntry ? t('expenses.edit') : t('expenses.add')}
+          saveLabel={editingEntry ? t('common.saveChanges') : !isOnline ? t('offline.saveLocalDraft') : t('expenses.save')}
+          version={JSON.stringify([formData, customCategory])}
+          error={errorMessage}
+          onSubmit={handleSubmit}
+          onClose={() => {
+            if (editingEntry) {
+              setFormData(expenseDraft?.payload ?? { amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
+              setCustomCategory(expenseDraft?.payload.customCategory ?? '')
+              setEditingEntry(null)
+            }
+            setShowForm(false)
+            setErrorMessage('')
+          }}
+        >
+          <label className="space-y-1 col-span-full">
+            <span className="text-sm font-medium">{t('expenses.titleName')}</span>
+            <input aria-label={t('expenses.titleName')} type="text" list="expense-title-suggestions" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} maxLength={255} required />
+          </label>
+          <datalist id="expense-title-suggestions">{titleSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('common.amount')}</span>
+            <input type="text" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
+          </label>
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('common.currency')}</span>
+            {editingEntry ? <span className="flex h-10 items-center text-slate-600">{formData.currency}</span> : (
+              <RecordSelect ariaLabel={t('common.currency')} value={formData.currency}
+                    onChange={(value) => setFormData({ ...formData, currency: normalizeCurrencyCode(value) })}
+                    options={currencyOptions.map((option) => ({ value: option.code, label: `${option.code} - ${option.label}` }))}
+                  />
             )}
-            <form onSubmit={handleSubmit} className="space-y-4">
+          </label>
+          {normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
+            <div className="col-span-full text-xs text-slate-600">
+              {latestRateLoading
+                ? t('currencySnapshot.rateLoading')
+                : latestRate === null
+                  ? t('currencySnapshot.rateUnavailable')
+                : t('expenses.latestRate')
+                  .replace('{from}', normalizeCurrencyCode(formData.currency))
+                  .replace('{rate}', Number(latestRate).toFixed(4))
+                  .replace('{to}', normalizeCurrencyCode(currentCompany.currency ?? 'USD'))}
+              {conversionPreview !== null && (
+                <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
+              )}
+              {latestRate === null && (
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
+              )}
+            </div>
+          )}
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('common.date')}</span>
+            <input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full rounded-md border px-3 py-2" required />
+          </label>
+          {editingEntry ? (
+            <>
+              <label className="space-y-1">
+                <span className="text-sm font-medium">{t('common.category')}</span>
+                <input list="expense-category-suggestions" value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} className="w-full rounded-md border px-3 py-2" aria-label={t('common.category')} required />
+              </label>
+              <label className="space-y-1 col-span-full">
+                <span className="text-sm font-medium">{t('common.description')}</span>
+                <input list="expense-description-suggestions" value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="w-full rounded-md border px-3 py-2" aria-label={t('expenses.descriptionOptional')} maxLength={255} />
+              </label>
+            </>
+          ) : (
+            <>
               <div>
-                <label className="mb-1 block text-sm font-medium">{t('common.amount')}</label>
-                <input type="text" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">{t('expenses.titleName')}</label>
-                <input type="text" list="expense-title-suggestions" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} maxLength={255} required />
-                <datalist id="expense-title-suggestions">{titleSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">{t('expenses.descriptionOptional')}</label>
-                <input type="text" list="expense-description-suggestions" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full rounded-md border px-3 py-2" maxLength={255} />
-                <datalist id="expense-description-suggestions">{descriptionSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">{t('common.category')}</label>
-                <AppSelect
-                  value={formData.category}
+                <span className="mb-1 block text-sm font-medium">{t('common.category')}</span>
+                <RecordSelect ariaLabel={t('common.category')} value={formData.category}
                   onChange={(value) => setFormData({ ...formData, category: value })}
                   options={[
                     { value: '', label: t('expenses.categoryPlaceholder'), disabled: true },
@@ -918,42 +951,31 @@ export default function ExpensesPage() {
                 )}
                 <datalist id="expense-category-suggestions">{categorySuggestions.map((value) => <option key={value} value={value} />)}</datalist>
               </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.date')}</label>
-                  <input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full rounded-md border px-3 py-2" required />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium">{t('common.currency')}</label>
-                  <AppSelect
-                    value={formData.currency}
-                    onChange={(value) => setFormData({ ...formData, currency: normalizeCurrencyCode(value) })}
-                    options={currencyOptions.map((option) => ({ value: option.code, label: `${option.code} - ${option.label}` }))}
-                  />
-                </div>
-              </div>
-              <Button type="submit" disabled={submitting}>{!isOnline ? t('offline.saveLocalDraft') : submitting ? t('common.loading') : t('expenses.save')}</Button>
-              {normalizeCurrencyCode(formData.currency) !== normalizeCurrencyCode(currentCompany.currency ?? 'USD') && (
-                <div className="text-sm text-slate-500">
-                  {latestRateLoading
-                    ? t('currencySnapshot.rateLoading')
-                    : latestRate === null
-                      ? t('currencySnapshot.rateUnavailable')
-                    : t('expenses.latestRate')
-                      .replace('{from}', normalizeCurrencyCode(formData.currency))
-                      .replace('{rate}', Number(latestRate).toFixed(4))
-                      .replace('{to}', normalizeCurrencyCode(currentCompany.currency ?? 'USD'))}
-                  {conversionPreview !== null && (
-                    <span className="mt-1 block">{t('currencySnapshot.preview').replace('{amount}', formatCurrency(Number(conversionPreview), currentCompany.currency ?? 'USD', intlLocale))}</span>
-                  )}
-                  {latestRate === null && (
-                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void retryRateLookup()} disabled={latestRateLoading}>{t('currencySnapshot.retry')}</Button>
-                  )}
-                </div>
-              )}
-            </form>
-          </CardContent>
-        </Card>
+              <label className="space-y-1 col-span-full">
+                <span className="text-sm font-medium">{t('expenses.descriptionOptional')}</span>
+                <input type="text" list="expense-description-suggestions" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full rounded-md border px-3 py-2" maxLength={255} />
+              </label>
+              <datalist id="expense-description-suggestions">{descriptionSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
+            </>
+          )}
+          {editingEntry && (
+            <div className="col-span-full space-y-2 border-t pt-3 text-sm">
+              <FinanceAuditTimes record={editingEntry} locale={intlLocale} />
+              <FinanceFx record={editingEntry} market={market} locale={intlLocale} />
+            </div>
+          )}
+          {!editingEntry && expenseDraft && (
+            <div className="col-span-full flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <strong>{t('offline.localDraft')}</strong>
+              <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
+              <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => window.confirm(t('finance.closeUnsaved')) && void discardExpenseDraft().then(() => {
+                setShowForm(false)
+                setFormData({ amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
+                setCustomCategory('')
+              }).catch(() => setErrorMessage(t('offline.storageUnavailable')))}>{t('offline.discardDraft')}</Button>
+            </div>
+          )}
+        </RecordDrawer>
       )}
 
       {selectedExpenseIds.length > 0 && (
@@ -982,24 +1004,6 @@ export default function ExpensesPage() {
                   onDuplicate={() => void handleDuplicate(expense)} onDelete={() => setDeleteId(expense.id)} transactions />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedExpenseIdSet.has(expense.id)} onChange={(event) => toggleExpenseSelection(expense.id, event.target.checked)} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('transactions.select')} {expense.title || expense.description}</span></label>}
               />
-            {editingEntry?.id === expense.id && (
-              <Card className="border-primary/30 bg-slate-50">
-                <CardContent className="p-4">
-                  <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-5">
-                    <FinanceAuditTimes record={editingEntry} locale={intlLocale} />
-                    <input type="text" inputMode="decimal" value={formData.amount} onChange={(event) => setFormData({ ...formData, amount: event.target.value })} className="rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} aria-label={t('common.amount')} required />
-                    <input list="expense-title-suggestions" value={formData.title} onChange={(event) => setFormData({ ...formData, title: event.target.value })} className="rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} aria-label={t('expenses.titleName')} maxLength={255} required />
-                    <input list="expense-description-suggestions" value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="rounded-md border px-3 py-2" aria-label={t('expenses.descriptionOptional')} maxLength={255} />
-                    <input list="expense-category-suggestions" value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} className="rounded-md border px-3 py-2" aria-label={t('common.category')} required />
-                    <input type="date" value={formData.date} onChange={(event) => setFormData({ ...formData, date: event.target.value })} className="rounded-md border px-3 py-2" aria-label={t('common.date')} required />
-                    <div className="flex gap-2">
-                      <Button type="submit">{t('common.saveChanges')}</Button>
-                      <Button type="button" variant="outline" onClick={() => { setEditingEntry(null); setShowForm(false) }}>{t('common.cancel')}</Button>
-                    </div>
-                  </form>
-                </CardContent>
-              </Card>
-            )}
             </div>
               ))}
               </FinanceListShell>
