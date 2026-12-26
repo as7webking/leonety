@@ -4,6 +4,9 @@ type Dictionary = Record<string, string>
 
 export const financeUiDictionaries: Record<Locale, Dictionary> = {
   en: {
+    'finance.clearSelection': 'Clear selection',
+    'finance.clearValue': 'Clear value',
+    'finance.unconfirmed': 'Unconfirmed: {count}',
     'finance.closeUnsaved': 'Close without saving changes to the record?',
     'finance.fxDetails': 'Exchange rate details',
     'finance.booked': 'Booked',
@@ -32,6 +35,9 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Could not duplicate expense.',
   },
   de: {
+    'finance.clearSelection': 'Auswahl aufheben',
+    'finance.clearValue': 'Wert löschen',
+    'finance.unconfirmed': 'Nicht bestätigt: {count}',
     'finance.closeUnsaved': 'Schließen, ohne die Änderungen am Eintrag zu speichern?',
     'finance.fxDetails': 'Kursdetails',
     'finance.booked': 'Gebucht',
@@ -60,6 +66,9 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Ausgabe konnte nicht dupliziert werden.',
   },
   ru: {
+    'finance.clearSelection': 'Снять выделение',
+    'finance.clearValue': 'Очистить поле',
+    'finance.unconfirmed': 'Не подтверждено: {count}',
     'finance.closeUnsaved': 'Закрыть без сохранения изменений в записи?',
     'finance.fxDetails': 'Данные курса',
     'finance.booked': 'В учёте',
@@ -88,6 +97,9 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не удалось продублировать расход.',
   },
   tr: {
+    'finance.clearSelection': 'Seçimi temizle',
+    'finance.clearValue': 'Değeri sil',
+    'finance.unconfirmed': 'Onaylanmadı: {count}',
     'finance.closeUnsaved': 'Kayıttaki değişiklikleri kaydetmeden kapatılsın mı?',
     'finance.fxDetails': 'Kur ayrıntıları',
     'finance.booked': 'Kaydedilen',
@@ -116,6 +128,9 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Gider çoğaltılamadı.',
   },
   uk: {
+    'finance.clearSelection': 'Зняти виділення',
+    'finance.clearValue': 'Очистити поле',
+    'finance.unconfirmed': 'Не підтверджено: {count}',
     'finance.closeUnsaved': 'Закрити без збереження змін у записі?',
     'finance.fxDetails': 'Дані курсу',
     'finance.booked': 'В обліку',
@@ -144,6 +159,9 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не вдалося продублювати витрату.',
   },
   pl: {
+    'finance.clearSelection': 'Odznacz wszystkie',
+    'finance.clearValue': 'Wyczyść wartość',
+    'finance.unconfirmed': 'Niepotwierdzone: {count}',
     'finance.closeUnsaved': 'Zamknąć bez zapisywania zmian we wpisie?',
     'finance.fxDetails': 'Szczegóły kursu',
     'finance.booked': 'Zaksięgowano',
@@ -172,6 +190,9 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Nie udało się zduplikować wydatku.',
   },
   fr: {
+    'finance.clearSelection': 'Désélectionner',
+    'finance.clearValue': 'Effacer la valeur',
+    'finance.unconfirmed': 'Non confirmés : {count}',
     'finance.closeUnsaved': 'Fermer sans enregistrer les modifications de cette opération ?',
     'finance.fxDetails': 'Détails du taux',
     'finance.booked': 'Comptabilisé',
