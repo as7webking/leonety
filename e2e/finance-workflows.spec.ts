@@ -45,19 +45,10 @@ test.describe('synthetic finance workflow', () => {
       const titleInput = form.locator(path === '/app/income' ? 'input[list="income-title-suggestions"]' : 'input[list="expense-title-suggestions"]')
       await titleInput.fill(title)
 
-      await form.getByRole('button').first().click()
-      const options = page.getByRole('listbox').getByRole('option')
-      const count = await options.count()
-      let selected = false
-      for (let index = 0; index < count; index += 1) {
-        const option = options.nth(index)
-        if (await option.isEnabled()) {
-          await option.click()
-          selected = true
-          break
-        }
-      }
-      expect(selected, 'Finance category selector should contain an enabled option').toBe(true)
+      const category = form.locator('select').nth(1)
+      const option = category.locator('option:enabled').first()
+      await category.selectOption(await option.getAttribute('value') as string)
+      await expect(category).not.toHaveValue('')
 
       await form.locator('button[type="submit"]').click()
       await expect(page.locator('article.finance-list-grid').getByText(title, { exact: true })).toBeVisible()
@@ -159,6 +150,7 @@ test.describe('synthetic finance workflow', () => {
       await actionsFor(incomeTitle).click()
       await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const editForm = page.locator('main form').last()
+      await page.screenshot({ path: testInfo.outputPath('income-edit.png'), style: 'nextjs-portal {display:none!important}' })
       const created = await editForm.locator('time').getAttribute('datetime')
       expect(Date.parse(created!)).toBeGreaterThan(0)
       await editForm.locator('input[list="income-title-suggestions"]').fill(editedIncomeTitle)
