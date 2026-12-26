@@ -1,5 +1,7 @@
 'use client'
 
+import { FinanceHeader } from '@/components/finance/finance-header'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { FINANCE_PAGE_SIZE, FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceRowActions, FinanceSelectionBar, PageContainer, PageHeader, EmptyState, LoadingSkeleton } from "@/components"
@@ -835,26 +837,28 @@ export default function IncomePage() {
   return (
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
-      <PageHeader title={t('income.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
-        <Button onClick={() => { setShowForm(!showForm); setEditingEntry(null) }}>
-          <Plus />{showForm ? t('common.cancel') : t('income.add')}
-        </Button>
-      </PageHeader>
-      <RecordToolbar
-        search={searchQuery} onSearch={value => { setSearchQuery(value); setSelectedIncomeIds([]) }}
-        category={categoryFilter} onCategory={value => { setCategoryFilter(value); setSelectedIncomeIds([]) }}
-        categories={availableIncomeCategories.map(category => ({ value: category, label: formatCategoryLabel(category, t) }))}
-        from={filterFromDate} to={filterToDate}
-        onDates={(from, to) => { setFilterFromDate(from); setFilterToDate(to); setSelectedIncomeIds([]) }}
-        field={sortBy} direction={sortDirection}
-        onOrder={(field, direction) => { setSortBy(field); setSortDirection(direction) }}
-        grouped={groupReportsByMonth} onGroup={setGroupReportsByMonth}
-        importing={importing} onImport={() => fileInputRef.current?.click()}
-        onPrint={handlePrint} onExport={handleExportCSV}
-        selected={selectedIncomeIds.length ? printableIncomes.length : 0} filtered={sortedIncomes.length}
-        printForeign={printableIncomes.some(hasForeignCurrency)} exportForeign={sortedIncomes.some(hasForeignCurrency)}
-        currencyMode={printCurrencyMode} onCurrency={setPrintCurrencyMode}
-      />
+      <FinanceHeader>
+        <PageHeader title={t('income.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
+          <Button onClick={() => { if (!showForm) window.scrollTo({ top: 0, behavior: 'instant' }); setShowForm(!showForm); setEditingEntry(null) }}>
+            <Plus />{showForm ? t('common.cancel') : t('income.add')}
+          </Button>
+        </PageHeader>
+        <RecordToolbar
+          search={searchQuery} onSearch={value => { setSearchQuery(value); setSelectedIncomeIds([]) }}
+          category={categoryFilter} onCategory={value => { setCategoryFilter(value); setSelectedIncomeIds([]) }}
+          categories={availableIncomeCategories.map(category => ({ value: category, label: formatCategoryLabel(category, t) }))}
+          from={filterFromDate} to={filterToDate}
+          onDates={(from, to) => { setFilterFromDate(from); setFilterToDate(to); setSelectedIncomeIds([]) }}
+          field={sortBy} direction={sortDirection}
+          onOrder={(field, direction) => { setSortBy(field); setSortDirection(direction) }}
+          grouped={groupReportsByMonth} onGroup={setGroupReportsByMonth}
+          importing={importing} onImport={() => fileInputRef.current?.click()}
+          onPrint={handlePrint} onExport={handleExportCSV}
+          selected={selectedIncomeIds.length ? printableIncomes.length : 0} filtered={sortedIncomes.length}
+          printForeign={printableIncomes.some(hasForeignCurrency)} exportForeign={sortedIncomes.some(hasForeignCurrency)}
+          currencyMode={printCurrencyMode} onCurrency={setPrintCurrencyMode}
+        />
+      </FinanceHeader>
 
       <div className="print-area print-report hidden">
         <div className="mb-4 flex items-start gap-3">

@@ -13,7 +13,7 @@ test('finance lists keep amounts, warnings, selection and actions accessible', a
   // Keep the UI regression read-only, including the missing-rate edge case.
   await page.route(/\/rest\/v1\/(incomes|expenses)\?/, route => {
     if (route.request().method() !== 'GET') return route.abort()
-    const json = Array.from({ length: 12 }, (_, i) => ({
+    const json = Array.from({ length: 24 }, (_, i) => ({
       id: crypto.randomUUID(), date, title: 'Studio ' + i,
       description: i === 1 ? 'Design and development '.repeat(5) : 'Consulting',
       amount: i === 0 ? 1234567890.12 : 95, currency: i === 0 ? 'JPY' : 'EUR',
@@ -24,9 +24,34 @@ test('finance lists keep amounts, warnings, selection and actions accessible', a
   for (const path of ['income', 'expenses', 'transactions']) {
     await page.goto('/app/' + path)
     const rows = page.locator('article.finance-list-grid')
-    await expect(rows).toHaveCount(path === 'transactions' ? 24 : 12)
+    await expect(rows).toHaveCount(path === 'transactions' ? 25 : 24)
     const dismiss = page.locator('[data-pwa-installer] button').last()
     if (await dismiss.isVisible()) await dismiss.click()
+    const toolbar = page.locator('[data-finance-header]')
+    if (page.viewportSize()!.width >= 1024) {
+      for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [820, 1180]]) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate(() => window.scrollTo({ top: 420, behavior: 'instant' }))
+        if (width >= 1280) {
+          await expect.poll(async () => (await toolbar.boundingBox())!.y).toBe(0)
+          await expect.poll(async () => Math.abs((await page.locator('.finance-list-header').boundingBox())!.y -
+            (await toolbar.boundingBox())!.height)).toBeLessThan(1)
+          const name = 'Sort & group'
+          const sort = toolbar.getByRole('button', { name })
+          await sort.press('Enter')
+          const menu = toolbar.getByRole('group', { name })
+          await expect(menu).toBeInViewport({ ratio: 1 })
+          await menu.locator('button').first().click({ trial: true })
+          await page.keyboard.press('Escape')
+          await expect(menu).toBeHidden()
+        } else {
+          await expect.poll(async () => (await toolbar.boundingBox())!.y).toBeLessThan(0)
+        }
+        await page.screenshot({ path: info.outputPath(path + '-scroll-' + width + '.png'), animations: 'disabled', style: 'nextjs-portal {display:none!important}' })
+      }
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    }
     const header = page.locator('.finance-list-header input')
     const first = rows.first().getByRole('checkbox')
     await first.check()
@@ -65,7 +90,7 @@ test('finance lists keep amounts, warnings, selection and actions accessible', a
     await pagination.locator('select').selectOption('10')
     await expect(rows).toHaveCount(10)
     await pagination.getByRole('button').last().click()
-    await expect(pagination).toContainText(path === 'transactions' ? '11–20' : '11–12')
+    await expect(pagination).toContainText('11–20')
     await pagination.getByRole('button').first().click()
     await header.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
     await page.evaluate(() => window.scrollBy({ top: -80, behavior: 'instant' }))

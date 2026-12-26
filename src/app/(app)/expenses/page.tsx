@@ -1,5 +1,7 @@
 'use client'
 
+import { FinanceHeader } from '@/components/finance/finance-header'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -778,36 +780,38 @@ export default function ExpensesPage() {
   return (
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
-      <PageHeader title={t('expenses.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
-        <Button asChild variant="outline"><Link href="/app/expenses/incoming">{getIncomingEInvoiceMessages(locale).title}</Link></Button>
-        <Button onClick={() => { setShowForm(!showForm); setEditingEntry(null) }}>
-          <Plus />{showForm ? t('common.cancel') : t('expenses.add')}
-        </Button>
-      </PageHeader>
-      <RecordToolbar
-        search={searchQuery} onSearch={value => { setSearchQuery(value); setSelectedExpenseIds([]) }}
-        category={categoryFilter} onCategory={value => { setCategoryFilter(value); setSelectedExpenseIds([]) }}
-        categories={availableExpenseCategories.map(category => ({ value: category, label: formatCategoryLabel(category, t) }))}
-        from={filterFromDate} to={filterToDate}
-        onDates={(from, to) => { setFilterFromDate(from); setFilterToDate(to); setSelectedExpenseIds([]) }}
-        field={sortBy} direction={sortDirection}
-        onOrder={(field, direction) => { setSortBy(field); setSortDirection(direction) }}
-        grouped={groupReportsByMonth} onGroup={setGroupReportsByMonth}
-        views={<SavedTableViews
-            kind="expenses"
-            userId={userId}
-            workspaceId={currentCompany.id}
-            state={{ searchQuery, categoryFilter, groupReportsByMonth, filterFromDate, filterToDate, sortBy, sortDirection, pageSize }}
-            applyDefault={!searchParams.toString()}
-            onApply={applySavedExpenseView}
-            compact
-          />}
-        importing={importing} onImport={() => fileInputRef.current?.click()}
-        onPrint={handlePrint} onExport={handleExportCSV}
-        selected={selectedExpenseIds.length ? printableExpenses.length : 0} filtered={sortedExpenses.length}
-        printForeign={printableExpenses.some(hasForeignCurrency)} exportForeign={sortedExpenses.some(hasForeignCurrency)}
-        currencyMode={printCurrencyMode} onCurrency={setPrintCurrencyMode}
-      />
+      <FinanceHeader>
+        <PageHeader title={t('expenses.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
+          <Button asChild variant="outline"><Link href="/app/expenses/incoming">{getIncomingEInvoiceMessages(locale).title}</Link></Button>
+          <Button onClick={() => { if (!showForm) window.scrollTo({ top: 0, behavior: 'instant' }); setShowForm(!showForm); setEditingEntry(null) }}>
+            <Plus />{showForm ? t('common.cancel') : t('expenses.add')}
+          </Button>
+        </PageHeader>
+        <RecordToolbar
+          search={searchQuery} onSearch={value => { setSearchQuery(value); setSelectedExpenseIds([]) }}
+          category={categoryFilter} onCategory={value => { setCategoryFilter(value); setSelectedExpenseIds([]) }}
+          categories={availableExpenseCategories.map(category => ({ value: category, label: formatCategoryLabel(category, t) }))}
+          from={filterFromDate} to={filterToDate}
+          onDates={(from, to) => { setFilterFromDate(from); setFilterToDate(to); setSelectedExpenseIds([]) }}
+          field={sortBy} direction={sortDirection}
+          onOrder={(field, direction) => { setSortBy(field); setSortDirection(direction) }}
+          grouped={groupReportsByMonth} onGroup={setGroupReportsByMonth}
+          views={<SavedTableViews
+              kind="expenses"
+              userId={userId}
+              workspaceId={currentCompany.id}
+              state={{ searchQuery, categoryFilter, groupReportsByMonth, filterFromDate, filterToDate, sortBy, sortDirection, pageSize }}
+              applyDefault={!searchParams.toString()}
+              onApply={applySavedExpenseView}
+              compact
+            />}
+          importing={importing} onImport={() => fileInputRef.current?.click()}
+          onPrint={handlePrint} onExport={handleExportCSV}
+          selected={selectedExpenseIds.length ? printableExpenses.length : 0} filtered={sortedExpenses.length}
+          printForeign={printableExpenses.some(hasForeignCurrency)} exportForeign={sortedExpenses.some(hasForeignCurrency)}
+          currencyMode={printCurrencyMode} onCurrency={setPrintCurrencyMode}
+        />
+      </FinanceHeader>
 
       <div className="print-area print-compact print-report hidden">
         <div className="mb-2 flex items-start gap-3">

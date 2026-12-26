@@ -112,8 +112,8 @@ interface FinanceListShellProps {
 
 export function FinanceListShell({ titleLabel, categoryLabel, dateLabel, amountLabel, selectionLabel, selectPage, actionsLabel, children }: FinanceListShellProps) {
   return (
-    <div className={cn('overflow-hidden rounded-md border border-slate-200 bg-white', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection')}>
-      <div className={cn('finance-list-header flex items-center justify-end border-b bg-slate-50 px-3 text-xs font-semibold text-slate-600 lg:grid lg:min-h-11 lg:px-4', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', !selectPage && 'hidden')}>
+    <div className={cn('overflow-clip rounded-md border border-slate-200 bg-white xl:[&_:focus]:scroll-mt-[calc(var(--finance-offset,0px)+4rem)]', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection')}>
+      <div className={cn('finance-list-header flex items-center justify-end border-b bg-slate-50 px-3 text-xs font-semibold text-slate-600 lg:grid lg:min-h-11 lg:px-4 xl:sticky xl:top-[var(--finance-offset,0px)] xl:z-10 print:static', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', !selectPage && 'hidden')}>
         <span className="hidden lg:block">{titleLabel}</span>
         <span className="hidden lg:block">{categoryLabel}</span>
         <span className="hidden lg:block">{dateLabel}</span>

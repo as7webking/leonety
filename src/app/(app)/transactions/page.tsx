@@ -1,5 +1,7 @@
 'use client'
 
+import { FinanceHeader } from '@/components/finance/finance-header'
+
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { TransactionDates, TransactionMenu } from '@/components/finance/transaction-controls'
@@ -1124,59 +1126,61 @@ export default function TransactionsPage() {
   return (
     <PageContainer>
       <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportCSV} />
-      <PageHeader title={t('transactions.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
-        <Button type="button" onClick={() => setShowForm((value) => !value)}>
-          <Plus className="h-4 w-4" />
-          {showForm ? t('common.cancel') : t('transactions.add')}
-        </Button>
-      </PageHeader>
-      {refreshing && <p role="status" className="mb-3 text-xs text-slate-500">{t('app.refreshingData')}</p>}
-      <FinanceToolbar filtersLabel={t('finance.filters')}
-        filters={<>
-          <div className={`min-w-0 flex-[1_1_13rem] [&>label]:w-full ${searchQuery ? '[&_input]:border-blue-300 [&_input]:bg-blue-50' : ''}`}>
-            <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(1); setSelectedTransactions([]) }} label={t('finance.search')} placeholder={t('finance.search')} />
-          </div>
-          {(activeFilters || activeOrder) && <Button variant="ghost" size="icon" aria-label={t('finance.reset')} title={t('finance.reset')}
-            onClick={() => {
-              setSearchQuery(''); setTypeFilter('all'); setCategoryFilter(''); setListFrom(''); setListTo('')
-              setSortOrder('date-desc'); setGroupOrder('chronological'); setDayOrder('chronological')
-              setPage(1); setSelectedTransactions([])
-            }}><RotateCcw /></Button>}
-          <div role="group" aria-label={t('transactions.typeFilter')} className="flex min-w-0 flex-wrap rounded-md border border-slate-200 bg-white p-0.5">
-            {(['all', 'income', 'expense'] as const).map(value => (
-              <button key={value} type="button" aria-pressed={typeFilter === value}
-                onClick={() => { setTypeFilter(value); setPage(1); setSelectedTransactions([]) }}
-                className="min-h-[34px] flex-auto rounded px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700">
-                {value === 'all' ? t('common.all') : value === 'income' ? t('income.title') : t('expenses.title')}
-              </button>
-            ))}
-          </div>
-          <AppSelect value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setPage(1); setSelectedTransactions([]) }} options={[{ value: '', label: t('transactions.allCategories') }, ...transactionCategories.map((category) => ({ value: category, label: formatCategoryLabel(category, t) }))]} ariaLabel={t('transactions.categoryFilter')} className={`w-full sm:w-48 [&_.truncate]:whitespace-normal [&_.truncate]:break-words ${categoryFilter ? '[&>button]:border-blue-300 [&>button]:bg-blue-50' : ''}`} />
-          <TransactionDates from={listFrom} to={listTo} change={(from, to) => {
-            setListFrom(from); setListTo(to); setPage(1); setSelectedTransactions([])
-          }} />
-        </>}
-        sorting={<>
-          <TransactionMenu label={t('finance.orderMenu')} icon={ArrowDownUp} active={activeOrder}>
-            <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.order')}</span>
-              <AppSelect value={sortOrder} onChange={(value) => { setSortOrder(value as TransactionOrder); setPage(1) }} options={(['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'] as const).map((value) => ({ value, label: t(`transactions.order.${value}`) }))} ariaLabel={t('transactions.order')} className="w-full" />
+      <FinanceHeader>
+        <PageHeader title={t('transactions.title')} description={currentCompany.name} className="pb-3 [&_p]:text-sm">
+          <Button type="button" onClick={() => { if (!showForm) window.scrollTo({ top: 0, behavior: 'instant' }); setShowForm(!showForm) }}>
+            <Plus className="h-4 w-4" />
+            {showForm ? t('common.cancel') : t('transactions.add')}
+          </Button>
+        </PageHeader>
+        {refreshing && <p role="status" className="mb-3 text-xs text-slate-500">{t('app.refreshingData')}</p>}
+        <FinanceToolbar filtersLabel={t('finance.filters')}
+          filters={<>
+            <div className={`min-w-0 flex-[1_1_13rem] [&>label]:w-full ${searchQuery ? '[&_input]:border-blue-300 [&_input]:bg-blue-50' : ''}`}>
+              <FinanceSearchInput value={searchQuery} onChange={(value) => { setSearchQuery(value); setPage(1); setSelectedTransactions([]) }} label={t('finance.search')} placeholder={t('finance.search')} />
             </div>
-            <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.groupOrder')}</span>
-              <AppSelect value={groupOrder} onChange={(value) => { setGroupOrder(value as TransactionGroupOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.group.${value}`) }))} ariaLabel={t('transactions.groupOrder')} className="w-full" />
+            {(activeFilters || activeOrder) && <Button variant="ghost" size="icon" aria-label={t('finance.reset')} title={t('finance.reset')}
+              onClick={() => {
+                setSearchQuery(''); setTypeFilter('all'); setCategoryFilter(''); setListFrom(''); setListTo('')
+                setSortOrder('date-desc'); setGroupOrder('chronological'); setDayOrder('chronological')
+                setPage(1); setSelectedTransactions([])
+              }}><RotateCcw /></Button>}
+            <div role="group" aria-label={t('transactions.typeFilter')} className="flex min-w-0 flex-wrap rounded-md border border-slate-200 bg-white p-0.5">
+              {(['all', 'income', 'expense'] as const).map(value => (
+                <button key={value} type="button" aria-pressed={typeFilter === value}
+                  onClick={() => { setTypeFilter(value); setPage(1); setSelectedTransactions([]) }}
+                  className="min-h-[34px] flex-auto rounded px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-700">
+                  {value === 'all' ? t('common.all') : value === 'income' ? t('income.title') : t('expenses.title')}
+                </button>
+              ))}
             </div>
-            <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.withinDay')}</span>
-              <AppSelect value={dayOrder} onChange={(value) => { setDayOrder(value as TransactionDayOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.withinDay.${value}`) }))} ariaLabel={t('transactions.withinDay')} disabled={!sortOrder.startsWith('date-')} className="w-full" />
-            </div>
-          </TransactionMenu>
-        </>}
-        utilities={
-          <TransactionMenu label={t('finance.fileMenu')} icon={ArrowRightLeft}>
-            <Button data-menu-action variant="ghost" className="justify-start" onClick={() => fileInputRef.current?.click()} disabled={importing}><Upload />{importing ? t('transactions.importing') : t('common.importCsv')}</Button>
-            <Button data-menu-action variant="ghost" className="justify-start" onClick={() => { setUseList(false); setExportOpen(true) }}><Download />{t('transactions.exportEks')}</Button>
-            <Button data-menu-action variant="ghost" className="justify-start" onClick={() => { setUseList(false); setPrintFormatDialogOpen(true) }}><Printer />{t('common.print')}</Button>
-          </TransactionMenu>
-        }
-      />
+            <AppSelect value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setPage(1); setSelectedTransactions([]) }} options={[{ value: '', label: t('transactions.allCategories') }, ...transactionCategories.map((category) => ({ value: category, label: formatCategoryLabel(category, t) }))]} ariaLabel={t('transactions.categoryFilter')} className={`w-full sm:w-48 [&_.truncate]:whitespace-normal [&_.truncate]:break-words ${categoryFilter ? '[&>button]:border-blue-300 [&>button]:bg-blue-50' : ''}`} />
+            <TransactionDates from={listFrom} to={listTo} change={(from, to) => {
+              setListFrom(from); setListTo(to); setPage(1); setSelectedTransactions([])
+            }} />
+          </>}
+          sorting={<>
+            <TransactionMenu label={t('finance.orderMenu')} icon={ArrowDownUp} active={activeOrder}>
+              <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.order')}</span>
+                <AppSelect value={sortOrder} onChange={(value) => { setSortOrder(value as TransactionOrder); setPage(1) }} options={(['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'] as const).map((value) => ({ value, label: t(`transactions.order.${value}`) }))} ariaLabel={t('transactions.order')} className="w-full" />
+              </div>
+              <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.groupOrder')}</span>
+                <AppSelect value={groupOrder} onChange={(value) => { setGroupOrder(value as TransactionGroupOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.group.${value}`) }))} ariaLabel={t('transactions.groupOrder')} className="w-full" />
+              </div>
+              <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.withinDay')}</span>
+                <AppSelect value={dayOrder} onChange={(value) => { setDayOrder(value as TransactionDayOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.withinDay.${value}`) }))} ariaLabel={t('transactions.withinDay')} disabled={!sortOrder.startsWith('date-')} className="w-full" />
+              </div>
+            </TransactionMenu>
+          </>}
+          utilities={
+            <TransactionMenu label={t('finance.fileMenu')} icon={ArrowRightLeft}>
+              <Button data-menu-action variant="ghost" className="justify-start" onClick={() => fileInputRef.current?.click()} disabled={importing}><Upload />{importing ? t('transactions.importing') : t('common.importCsv')}</Button>
+              <Button data-menu-action variant="ghost" className="justify-start" onClick={() => { setUseList(false); setExportOpen(true) }}><Download />{t('transactions.exportEks')}</Button>
+              <Button data-menu-action variant="ghost" className="justify-start" onClick={() => { setUseList(false); setPrintFormatDialogOpen(true) }}><Printer />{t('common.print')}</Button>
+            </TransactionMenu>
+          }
+        />
+      </FinanceHeader>
 
       {reportOpen && (
         <div
