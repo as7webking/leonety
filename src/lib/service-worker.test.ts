@@ -11,6 +11,7 @@ function createServiceWorkerHarness() {
   const openedUrls: string[] = []
   const cache = {
     addAll: async () => undefined,
+    match: async () => undefined,
     put: async () => undefined,
   }
   const caches = {
@@ -69,6 +70,9 @@ function isFetchIntercepted(path: string, options: { mode?: string; headers?: He
 
 test('does not intercept documents, authenticated routes, APIs or Next.js RSC requests', () => {
   assert.equal(isFetchIntercepted('/', { mode: 'navigate' }), undefined)
+  assert.equal(isFetchIntercepted('/app'), undefined)
+  assert.equal(isFetchIntercepted('/auth/callback?code=synthetic'), undefined)
+  assert.equal(isFetchIntercepted('/login'), undefined)
   assert.equal(isFetchIntercepted('/app/profile'), undefined)
   assert.equal(isFetchIntercepted('/api/account/access'), undefined)
   assert.equal(isFetchIntercepted('/_next/static/chunk.js'), undefined)
@@ -76,9 +80,9 @@ test('does not intercept documents, authenticated routes, APIs or Next.js RSC re
   assert.equal(isFetchIntercepted('/profile', { headers: new Headers({ RSC: '1' }) }), undefined)
 })
 
-test('intercepts only explicitly precached public PWA assets', () => {
-  assert.ok(isFetchIntercepted('/manifest.json'))
-  assert.ok(isFetchIntercepted('/brand/icon-192.png'))
+test('intercepts only explicitly precached public PWA assets', async () => {
+  assert.equal((await isFetchIntercepted('/manifest.json'))?.status, 200)
+  assert.equal((await isFetchIntercepted('/brand/icon-192.png'))?.status, 200)
   assert.equal(isFetchIntercepted('/brand/landing-image.webp'), undefined)
 })
 

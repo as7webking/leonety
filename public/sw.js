@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'leonety-'
-const CACHE_NAME = 'leonety-v6'
+const CACHE_NAME = 'leonety-v7'
 const ASSETS_TO_CACHE = [
   '/manifest.json',
   '/brand/icon-192.png',
@@ -62,8 +62,25 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
+  if (requestUrl.pathname === '/manifest.json') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME)
+      try {
+        const response = await fetch(event.request, { cache: 'no-cache' })
+        if (response.ok && !response.redirected && /application\/(manifest\+)?json/i.test(response.headers.get('content-type') || '')) {
+          await cache.put('/manifest.json', response.clone()).catch(() => undefined)
+          return response
+        }
+        return (await cache.match('/manifest.json')) || response
+      } catch {
+        return (await cache.match('/manifest.json')) || new Response(null, { status: 503 })
+      }
+    })())
+    return
+  }
+
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((response) => {
+    caches.match(event.request, { ignoreSearch: true, cacheName: CACHE_NAME }).then((response) => {
       if (response) {
         return response
       }
