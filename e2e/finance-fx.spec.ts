@@ -63,11 +63,9 @@ test('finance shows original, historical and unavailable conversions without cha
       const dates = path === 'transactions' ? '?txFrom=2026-01-01&txTo=2026-01-31' : ''
       await page.goto('/app/' + path + dates)
       const search = page.locator('main input[type=search]')
-      await search.waitFor({ state: 'attached' })
-      const summary = page.locator('main details').filter({ has: page.locator('input[type=search]') }).locator('summary')
-      if (!await search.isVisible()) await summary.click()
+      await expect(page.locator('[data-finance-header]')).toContainText('E2E Synthetic Workspace A', { timeout: 30000 })
+      await expect(search).toBeVisible()
       await search.fill('Studio')
-      if (await summary.isVisible()) await summary.click()
       const rows = page.locator('article.finance-list-grid')
       await expect(rows).toHaveCount(path === 'transactions' ? 6 : 3)
       await page.waitForLoadState('networkidle')

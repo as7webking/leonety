@@ -14,7 +14,9 @@ test('finance lists keep amounts, warnings, selection and actions accessible', a
   await page.route(/\/rest\/v1\/(incomes|expenses)\?/, route => {
     if (route.request().method() !== 'GET') return route.abort()
     const json = Array.from({ length: 24 }, (_, i) => ({
-      id: crypto.randomUUID(), date, title: 'Studio ' + i,
+      // Same-day ties sort by ID. Keep the FX and standard rows on page one.
+      id: String(i).padStart(2, '0') + '-' + (route.request().url().includes('/incomes?') ? 'income' : 'expense'),
+      date, title: 'Studio ' + i,
       description: i === 1 ? 'Design and development '.repeat(5) : 'Consulting',
       amount: i === 0 ? 1234567890.12 : 95, currency: i === 0 ? 'JPY' : 'EUR',
       category: 'Services', workspace_currency: 'EUR', workspace_amount: i === 0 ? null : 95,
