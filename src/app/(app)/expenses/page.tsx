@@ -3,6 +3,7 @@
 import { FinanceHeader } from '@/components/finance/finance-header'
 import { BulkEditDialog, type BulkValues } from '@/components/finance/bulk-dialog'
 import { updateSelectedRows } from '@/components/finance/bulk-update'
+import { FinanceFeedback, useFinanceFeedback, useRecordValidation } from '@/components/finance/finance-feedback'
 import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -28,7 +29,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { localDateInputValue, filterFinanceRecordsByDate, matchesFinanceSearch, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from '@/lib/finance-ui'
-import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
+import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate } from '@/lib/transaction-utils'
 import { useOfflineMode } from '@/contexts/offline-mode-context'
 import { useLocalDraft } from '@/hooks/use-local-draft'
 import { SavedTableViews } from '@/components/saved-table-views'
@@ -103,7 +104,8 @@ export default function ExpensesPage() {
     currency: 'USD',
   })
   const [customCategory, setCustomCategory] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
+  const [notice, setSuccessMessage] = useFinanceFeedback(currentCompany?.id)
+  const { parseAmount, setInvalid, fieldProps, fieldError } = useRecordValidation()
   const [errorMessage, setErrorMessage] = useState('')
   const [importing, setImporting] = useState(false)
   const [latestRate, setLatestRate] = useState<string | null>(null)
@@ -235,8 +237,7 @@ export default function ExpensesPage() {
     setCustomCategory(expenseDraft.payload.customCategory)
     setEditingEntry(null)
     setShowForm(true)
-    setSuccessMessage(t('offline.draftRestored'))
-  }, [currentCompany?.id, expenseDraft, t])
+  }, [currentCompany?.id, expenseDraft])
 
   useEffect(() => {
     if (expenseDraftLoading || !showForm || editingEntry) return
@@ -358,7 +359,6 @@ export default function ExpensesPage() {
       }
       try {
         await saveExpenseDraft({ ...formData, customCategory })
-        setSuccessMessage(t('offline.savedLocally'))
       } catch {
         setErrorMessage(t('offline.storageUnavailable'))
       }
@@ -368,15 +368,12 @@ export default function ExpensesPage() {
     try {
       const desiredTitle = formData.title.trim()
       if (!desiredTitle) {
-        setErrorMessage(t('expenses.titleRequired'))
+        setInvalid({ field: 'title', message: t('expenses.titleRequired') })
         return
       }
       const isOtherExpense = formData.category === 'Other'
-      const parsedAmount = validateSignedAmountInput(formData.amount, {
-        required: t('transactions.amountRequired'),
-        invalid: t('transactions.amountInvalid'),
-        nonZero: t('transactions.amountNonZero'),
-      })
+      const parsedAmount = parseAmount(formData.amount)
+      if (parsedAmount === null) return
       const validatedData = expenseSchema.parse({
         ...formData,
         amount: parsedAmount,
@@ -418,8 +415,8 @@ export default function ExpensesPage() {
           titleFallback = !error && Boolean(desiredTitle)
         }
         if (error) throw error
-        const baseMessage = titleFallback ? `${t('expenses.updated')} ${t('transactions.titleMigrationRequired')}` : t('expenses.updated')
-        setSuccessMessage(`${baseMessage}${fxResult && !fxResult.verified ? ` ${t('currencySnapshot.historicalUnavailable')}` : ''}`)
+        setSuccessMessage(t('expenses.updated'), titleFallback ? t('transactions.titleMigrationRequired') : '',
+          fxResult && !fxResult.verified ? t('currencySnapshot.historicalUnavailable') : '')
       } else {
         let { error } = await supabase.from('expenses').insert(payload)
         if (isMissingOptionalColumn(error)) {
@@ -428,8 +425,8 @@ export default function ExpensesPage() {
           titleFallback = !error && Boolean(desiredTitle)
         }
         if (error) throw error
-        const baseMessage = titleFallback ? `${t('expenses.created')} ${t('transactions.titleMigrationRequired')}` : t('expenses.created')
-        setSuccessMessage(`${baseMessage}${fxResult && !fxResult.verified ? ` ${t('currencySnapshot.historicalUnavailable')}` : ''}`)
+        setSuccessMessage(t('expenses.created'), titleFallback ? t('transactions.titleMigrationRequired') : '',
+          fxResult && !fxResult.verified ? t('currencySnapshot.historicalUnavailable') : '')
       }
 
       setFormData({
@@ -444,7 +441,6 @@ export default function ExpensesPage() {
       setShowForm(false)
       setEditingEntry(null)
       loadExpenses()
-      window.setTimeout(() => setSuccessMessage(''), 3000)
     } catch (error) {
       console.error('Expense submit error:', formatValidationError(error))
       setErrorMessage(error instanceof Error && error.message === 'FX_RATE_UNAVAILABLE'
@@ -452,7 +448,6 @@ export default function ExpensesPage() {
         : isMissingOptionalColumn(error as { code?: string; message?: string })
           ? t('currencySnapshot.migrationRequired')
           : formatValidationError(error))
-      window.setTimeout(() => setErrorMessage(''), 5000)
     }
   }
 
@@ -503,12 +498,10 @@ export default function ExpensesPage() {
       }
       if (error) throw error
       await loadExpenses()
-      setSuccessMessage(`${t('expenses.duplicated')}${fxResult.verified ? '' : ` ${t('currencySnapshot.historicalUnavailable')}`}`)
-      window.setTimeout(() => setSuccessMessage(''), 3000)
+      setSuccessMessage(t('expenses.duplicated'), fxResult.verified ? '' : t('currencySnapshot.historicalUnavailable'))
     } catch (error) {
       console.error('Expense duplicate error:', error)
       setErrorMessage(t('expenses.duplicateFailed'))
-      window.setTimeout(() => setErrorMessage(''), 5000)
     }
   }
 
@@ -525,17 +518,14 @@ export default function ExpensesPage() {
       setSelectedExpenseIds((current) => current.filter((selectedId) => selectedId !== id))
       loadExpenses()
       setSuccessMessage(t('expenses.deleted'))
-      window.setTimeout(() => setSuccessMessage(''), 3000)
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to delete expense')
-      window.setTimeout(() => setErrorMessage(''), 5000)
     }
   }
 
   const handleExportCSV = () => {
     if (sortedExpenses.length === 0) {
       setErrorMessage(t('time.noDataExport'))
-      window.setTimeout(() => setErrorMessage(''), 3000)
       return
     }
 
@@ -662,7 +652,6 @@ export default function ExpensesPage() {
   const handlePrint = () => {
     if (printableExpenses.length === 0) {
       setErrorMessage(t('time.noDataPrint'))
-      window.setTimeout(() => setErrorMessage(''), 3000)
       return
     }
 
@@ -760,7 +749,7 @@ export default function ExpensesPage() {
 
       const unavailableCount = payload.filter((item) => item.workspace_amount === null).length
       const importedMessage = t('transactions.importedRows').replace('{count}', String(payload.length))
-      setSuccessMessage(`${importedMessage}${unavailableCount > 0 ? ` ${t('currencySnapshot.unverifiedCount').replace('{count}', String(unavailableCount))}` : ''}`)
+      setSuccessMessage(importedMessage, unavailableCount > 0 ? t('currencySnapshot.unverifiedCount').replace('{count}', String(unavailableCount)) : '')
       await loadExpenses()
     } catch (error) {
       console.error('Expense CSV import failed:', error)
@@ -768,10 +757,6 @@ export default function ExpensesPage() {
     } finally {
       setImporting(false)
       event.target.value = ''
-      window.setTimeout(() => {
-        setSuccessMessage('')
-        setErrorMessage('')
-      }, 4000)
     }
   }
 
@@ -889,8 +874,7 @@ export default function ExpensesPage() {
         </p>
       </div>
 
-      {successMessage && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{successMessage}</div>}
-      {errorMessage && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
+      {!showForm && <FinanceFeedback notice={notice} error={errorMessage} />}
 
       {showForm && (
         <RecordDrawer
@@ -900,6 +884,7 @@ export default function ExpensesPage() {
           error={errorMessage}
           onSubmit={handleSubmit}
           onClose={() => {
+            setInvalid(undefined)
             if (editingEntry) {
               setFormData(expenseDraft?.payload ?? { amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })
               setCustomCategory(expenseDraft?.payload.customCategory ?? '')
@@ -911,12 +896,14 @@ export default function ExpensesPage() {
         >
           <label className="space-y-1 col-span-full">
             <span className="text-sm font-medium">{t('expenses.titleName')}</span>
-            <input aria-label={t('expenses.titleName')} type="text" list="expense-title-suggestions" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} maxLength={255} required />
+            <input {...fieldProps('title')} aria-label={t('expenses.titleName')} type="text" list="expense-title-suggestions" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} maxLength={255} required />
+            {fieldError('title')}
           </label>
           <datalist id="expense-title-suggestions">{titleSuggestions.map((value) => <option key={value} value={value} />)}</datalist>
           <label className="space-y-1">
             <span className="text-sm font-medium">{t('common.amount')}</span>
-            <input type="text" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
+            <input {...fieldProps('amount')} type="text" inputMode="decimal" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
+            {fieldError('amount')}
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">{t('common.currency')}</span>
@@ -992,7 +979,7 @@ export default function ExpensesPage() {
           {!editingEntry && expenseDraft && (
             <div className="col-span-full flex flex-wrap items-center gap-2 text-xs text-slate-600">
               <strong>{t('offline.localDraft')}</strong>
-              <span>{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
+              <span role="status">{isOnline ? t('offline.draftRestored') : t('offline.savedLocally')}</span>
               <Button type="button" variant="outline" size="sm" className="ml-auto" onClick={() => window.confirm(t('finance.closeUnsaved')) && void discardExpenseDraft().then(() => {
                 setShowForm(false)
                 setFormData({ amount: '', title: '', description: '', category: '', currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'), date: localDateInputValue() })

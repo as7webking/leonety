@@ -1,6 +1,7 @@
 'use client'
 
 import { FinanceHeader } from '@/components/finance/finance-header'
+import { FinanceFeedback, useFinanceFeedback, useRecordValidation } from '@/components/finance/finance-feedback'
 import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -28,7 +29,7 @@ import { createClient } from '@/lib/supabase-client'
 import { getIntlLocale } from '@/lib/i18n-shared'
 import { localDateInputValue, filterFinanceRecordsByDate, isValidOptionalDateRange, matchesFinanceSearch, normalizeFinancePageSize, paginateFinanceRecords } from '@/lib/finance-ui'
 import { buildKassenbuch, getKassenbuchText, isFullCalendarMonthSelected } from '@/lib/kassenbuch'
-import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate, validateSignedAmountInput } from '@/lib/transaction-utils'
+import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTransactionDate } from '@/lib/transaction-utils'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
 import { getAppDataMemory, getAppViewMemory, setAppDataMemory, setAppViewMemory } from '@/lib/app-navigation-memory'
 import { mergeTransactionsByDate, orderTransactions, type TransactionDayOrder, type TransactionGroupOrder, type TransactionOrder } from '@/lib/transaction-ordering'
@@ -153,7 +154,8 @@ export default function TransactionsPage() {
   const [loading, setLoading] = useState(() => !initialDataMemory)
   const [refreshing, setRefreshing] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
-  const [message, setMessage] = useState('')
+  const [notice, setMessage] = useFinanceFeedback(currentCompany?.id)
+  const { parseAmount, setInvalid, fieldProps, fieldError } = useRecordValidation()
   const [showForm, setShowForm] = useState(false)
   const [showBulkRename, setShowBulkRename] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -254,7 +256,7 @@ export default function TransactionsPage() {
     setRefreshing(false)
     setErrorMessage('')
     setMessage('')
-  }, [currentCompany?.id])
+  }, [currentCompany?.id, setMessage])
 
   useEffect(() => {
     if (!currentCompany) return
@@ -507,21 +509,12 @@ export default function TransactionsPage() {
     }
 
     if (!formData.description.trim()) {
-      setErrorMessage(t('transactions.descriptionRequired'))
+      setInvalid({ field: 'description', message: t('transactions.descriptionRequired') })
       return
     }
 
-    let amount = 0
-    try {
-      amount = validateSignedAmountInput(formData.amount, {
-        required: t('transactions.amountRequired'),
-        invalid: t('transactions.amountInvalid'),
-        nonZero: t('transactions.amountNonZero'),
-      })
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : t('transactions.amountInvalid'))
-      return
-    }
+    const amount = parseAmount(formData.amount)
+    if (amount === null) return
 
     const table = formData.type === 'income' ? 'incomes' : 'expenses'
     const fxResult = await createHistoricalTransactionFxSnapshot(amount, formData.currency, currentCompany.currency ?? 'USD', formData.date)
@@ -550,7 +543,7 @@ export default function TransactionsPage() {
       return
     }
 
-    setMessage(`${t('transactions.created')}${fxResult.verified ? '' : ` ${t('currencySnapshot.historicalUnavailable')}`}`)
+    setMessage(t('transactions.created'), fxResult.verified ? '' : t('currencySnapshot.historicalUnavailable'))
     setShowForm(false)
     setFormData({
       type: 'income',
@@ -687,7 +680,7 @@ export default function TransactionsPage() {
       const importedMessage = t('transactions.importedRowsWithSkipped')
         .replace('{count}', String(payloads.income.length + payloads.expense.length))
         .replace('{skipped}', String(skippedDuplicates))
-      setMessage(`${importedMessage}${unavailableCount > 0 ? ` ${t('currencySnapshot.unverifiedCount').replace('{count}', String(unavailableCount))}` : ''}`)
+      setMessage(importedMessage, unavailableCount > 0 ? t('currencySnapshot.unverifiedCount').replace('{count}', String(unavailableCount)) : '')
       await loadTransactions()
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : t('transactions.importFailed'))
@@ -1164,7 +1157,7 @@ export default function TransactionsPage() {
                   />
                 </label>
                 {kassenbuchPrintOrder !== 'chronological' && (
-                  <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                  <p className="border-l-2 border-amber-500 pl-2 text-sm text-amber-900">
                     {t('kassenbuch.nonChronologicalBalanceNote')}
                   </p>
                 )}
@@ -1485,12 +1478,7 @@ export default function TransactionsPage() {
         </div>
       )}
 
-      {errorMessage && (
-        <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>
-      )}
-      {message && (
-        <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{message}</div>
-      )}
+      {!showForm && <FinanceFeedback notice={notice} error={errorMessage} />}
 
       {selectedTransactions.length > 0 && (
         <section className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 px-3 py-1 text-sm" aria-label={t('transactions.bulkActions')}>
@@ -1631,10 +1619,12 @@ export default function TransactionsPage() {
           error={errorMessage}
           onSubmit={handleSubmit}
           onClose={() => {
+            setInvalid(undefined)
             setShowForm(false)
             setErrorMessage('')
           }}
         >
+          {notice?.success === t('transactions.copyReady') && <p role="status" className="col-span-full text-sm text-slate-700">{notice.success}</p>}
           <label className="col-span-full space-y-1">
             <span className="text-sm font-medium">{t('transactions.type')}</span>
             <RecordSelect ariaLabel={t('transactions.type')} value={formData.type}
@@ -1651,7 +1641,8 @@ export default function TransactionsPage() {
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">{t('common.amount')}</span>
-            <input type="text" inputMode="decimal" value={formData.amount} onChange={(event) => setFormData({ ...formData, amount: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
+            <input {...fieldProps('amount')} type="text" inputMode="decimal" value={formData.amount} onChange={(event) => setFormData({ ...formData, amount: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.amountPlaceholder')} required />
+            {fieldError('amount')}
           </label>
           <label className="space-y-1">
             <span className="text-sm font-medium">{t('common.currency')}</span>
@@ -1685,7 +1676,8 @@ export default function TransactionsPage() {
           </label>
           <label className="space-y-1 col-span-full">
             <span className="text-sm font-medium">{t('common.description')}</span>
-            <input value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="w-full rounded-md border px-3 py-2" required />
+            <input {...fieldProps('description')} value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} className="w-full rounded-md border px-3 py-2" required />
+            {fieldError('description')}
           </label>
         </RecordDrawer>
       )}
