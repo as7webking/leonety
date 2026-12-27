@@ -26,6 +26,7 @@ export function EmployeeNumberSettingsCard({ companyId }: { companyId: string })
 
   const load = useCallback(async () => {
     setLoading(true)
+    setMessage('')
     setError(false)
     const result = await supabase
       .from('employee_number_settings')
@@ -110,7 +111,7 @@ export function EmployeeNumberSettingsCard({ companyId }: { companyId: string })
           <CardDescription>{t('employeeNumber.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {message && <p className={`rounded-md border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`}>{message}</p>}
+          {error && <p role="alert" className="border-l-2 border-red-600 pl-2 text-sm text-red-800">{message}</p>}
           <div className="grid min-w-0 gap-3 lg:grid-cols-2">
             {toggle('require_employee_number')}
             {toggle('automatic_numbering')}
@@ -120,10 +121,13 @@ export function EmployeeNumberSettingsCard({ companyId }: { companyId: string })
               <label className="min-w-0 space-y-1"><span className="text-sm font-medium">{t('employeeNumber.prefix')}</span><input className={inputClass} maxLength={32} value={settings.number_prefix} onChange={(event) => setSettings((current) => ({ ...current, number_prefix: event.target.value }))} /></label>
               <label className="min-w-0 space-y-1"><span className="text-sm font-medium">{t('employeeNumber.next')}</span><input className={inputClass} type="number" min={1} step={1} value={settings.next_number} onChange={(event) => setSettings((current) => ({ ...current, next_number: Number(event.target.value) }))} /></label>
               <label className="min-w-0 space-y-1"><span className="text-sm font-medium">{t('employeeNumber.minimumDigits')}</span><input className={inputClass} type="number" min={1} max={12} step={1} value={settings.minimum_digits} onChange={(event) => setSettings((current) => ({ ...current, minimum_digits: Number(event.target.value) }))} /></label>
-              <p className="break-words rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900 sm:col-span-3">{t('employeeNumber.preview').replace('{number}', formatEmployeeNumberPreview(settings.number_prefix, settings.next_number, settings.minimum_digits))}</p>
+              <p className="break-words text-sm text-slate-600 sm:col-span-3">{t('employeeNumber.preview').replace('{number}', formatEmployeeNumberPreview(settings.number_prefix, settings.next_number, settings.minimum_digits))}</p>
             </div>
           )}
-          <div className="flex justify-end"><Button type="submit" disabled={loading || saving || !schemaAvailable}>{saving ? t('common.loading') : t('common.save')}</Button></div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p role="status" className="text-sm text-green-800">{!error && message}</p>
+            <Button type="submit" disabled={loading || saving || !schemaAvailable}>{saving ? t('common.loading') : t('common.save')}</Button>
+          </div>
         </CardContent>
       </Card>
     </form>

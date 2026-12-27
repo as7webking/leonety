@@ -121,13 +121,7 @@ export function WorkspaceSettingsPanel() {
           <CardDescription>{t('settings.workspaceDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {message && (
-            <p className={`rounded-md border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`}>
-              {message}
-            </p>
-          )}
-
-          <fieldset className="min-w-0 space-y-2">
+          <fieldset aria-describedby="workspace-mode-help" className="min-w-0 space-y-2">
             <legend className="text-sm font-semibold text-slate-950">{t('settings.modeTitle')}</legend>
             <div className="inline-flex max-w-full flex-wrap gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5">
               {(['personal', 'business'] as const).map((value) => (
@@ -143,7 +137,7 @@ export function WorkspaceSettingsPanel() {
               ))}
             </div>
             <p aria-live="polite" className="text-sm text-slate-600">{t(`settings.${mode}ModeDescription`)}</p>
-            <p className="text-xs text-slate-600">{t('settings.modeVisibilityNotice')}</p>
+            <p id="workspace-mode-help" className="text-xs text-slate-600">{t('settings.modeVisibilityNotice')}</p>
           </fieldset>
 
           <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2">
@@ -201,7 +195,11 @@ export function WorkspaceSettingsPanel() {
             </div>
           )}
 
-          <Button type="submit" disabled={saving}>{saving ? t('common.loading') : t('common.saveChanges')}</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={saving}>{saving ? t('common.loading') : t('common.saveChanges')}</Button>
+            {error ? <p role="alert" className="text-sm font-medium text-red-800">{message}</p>
+              : <p role="status" className="text-sm text-green-800">{message}</p>}
+          </div>
         </CardContent>
       </Card>
     </form>
