@@ -159,22 +159,25 @@ export function WorkspaceSettingsPanel() {
 
           {mode === 'business' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-end gap-3">
-                {logo ? (
-                  <img src={logo} alt={name} className="h-14 w-14 rounded-md object-contain" />
-                ) : (
-                  <div className="flex h-14 w-14 items-center justify-center rounded-md bg-slate-100 text-lg font-semibold text-slate-500">{name.slice(0, 1).toUpperCase()}</div>
-                )}
-                <div>
-                  <span className="block text-sm font-medium">{t('profile.companyLogo')}</span>
-                  <input ref={logoInputRef} type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
-                  <Button type="button" variant="outline" size="sm" className="mt-1" onClick={() => logoInputRef.current?.click()}>{t('common.chooseFile')}</Button>
+              <div className="grid min-w-0 items-center gap-3 border-t pt-3 sm:grid-cols-2">
+                <div className="flex flex-wrap items-end gap-3">
+                  {logo ? (
+                    <img src={logo} alt={name} className="h-14 w-14 rounded-md object-contain" />
+                  ) : (
+                    <div className="flex h-14 w-14 items-center justify-center rounded-md bg-slate-100 text-lg font-semibold text-slate-500">{name.slice(0, 1).toUpperCase()}</div>
+                  )}
+                  <div>
+                    <span className="block text-sm font-medium">{t('profile.companyLogo')}</span>
+                    <input ref={logoInputRef} type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
+                    <Button type="button" variant="outline" size="sm" className="mt-1" onClick={() => logoInputRef.current?.click()}>{t('common.chooseFile')}</Button>
+                  </div>
+                  {logo && <Button type="button" variant="outline" size="sm" onClick={() => { setLogo(''); persistBranding({ logo: '' }) }}>{t('common.delete')}</Button>}
                 </div>
-                {logo && <Button type="button" variant="outline" size="sm" onClick={() => { setLogo(''); persistBranding({ logo: '' }) }}>{t('common.delete')}</Button>}
+                <label className="min-w-0 space-y-1"><span className="text-sm font-medium">{t('profile.companyEmail')}</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm" /></label>
               </div>
 
               <div className="block space-y-1">
-                <span className="text-sm font-medium">{t('profile.companyAddress')}</span>
+                <label htmlFor="workspace-address" className="text-sm font-medium">{t('profile.companyAddress')}</label>
                 <AddressAutocomplete
                   onSelect={(suggestion) => {
                     const nextAddress = [
@@ -186,11 +189,7 @@ export function WorkspaceSettingsPanel() {
                     setAddress(nextAddress)
                   }}
                 />
-                <textarea value={address} onChange={(event) => setAddress(event.target.value)} className="min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" placeholder={t('profile.companyAddressPlaceholder')} />
-              </div>
-
-              <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 [&>label]:min-w-0 [&_input]:min-w-0 [&_input]:max-w-full">
-                <label className="space-y-1"><span className="text-sm font-medium">{t('profile.companyEmail')}</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm" /></label>
+                <textarea id="workspace-address" value={address} onChange={(event) => setAddress(event.target.value)} className="min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" placeholder={t('profile.companyAddressPlaceholder')} />
               </div>
             </div>
           )}
