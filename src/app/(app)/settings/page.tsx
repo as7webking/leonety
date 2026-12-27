@@ -18,7 +18,7 @@ export default function SettingsPage() {
     <PageContainer>
       <PageHeader title={t('settings.title')} description={t('settings.description')} className="pb-3 [&_p]:text-sm" />
 
-      <div className="space-y-3 [&_.bg-card]:shadow-none [&_.bg-card>div:first-child]:p-4 [&_.bg-card>div:first-child]:pb-2 [&_.bg-card>div:nth-child(2)]:px-4 [&_.bg-card>div:nth-child(2)]:pb-4 [&_h3]:text-lg">
+      <div className="space-y-3 [overflow-wrap:anywhere] [&_a]:h-auto [&_a]:min-h-10 [&_a]:max-w-full [&_a]:whitespace-normal [&_a]:text-left [&_a>svg]:mr-0 max-sm:[&_a]:w-full max-sm:[&_a]:justify-start [&_button]:max-w-full [&_button]:whitespace-normal [&_.bg-card]:shadow-none [&_.bg-card>div:first-child]:p-4 [&_.bg-card>div:first-child]:pb-2 [&_.bg-card>div:nth-child(2)]:px-4 [&_.bg-card>div:nth-child(2)]:pb-4 [&_h3]:text-lg">
         <WorkspaceSettingsPanel />
 
         {currentCompany?.type === 'business' && <EmployeeNumberSettingsCard key={currentCompany.id} companyId={currentCompany.id} />}
@@ -35,7 +35,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle>{t('settings.connectedServices')}</CardTitle>

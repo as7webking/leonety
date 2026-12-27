@@ -115,12 +115,12 @@ export function WorkspaceSettingsPanel() {
 
   return (
     <form onSubmit={handleSave} className="min-w-0 max-w-full">
-      <Card className="overflow-hidden">
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>{t('settings.workspaceTitle')}</CardTitle>
           <CardDescription>{t('settings.workspaceDescription')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3">
           {message && (
             <p className={`rounded-md border px-4 py-3 text-sm ${error ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-700'}`}>
               {message}
@@ -146,14 +146,16 @@ export function WorkspaceSettingsPanel() {
             <p className="text-xs text-slate-600">{t('settings.modeVisibilityNotice')}</p>
           </fieldset>
 
-          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2">
             <label className="min-w-0 space-y-1">
               <span className="text-sm font-medium">{t('profile.workspaceName')}</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} required className="w-full min-w-0 max-w-full rounded-md border border-slate-300 px-3 py-2" />
+              <input value={name} onChange={(event) => setName(event.target.value)} required className="h-10 w-full min-w-0 max-w-full rounded-md border border-slate-300 px-3 text-sm" />
             </label>
             <label className="min-w-0 space-y-1">
               <span className="text-sm font-medium">{t('profile.workspaceCurrency')}</span>
               <AppSelect
+                ariaLabel={t('profile.workspaceCurrency')}
+                className="[&>button]:min-h-10 [&>button]:shadow-none [&_.truncate]:whitespace-normal [&_.truncate]:text-clip [&_.truncate]:overflow-visible [&_.truncate]:[overflow-wrap:anywhere]"
                 value={currency}
                 onChange={(value) => setCurrency(normalizeCurrencyCode(value))}
                 options={currencyOptions.map((option) => ({ value: option.code, label: `${option.code} - ${option.label}` }))}
@@ -162,8 +164,8 @@ export function WorkspaceSettingsPanel() {
           </div>
 
           {mode === 'business' && (
-            <div className="space-y-3 border-t border-slate-200 pt-3">
-              <div className="flex flex-wrap items-center gap-4">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
                 {logo ? (
                   <img src={logo} alt={name} className="h-14 w-14 rounded-md object-contain" />
                 ) : (
@@ -172,7 +174,7 @@ export function WorkspaceSettingsPanel() {
                 <div>
                   <span className="block text-sm font-medium">{t('profile.companyLogo')}</span>
                   <input ref={logoInputRef} type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
-                  <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => logoInputRef.current?.click()}>{t('common.chooseFile')}</Button>
+                  <Button type="button" variant="outline" size="sm" className="mt-1" onClick={() => logoInputRef.current?.click()}>{t('common.chooseFile')}</Button>
                 </div>
                 {logo && <Button type="button" variant="outline" size="sm" onClick={() => { setLogo(''); persistBranding({ logo: '' }) }}>{t('common.delete')}</Button>}
               </div>
@@ -193,8 +195,8 @@ export function WorkspaceSettingsPanel() {
                 <textarea value={address} onChange={(event) => setAddress(event.target.value)} className="min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" placeholder={t('profile.companyAddressPlaceholder')} />
               </div>
 
-              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 [&>label]:min-w-0 [&_input]:min-w-0 [&_input]:max-w-full">
-                <label className="space-y-1"><span className="text-sm font-medium">{t('profile.companyEmail')}</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2" /></label>
+              <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 [&>label]:min-w-0 [&_input]:min-w-0 [&_input]:max-w-full">
+                <label className="space-y-1"><span className="text-sm font-medium">{t('profile.companyEmail')}</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm" /></label>
               </div>
             </div>
           )}
