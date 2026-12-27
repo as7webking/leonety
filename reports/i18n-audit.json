@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T21:30:18.925Z",
+  "generatedAt": "2026-12-27T19:57:55.417Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -178,7 +178,7 @@
     },
     {
       "file": "src/components/finance/transaction-controls.tsx",
-      "line": 77,
+      "line": 108,
       "type": "jsx-text",
       "text": "&ndash;"
     },

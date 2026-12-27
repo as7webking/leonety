@@ -24,7 +24,7 @@ export function FinanceHeader({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <div ref={ref} data-finance-header className="-mt-3 bg-slate-50 pt-3 xl:sticky xl:top-0 xl:z-20 xl:pb-2 print:static [&>section]:mb-0 max-xl:mb-3">
+    <div ref={ref} data-finance-header className="-mt-3 bg-slate-50 pt-3 xl:sticky xl:top-0 xl:z-20 xl:pb-2 print:static [&>section]:mb-0 [&>div:first-child>div]:gap-2 [&>div:first-child_:is(a,button)]:h-auto [&>div:first-child_:is(a,button)]:min-h-10 [&>div:first-child_:is(a,button)]:max-w-full [&>div:first-child_:is(a,button)]:whitespace-normal max-sm:[&>div:first-child_:is(a,button)]:w-full max-xl:mb-3">
       {children}
     </div>
   )

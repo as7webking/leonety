@@ -62,9 +62,9 @@ export function FinanceToolbar({ filtersLabel, filters, sorting, utilities }: {
   utilities: ReactNode
 }) {
   return (
-    <section aria-label={filtersLabel} className="relative mb-3 flex min-w-0 flex-wrap items-center gap-2">
+    <section aria-label={filtersLabel} className="relative mb-3 flex min-w-0 flex-wrap items-center gap-2 [&_button[aria-haspopup=listbox]]:min-h-10 [&_button[aria-haspopup=listbox]]:shadow-none [&>select]:max-sm:w-full [&>div[role=group]]:max-sm:w-full">
       {filters}
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
         {sorting}
         {utilities}
       </div>
@@ -113,7 +113,7 @@ interface FinanceListShellProps {
 export function FinanceListShell({ titleLabel, categoryLabel, dateLabel, amountLabel, selectionLabel, selectPage, actionsLabel, children }: FinanceListShellProps) {
   return (
     <div className={cn('overflow-clip rounded-md border border-slate-200 bg-white xl:[&_:focus]:scroll-mt-[calc(var(--finance-offset,0px)+4rem)]', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection')}>
-      <div className={cn('finance-list-header flex items-center justify-end border-b bg-slate-50 px-3 text-xs font-semibold text-slate-600 lg:grid lg:min-h-11 lg:px-4 xl:sticky xl:top-[var(--finance-offset,0px)] xl:z-10 print:static', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', !selectPage && 'hidden')}>
+      <div className={cn('finance-list-header [overflow-wrap:anywhere] flex items-center justify-end border-b bg-slate-50 px-3 text-xs font-semibold text-slate-600 lg:grid lg:min-h-11 lg:px-4 xl:sticky xl:top-[var(--finance-offset,0px)] xl:z-10 print:static', selectionLabel ? 'finance-list-grid-with-selection' : 'finance-list-grid-no-selection', !selectPage && 'hidden')}>
         <span className="hidden lg:block">{titleLabel}</span>
         <span className="hidden lg:block">{categoryLabel}</span>
         <span className="hidden lg:block">{dateLabel}</span>
@@ -249,7 +249,7 @@ export function FinancePagination({ page, totalPages, totalItems, label, previou
 
   const summary = label.replace('{page}', String(page)).replace('{pages}', String(totalPages)).replace('{total}', String(totalItems))
   return (
-    <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label={summary}>
+    <nav className="mt-3 flex flex-wrap items-center justify-between gap-2 [&_button]:h-auto [&_button]:min-h-9 [&_button]:whitespace-normal" aria-label={summary}>
       <p aria-live="polite" className="text-sm tabular-nums text-slate-600">
         {pageSize && <strong className="mr-3 font-medium text-slate-900">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalItems)}</strong>}
         {summary}
@@ -261,7 +261,7 @@ export function FinancePagination({ page, totalPages, totalItems, label, previou
             {FINANCE_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>}
-        {totalPages > 1 && <div className="flex gap-2">
+        {totalPages > 1 && <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>{previousLabel}</Button>
           <Button type="button" size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>{nextLabel}</Button>
         </div>}
