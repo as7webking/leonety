@@ -290,6 +290,7 @@ export default function CashBookAddonPage() {
   const [fromDate, setFromDate] = useState(() => `${localDate().slice(0, 7)}-01`)
   const [toDate, setToDate] = useState(localDate)
   const [correctionTarget, setCorrectionTarget] = useState<EntryRecord | null>(null)
+  const [reverseOnly, setReverseOnly] = useState(false)
   const [correctionDate, setCorrectionDate] = useState('')
   const [correctionKind, setCorrectionKind] = useState<'income' | 'expense'>('income')
   const [correctionAmount, setCorrectionAmount] = useState('')
@@ -1022,29 +1023,24 @@ export default function CashBookAddonPage() {
     if (!currentCompanyId || !selectedRegister || !correctionTarget) return
     let replacementAmountMinor: number
     try {
-      replacementAmountMinor = parseCashBookAmount(correctionAmount, selectedRegister.currency)
+      replacementAmountMinor = reverseOnly ? 0 : parseCashBookAmount(correctionAmount, selectedRegister.currency)
     } catch {
       setError('write')
       return
     }
-    const signature = JSON.stringify({
+    const payload = {
       workspaceId: currentCompanyId, registerId: selectedRegister.id, originalEntryId: correctionTarget.id,
-      date: correctionDate, replacementKind: correctionKind, replacementAmountMinor,
-      replacementDescription: correctionDescription.trim(), receiptNumber: correctionReceiptNumber.trim() || null,
-      receiptReference: correctionReceiptReference.trim() || null,
-      reason: correctionReason.trim(),
-    })
+      date: correctionDate, reason: correctionReason.trim(),
+      ...(reverseOnly ? { reverseOnly: true } : {
+        replacementKind: correctionKind, replacementAmountMinor,
+        replacementDescription: correctionDescription.trim(), receiptNumber: correctionReceiptNumber.trim() || null,
+        receiptReference: correctionReceiptReference.trim() || null,
+      }),
+    }
+    const signature = JSON.stringify(payload)
     const scope = `correction:${currentCompanyId}:${selectedRegister.id}:${correctionTarget.id}`
     const saved = await mutate('/api/kassenbuch/corrections', {
-      workspaceId: currentCompanyId,
-      registerId: selectedRegister.id,
-      originalEntryId: correctionTarget.id,
-      date: correctionDate,
-      replacementAmountMinor,
-      replacementDescription: correctionDescription,
-      receiptNumber: correctionReceiptNumber || null,
-      receiptReference: correctionReceiptReference || null,
-      reason: correctionReason,
+      ...payload,
       idempotencyKey: getIdempotencyKey(scope, signature),
     }, scope)
     if (saved) {
@@ -1678,6 +1674,8 @@ export default function CashBookAddonPage() {
                 <td className="p-2">{row.entry.receiptReference ?? ''}</td>
                 <td className="p-2"><div className="flex flex-wrap gap-1">
                   {canOperate && (row.entry.kind === 'income' || row.entry.kind === 'expense') && !balance.rows.some((item) => item.entry.reversesEntryId === row.entry.id) && <Button type="button" variant="outline" size="sm" onClick={() => {
+                    setReverseOnly(false)
+                    setCorrectionReason('')
                     setCorrectionTarget(entries.find((entry) => entry.id === row.entry.id) ?? null)
                     setCorrectionKind(row.entry.kind === 'expense' ? 'expense' : 'income')
                     setCorrectionAmount(cashBookMinorToInput(Math.abs(row.signedAmountMinor), selectedRegister.currency))
@@ -1726,15 +1724,23 @@ export default function CashBookAddonPage() {
           </div>
           {correctionTarget && canPost && <form onSubmit={postCorrection} className="my-6 grid gap-3 border-y border-slate-200 py-5 sm:grid-cols-2 lg:grid-cols-4">
             <h2 className="text-base font-semibold sm:col-span-2 lg:col-span-4">{t('cashBook.correct')}: {t('cashBook.originalEntry')} {correctionTarget.entry_date}</h2>
-            <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={correctionKind} onChange={(event) => setCorrectionKind(event.target.value as 'income' | 'expense')}><option value="income">{t('cashBook.incomeKind')}</option><option value="expense">{t('cashBook.expenseKind')}</option></select></label>
+            {!invoiceLinks.has(correctionTarget.id) && !correctionTarget.transfer_id && (
+              <label className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
+                <input type="checkbox" checked={reverseOnly} onChange={event => setReverseOnly(event.target.checked)} />
+                {t('cashBook.reverseOnly')}
+              </label>
+            )}
             <label className={labelClass}>{t('kassenbuch.date')}<input className={inputClass} type="date" min={latestRequiredDate(correctionTarget.entry_date, selectedRegister.opening_date, nextDate(selectedRegister.closed_through_date))} value={correctionDate} onChange={(event) => setCorrectionDate(event.target.value)} required /></label>
-            <label className={labelClass}>{t('cashBook.amount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={correctionAmount} onChange={(event) => setCorrectionAmount(event.target.value)} required /></label>
             <label className={labelClass}>{t('cashBook.correctionReason')}<input className={inputClass} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} required maxLength={2000} /></label>
+            {!reverseOnly && <>
+            <label className={labelClass}>{t('cashBook.kind')}<select className={inputClass} value={correctionKind} onChange={(event) => setCorrectionKind(event.target.value as 'income' | 'expense')}><option value="income">{t('cashBook.incomeKind')}</option><option value="expense">{t('cashBook.expenseKind')}</option></select></label>
+            <label className={labelClass}>{t('cashBook.amount')} ({selectedRegister.currency})<input className={inputClass} inputMode="decimal" value={correctionAmount} onChange={(event) => setCorrectionAmount(event.target.value)} required /></label>
             <label className={`${labelClass} sm:col-span-2 lg:col-span-3`}>{t('cashBook.replacementDescription')}<input className={inputClass} value={correctionDescription} onChange={(event) => setCorrectionDescription(event.target.value)} required maxLength={2000} /></label>
             <label className={labelClass}>{t('cashBook.receiptNumber')}<input className={inputClass} value={correctionReceiptNumber} onChange={(event) => setCorrectionReceiptNumber(event.target.value)} maxLength={120} /></label>
             <label className={labelClass}>{t('cashBook.receiptReference')}<input className={inputClass} value={correctionReceiptReference} onChange={(event) => setCorrectionReceiptReference(event.target.value)} maxLength={500} /></label>
+            </>}
             {invalidCorrectionDate && <p className="text-sm text-rose-700 sm:col-span-2 lg:col-span-4" role="alert">{t(selectedRegister.closed_through_date && correctionDate <= selectedRegister.closed_through_date ? 'cashBook.periodClosed' : 'cashBook.invalidDate')}</p>}
-            <Button type="submit" disabled={pending || invalidCorrectionDate}>{t('cashBook.saveCorrection')}</Button>
+            <Button type="submit" disabled={pending || invalidCorrectionDate}>{t(reverseOnly ? 'cashBook.reverseOnly' : 'cashBook.saveCorrection')}</Button>
             <Button type="button" variant="outline" onClick={() => setCorrectionTarget(null)}>{t('common.cancel')}</Button>
           </form>}
           {printAnnualSummary

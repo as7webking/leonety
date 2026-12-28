@@ -1,5 +1,6 @@
 export const cashBookWorkflowDictionaries = {
   en: {
+    'cashBook.reverseOnly': 'Reverse without replacement',
     'cashBook.description': 'Separate physical cash ledger. Entries do not change Income, Expenses or Dashboard totals.',
     'cashBook.firstSetupTitle': 'Set up your first cash register', 'cashBook.firstSetupDescription': 'Keep this ledger for actual physical cash only. It does not create Income or Expense records or change Dashboard totals.', 'cashBook.firstSetupAction': 'Create first register',
     'cashBook.openingSetupTitle': 'Confirm the actual opening balance', 'cashBook.openingSetupDescription': 'Enter the real opening date and cash amount. Nothing is posted until you confirm and save. If you leave now, this register will remain ready for setup when you return.', 'cashBook.setupReceiptNumberNote': 'Receipt numbers are entered manually; automatic numbering preferences are not configured.', 'cashBook.setupComplete': 'Register setup is complete. The cash ledger is ready.',
@@ -57,6 +58,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.adjustmentReason': 'Adjustment reason', 'cashBook.adjustmentPosted': 'Adjustment posted', 'cashBook.linkedEntry': 'Linked ledger entry',
   },
   de: {
+    'cashBook.reverseOnly': 'Ohne Ersatzbuchung stornieren',
     'cashBook.description': 'Separates Kassenbestand von Einnahmen und Ausgaben. Diese Buchungen ändern keine Finanzsummen.',
     'cashBook.firstSetupTitle': 'Richten Sie Ihre erste Kasse ein', 'cashBook.firstSetupDescription': 'Dieses Kassenbuch erfasst ausschließlich tatsächliche Bargeldbestände. Es erstellt keine Einnahmen- oder Ausgabenbuchungen und ändert keine Dashboard-Summen.', 'cashBook.firstSetupAction': 'Erste Kasse anlegen',
     'cashBook.openingSetupTitle': 'Tatsächlichen Anfangsbestand bestätigen', 'cashBook.openingSetupDescription': 'Geben Sie das tatsächliche Eröffnungsdatum und den Bargeldbestand ein. Erst nach Ihrer Bestätigung und dem Speichern wird gebucht. Wenn Sie die Seite verlassen, können Sie die Einrichtung später fortsetzen.', 'cashBook.setupReceiptNumberNote': 'Belegnummern werden manuell eingetragen; eine automatische Nummerierung ist nicht eingerichtet.', 'cashBook.setupComplete': 'Die Kasseneinrichtung ist abgeschlossen. Das Kassenbuch ist bereit.',
@@ -114,6 +116,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.adjustmentReason': 'Grund der Korrektur', 'cashBook.adjustmentPosted': 'Korrektur gebucht', 'cashBook.linkedEntry': 'Verknüpfte Kassenbuchung',
   },
   ru: {
+    'cashBook.reverseOnly': 'Сторнировать без замены',
     'cashBook.description': 'Отдельный учет наличных. Записи не меняют доходы, расходы и итоги панели.',
     'cashBook.firstSetupTitle': 'Настройте первую кассу', 'cashBook.firstSetupDescription': 'Этот реестр предназначен только для фактической наличности. Он не создает записи доходов или расходов и не влияет на итоги панели.', 'cashBook.firstSetupAction': 'Создать первую кассу',
     'cashBook.openingSetupTitle': 'Подтвердите фактический начальный остаток', 'cashBook.openingSetupDescription': 'Укажите реальную дату и сумму наличных на начало. Запись появится только после подтверждения и сохранения. Если вы уйдете со страницы, настройку можно будет продолжить позже.', 'cashBook.setupReceiptNumberNote': 'Номера чеков вводятся вручную; автоматическая нумерация не настроена.', 'cashBook.setupComplete': 'Настройка кассы завершена. Кассовая книга готова.',
@@ -171,6 +174,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.adjustmentReason': 'Причина корректировки', 'cashBook.adjustmentPosted': 'Корректировка проведена', 'cashBook.linkedEntry': 'Связанная запись книги',
   },
   tr: {
+    'cashBook.reverseOnly': 'Yeni kayıt oluşturmadan iptal et',
     'cashBook.description': 'Ayrı fiziksel nakit defteri. Kayıtlar gelir, gider veya pano toplamlarını değiştirmez.',
     'cashBook.firstSetupTitle': 'İlk kasanızı kurun', 'cashBook.firstSetupDescription': 'Bu defter yalnızca gerçek fiziksel nakdi izler. Gelir/gider kaydı oluşturmaz ve pano toplamlarını değiştirmez.', 'cashBook.firstSetupAction': 'İlk kasayı oluştur',
     'cashBook.openingSetupTitle': 'Gerçek açılış bakiyesini onaylayın', 'cashBook.openingSetupDescription': 'Gerçek açılış tarihini ve nakit tutarını girin. Onaylayıp kaydetmeden hiçbir kayıt oluşturulmaz. Şimdi ayrılırsanız kuruluma daha sonra devam edebilirsiniz.', 'cashBook.setupReceiptNumberNote': 'Fiş numaraları elle girilir; otomatik numaralandırma ayarı bulunmuyor.', 'cashBook.setupComplete': 'Kasa kurulumu tamamlandı. Kasa defteri kullanıma hazır.',
@@ -228,6 +232,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.adjustmentReason': 'Düzeltme nedeni', 'cashBook.adjustmentPosted': 'Düzeltme kaydedildi', 'cashBook.linkedEntry': 'Bağlı defter kaydı',
   },
   uk: {
+    'cashBook.reverseOnly': 'Сторнувати без заміни',
     'cashBook.description': 'Окремий облік готівки. Записи не змінюють доходи, витрати чи підсумки панелі.',
     'cashBook.firstSetupTitle': 'Налаштуйте першу касу', 'cashBook.firstSetupDescription': 'Цей реєстр призначений лише для фактичної готівки. Він не створює записи доходів чи витрат і не змінює підсумки панелі.', 'cashBook.firstSetupAction': 'Створити першу касу',
     'cashBook.openingSetupTitle': 'Підтвердьте фактичний початковий залишок', 'cashBook.openingSetupDescription': 'Укажіть справжню дату й суму готівки на початок. Запис буде створено лише після підтвердження та збереження. Якщо ви підете зі сторінки, налаштування можна буде продовжити пізніше.', 'cashBook.setupReceiptNumberNote': 'Номери чеків вводяться вручну; автоматичну нумерацію не налаштовано.', 'cashBook.setupComplete': 'Налаштування каси завершено. Касова книга готова до роботи.',
@@ -285,6 +290,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.adjustmentReason': 'Причина коригування', 'cashBook.adjustmentPosted': 'Коригування проведено', 'cashBook.linkedEntry': 'Пов’язаний запис книги',
   },
   pl: {
+    'cashBook.reverseOnly': 'Stornuj bez wpisu zastępczego',
     'cashBook.description': 'Oddzielna ewidencja gotówki. Wpisy nie zmieniają przychodów, wydatków ani sum pulpitu.',
     'cashBook.firstSetupTitle': 'Skonfiguruj pierwszą kasę', 'cashBook.firstSetupDescription': 'Ta ewidencja służy wyłącznie do zapisu rzeczywistej gotówki. Nie tworzy przychodów ani wydatków i nie zmienia sum pulpitu.', 'cashBook.firstSetupAction': 'Utwórz pierwszą kasę',
     'cashBook.openingSetupTitle': 'Potwierdź rzeczywiste saldo początkowe', 'cashBook.openingSetupDescription': 'Podaj rzeczywistą datę otwarcia i stan gotówki. Wpis zostanie utworzony dopiero po potwierdzeniu i zapisaniu. Możesz wrócić do konfiguracji później.', 'cashBook.setupReceiptNumberNote': 'Numery dokumentów są wpisywane ręcznie; automatyczna numeracja nie jest skonfigurowana.', 'cashBook.setupComplete': 'Konfiguracja kasy zakończona. Księga gotówkowa jest gotowa.',
@@ -342,6 +348,7 @@ export const cashBookWorkflowDictionaries = {
     'cashBook.adjustmentReason': 'Przyczyna korekty', 'cashBook.adjustmentPosted': 'Korekta zaksięgowana', 'cashBook.linkedEntry': 'Powiązany wpis księgi',
   },
   fr: {
+    'cashBook.reverseOnly': 'Contrepasser sans remplacement',
     'cashBook.description': 'Registre séparé des espèces. Les écritures ne modifient pas les revenus, dépenses ni totaux du tableau de bord.',
     'cashBook.firstSetupTitle': 'Configurez votre première caisse', 'cashBook.firstSetupDescription': 'Ce registre suit uniquement les espèces physiques réelles. Il ne crée pas d’écritures de revenus ou de dépenses et ne modifie pas les totaux du tableau de bord.', 'cashBook.firstSetupAction': 'Créer la première caisse',
     'cashBook.openingSetupTitle': 'Confirmez le solde initial réel', 'cashBook.openingSetupDescription': 'Saisissez la date réelle d’ouverture et le montant d’espèces. Aucune écriture n’est créée avant confirmation et enregistrement. Vous pourrez reprendre cette configuration plus tard.', 'cashBook.setupReceiptNumberNote': 'Les numéros de justificatif sont saisis manuellement ; aucune numérotation automatique n’est configurée.', 'cashBook.setupComplete': 'La configuration de la caisse est terminée. Le livre de caisse est prêt.',
