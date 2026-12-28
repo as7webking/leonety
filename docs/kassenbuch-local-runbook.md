@@ -1,4 +1,4 @@
-# Kassenbuch DE Local/Stage Runbook
+# Buchhaltung DE Local/Stage Runbook
 
 ## Current Runtime State
 
@@ -67,7 +67,7 @@ Start the app:
 npm run dev
 ```
 
-Open `http://localhost:3000/login`. Sign in with the synthetic owner, choose one of that owner's workspaces, open Addons & Extensions, and explicitly activate Kassenbuch DE. The activation is persisted per workspace. The Kassenbuch link should appear in the addon sidebar group; open `/kassenbuch`, create a named register with its currency and optional description, then explicitly record the actual opening date and amount with confirmation before posting cash movements. Balances are calculated independently per register and currency. Reload and verify persisted entries. Switch to the second workspace and verify its activation and ledger remain independent. Archive a register; its history remains readable/printable while posting is rejected. Reactivate to restore it.
+Open `http://localhost:3000/login`. Sign in with the synthetic owner, choose one of that owner's workspaces, open Addons & Extensions, and explicitly activate Buchhaltung DE. The activation is persisted per workspace. The Kassenbuch link should appear in the addon sidebar group; open `/kassenbuch`, create a named register with its currency and optional description, then explicitly record the actual opening date and amount with confirmation before posting cash movements. Balances are calculated independently per register and currency. Reload and verify persisted entries. Switch to the second workspace and verify its activation and ledger remain independent. Archive a register; its history remains readable/printable while posting is rejected. Reactivate to restore it.
 
 ## API/Route Authorization Checks
 

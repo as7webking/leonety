@@ -1,4 +1,4 @@
-# Kassenbuch DE production release package
+# Buchhaltung DE production release package
 
 This package is preparation only. It does not apply SQL, change production availability, or activate a workspace.
 

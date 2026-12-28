@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { addonFoundationDictionaries } from '@/lib/addon-foundation-i18n'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
@@ -39,6 +40,7 @@ function CashRows({ workspaceId, invoiceId, number, locale }: Props) {
   const [selected, setSelected] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const addonName = addonFoundationDictionaries[locale]['addons.kassenbuchDe.title']
   const [choose, post, confirm, error, empty] = labels[locale]
 
   useEffect(() => {
@@ -76,7 +78,7 @@ function CashRows({ workspaceId, invoiceId, number, locale }: Props) {
 
   if (!rows.length && !failed) return null
   return <section className="mb-4 space-y-2 border-b pb-3 text-sm">
-    <strong>Kassenbuch DE</strong>
+    <strong>{addonName}</strong>
     {rows.map(row => {
       const choices = registers.filter(r => r.active && r.currency === row.currency)
       const register = choices.find(r => r.id === selected[row.id])
@@ -85,7 +87,7 @@ function CashRows({ workspaceId, invoiceId, number, locale }: Props) {
         <span>{summary}</span>
         {row.link ? <Link className="underline" href={'/kassenbuch?' + new URLSearchParams({
           registerId: row.link.register_id, entryId: row.link.entry_id, date: row.paid_at,
-        })}>{registers.find(r => r.id === row.link?.register_id)?.name ?? 'Kassenbuch DE'} ↗</Link>
+        })}>{registers.find(r => r.id === row.link?.register_id)?.name ?? addonName} ↗</Link>
           : choices.length ? <>
             <select className="max-w-full rounded-md border p-2" aria-label={choose + ': ' + summary}
               value={selected[row.id] ?? ''} disabled={busy}

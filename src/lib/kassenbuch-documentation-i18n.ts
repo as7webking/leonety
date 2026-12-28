@@ -1,7 +1,7 @@
 export const kassenbuchDocumentationDictionaries = {
   en: {
     'kassenbuch.docs.availabilityTitle': 'Production availability',
-    'kassenbuch.docs.availabilityBody': 'Kassenbuch DE is not released for production yet. This page describes implemented repository functionality; database deployment, production authorization checks and explicit release approval are still required.',
+    'kassenbuch.docs.availabilityBody': 'Buchhaltung DE is not released for production yet. This page describes implemented repository functionality; database deployment, production authorization checks and explicit release approval are still required.',
     'kassenbuch.docs.workflowTitle': 'Getting started',
     'kassenbuch.docs.workflowBody': 'When released for your environment, an authorized workspace owner activates the addon in Addons & Extensions. Create a register with its own currency and explicitly confirm its opening balance. Post cash movements to that register, then use its history, reconciliation and period reports. Entries remain separate from Income, Expenses, Transactions and Dashboard totals.',
     'kassenbuch.docs.scopeNote': 'This documentation is operational guidance, not tax or legal advice. Leonety does not claim GoBD certification.',
@@ -9,7 +9,7 @@ export const kassenbuchDocumentationDictionaries = {
   },
   de: {
     'kassenbuch.docs.availabilityTitle': 'Produktionsverfügbarkeit',
-    'kassenbuch.docs.availabilityBody': 'Kassenbuch DE ist noch nicht für die Produktion freigegeben. Diese Seite beschreibt implementierte Funktionen im Repository; Datenbankbereitstellung, Produktionsprüfungen der Autorisierung und ausdrückliche Release-Freigabe stehen noch aus.',
+    'kassenbuch.docs.availabilityBody': 'Buchhaltung DE ist noch nicht für die Produktion freigegeben. Diese Seite beschreibt implementierte Funktionen im Repository; Datenbankbereitstellung, Produktionsprüfungen der Autorisierung und ausdrückliche Release-Freigabe stehen noch aus.',
     'kassenbuch.docs.workflowTitle': 'Erste Schritte',
     'kassenbuch.docs.workflowBody': 'Nach der Freigabe für die jeweilige Umgebung aktiviert ein berechtigter Arbeitsbereichsinhaber das Addon unter Addons & Erweiterungen. Erstelle eine Kasse mit eigener Währung und bestätige den Anfangsbestand ausdrücklich. Buche Bargeldbewegungen in dieser Kasse und nutze anschließend Verlauf, Kassensturz und Periodenberichte. Die Einträge bleiben von Einnahmen, Ausgaben, Transaktionen und Dashboard-Summen getrennt.',
     'kassenbuch.docs.scopeNote': 'Diese Dokumentation ist eine Bedienungshilfe und keine Steuer- oder Rechtsberatung. Leonety behauptet keine GoBD-Zertifizierung.',
@@ -17,7 +17,7 @@ export const kassenbuchDocumentationDictionaries = {
   },
   ru: {
     'kassenbuch.docs.availabilityTitle': 'Доступность в production',
-    'kassenbuch.docs.availabilityBody': 'Кассовая книга DE ещё не выпущена для production. Здесь описаны реализованные функции репозитория; развёртывание БД, проверки авторизации в production и явное разрешение релиза ещё необходимы.',
+    'kassenbuch.docs.availabilityBody': 'Расширение Buchhaltung DE ещё не выпущено для production. Здесь описаны реализованные функции репозитория; развёртывание БД, проверки авторизации в production и явное разрешение релиза ещё необходимы.',
     'kassenbuch.docs.workflowTitle': 'Начало работы',
     'kassenbuch.docs.workflowBody': 'После выпуска для среды уполномоченный владелец рабочего пространства активирует модуль в разделе «Дополнения и расширения». Создайте кассу с отдельной валютой и явно подтвердите начальный остаток. Проводите движения наличных по этой кассе, затем используйте историю, сверку и отчёты за период. Записи не смешиваются с доходами, расходами, транзакциями и итогами панели.',
     'kassenbuch.docs.scopeNote': 'Это руководство по работе, а не налоговая или юридическая консультация. Leonety не заявляет сертификацию GoBD.',
@@ -25,7 +25,7 @@ export const kassenbuchDocumentationDictionaries = {
   },
   tr: {
     'kassenbuch.docs.availabilityTitle': 'Üretim kullanılabilirliği',
-    'kassenbuch.docs.availabilityBody': 'Kassenbuch DE henüz üretim için yayımlanmadı. Bu sayfa depodaki uygulanmış işlevleri açıklar; veritabanı dağıtımı, üretim yetkilendirme kontrolleri ve açık sürüm onayı hâlâ gereklidir.',
+    'kassenbuch.docs.availabilityBody': 'Buchhaltung DE henüz üretim için yayımlanmadı. Bu sayfa depodaki uygulanmış işlevleri açıklar; veritabanı dağıtımı, üretim yetkilendirme kontrolleri ve açık sürüm onayı hâlâ gereklidir.',
     'kassenbuch.docs.workflowTitle': 'Başlarken',
     'kassenbuch.docs.workflowBody': 'Ortamınızda yayımlandığında, yetkili çalışma alanı sahibi eklentiyi Eklentiler ve Uzantılar bölümünden etkinleştirir. Kendi para birimine sahip bir kasa oluşturun ve açılış bakiyesini açıkça onaylayın. Nakit hareketlerini bu kasaya kaydedin; ardından geçmişi, sayımı ve dönem raporlarını kullanın. Kayıtlar Gelir, Gider, İşlemler ve Panel toplamlarından ayrı kalır.',
     'kassenbuch.docs.scopeNote': 'Bu belge kullanım rehberidir; vergi veya hukuk danışmanlığı değildir. Leonety GoBD sertifikası iddiasında bulunmaz.',
@@ -33,7 +33,7 @@ export const kassenbuchDocumentationDictionaries = {
   },
   uk: {
     'kassenbuch.docs.availabilityTitle': 'Доступність у production',
-    'kassenbuch.docs.availabilityBody': 'Касова книга DE ще не випущена для production. Тут описано реалізовані функції репозиторію; розгортання БД, production-перевірки авторизації та явне схвалення релізу ще потрібні.',
+    'kassenbuch.docs.availabilityBody': 'Розширення Buchhaltung DE ще не випущено для production. Тут описано реалізовані функції репозиторію; розгортання БД, production-перевірки авторизації та явне схвалення релізу ще потрібні.',
     'kassenbuch.docs.workflowTitle': 'Початок роботи',
     'kassenbuch.docs.workflowBody': 'Після випуску для середовища уповноважений власник робочого простору активує додаток у розділі «Додатки та розширення». Створіть касу з окремою валютою та явно підтвердьте початковий залишок. Проводьте рух готівки в цій касі, а потім використовуйте історію, звірку й звіти за період. Записи залишаються окремими від доходів, витрат, транзакцій та підсумків панелі.',
     'kassenbuch.docs.scopeNote': 'Ця документація є інструкцією з використання, а не податковою чи юридичною консультацією. Leonety не заявляє сертифікацію GoBD.',
@@ -41,7 +41,7 @@ export const kassenbuchDocumentationDictionaries = {
   },
   pl: {
     'kassenbuch.docs.availabilityTitle': 'Dostępność produkcyjna',
-    'kassenbuch.docs.availabilityBody': 'Kassenbuch DE nie jest jeszcze udostępniony w produkcji. Ta strona opisuje funkcje zaimplementowane w repozytorium; wdrożenie bazy, produkcyjne kontrole autoryzacji i wyraźna zgoda na wydanie są nadal wymagane.',
+    'kassenbuch.docs.availabilityBody': 'Dodatek Buchhaltung DE nie jest jeszcze udostępniony w produkcji. Ta strona opisuje funkcje zaimplementowane w repozytorium; wdrożenie bazy, produkcyjne kontrole autoryzacji i wyraźna zgoda na wydanie są nadal wymagane.',
     'kassenbuch.docs.workflowTitle': 'Pierwsze kroki',
     'kassenbuch.docs.workflowBody': 'Po udostępnieniu w danym środowisku uprawniony właściciel obszaru roboczego aktywuje dodatek w sekcji Dodatki i rozszerzenia. Utwórz kasę z własną walutą i jawnie potwierdź saldo początkowe. Rejestruj ruchy gotówki w tej kasie, a następnie korzystaj z historii, uzgodnienia i raportów okresowych. Zapisy pozostają oddzielone od Przychodów, Wydatków, Transakcji i sum Dashboardu.',
     'kassenbuch.docs.scopeNote': 'To instrukcja obsługi, a nie porada podatkowa ani prawna. Leonety nie deklaruje certyfikacji GoBD.',
@@ -49,7 +49,7 @@ export const kassenbuchDocumentationDictionaries = {
   },
   fr: {
     'kassenbuch.docs.availabilityTitle': 'Disponibilité en production',
-    'kassenbuch.docs.availabilityBody': 'Kassenbuch DE n’est pas encore publié en production. Cette page décrit les fonctions implémentées dans le dépôt ; le déploiement de la base, les contrôles d’autorisation en production et une approbation explicite de mise en service restent nécessaires.',
+    'kassenbuch.docs.availabilityBody': 'Buchhaltung DE n’est pas encore publié en production. Cette page décrit les fonctions implémentées dans le dépôt ; le déploiement de la base, les contrôles d’autorisation en production et une approbation explicite de mise en service restent nécessaires.',
     'kassenbuch.docs.workflowTitle': 'Bien démarrer',
     'kassenbuch.docs.workflowBody': 'Une fois publié dans votre environnement, un propriétaire autorisé active le module dans Extensions. Créez une caisse avec sa propre devise et confirmez explicitement le solde initial. Enregistrez les mouvements d’espèces dans cette caisse, puis consultez son historique, son rapprochement et ses rapports de période. Les écritures restent séparées des revenus, dépenses, transactions et totaux du tableau de bord.',
     'kassenbuch.docs.scopeNote': 'Cette documentation est un guide d’utilisation, pas un conseil fiscal ou juridique. Leonety ne revendique aucune certification GoBD.',
