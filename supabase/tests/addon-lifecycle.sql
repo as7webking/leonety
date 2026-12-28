@@ -46,8 +46,16 @@ begin
       perform public.cash_book_correct_entry_v2(b,reg,entry,current_date,'expense',100,'Corrected',null,null,'Correction','reverse');
       select jsonb_agg(to_jsonb(e) order by id) into history from public.cash_book_entries e where register_id=reg;
       assert jsonb_array_length(history)=4;
+      begin
+        perform public.cash_book_reverse_entry_v1(b,reg,entry,current_date,'Duplicate','another-key');
+        raise exception 'Second reversal succeeded';
+      exception when unique_violation then null; end;
       select to_jsonb(r) into strict register_state from public.cash_book_registers r where id=reg;
     elsif not transition then
+      begin
+        perform public.cash_book_reverse_entry_v1(b,reg,entry,current_date,'Disabled','disabled');
+        raise exception 'Disabled reversal succeeded';
+      exception when insufficient_privilege then null; end;
       begin
         perform public.cash_book_post_entry_v2(b,reg,'income',current_date,1,'Disabled',null,null,'disabled',false);
         raise exception 'Disabled posting succeeded';
@@ -69,6 +77,10 @@ begin
     and first_activated_at=first_time and last_deactivated_at between first_time and last_activated_at);
   assert not has_table_privilege('authenticated','public.workspace_addon_events','INSERT,UPDATE,DELETE');
   perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+  begin
+    perform public.cash_book_reverse_entry_v1(b,reg,entry,current_date,'Unauthorized','foreign');
+    raise exception 'Unauthorized reversal succeeded';
+  exception when insufficient_privilege then null; end;
   assert not exists(select from public.workspace_addon_events where company_id=b);
   assert not exists(select from public.cash_book_entries where register_id=reg);
 end;
