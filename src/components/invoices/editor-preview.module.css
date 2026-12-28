@@ -1,0 +1,25 @@
+.document {
+  background: white;
+  padding: 1.25rem;
+  overflow-wrap: anywhere;
+  color: #172033;
+  container-type: inline-size;
+}
+.document article { display: grid; gap: 1rem; }
+.document :global(.invoice-print-header) { display: flex; justify-content: space-between; gap: 1rem; }
+.document aside { text-align: right; }
+.document :global(.invoice-print-meta) { display: grid; gap: .25rem; }
+.document table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+.document th:first-child { width: 30%; }
+.document th { background: #f1f5f9; }
+.document :is(td, th) { padding: .375rem; border-color: #e2e8f0; }
+.document footer { border-top: 1px solid #e2e8f0; padding-top: .75rem; font-size: .8125rem; }
+.document dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; }
+@container (width < 560px) {
+  .document article { zoom: .78; }
+}
+@container (width < 390px) {
+  .document :global(.invoice-print-header) { display: grid; }
+  .document aside { text-align: left; }
+  .document :is(td, th) { font-size: .875rem; padding: .2rem; }
+}

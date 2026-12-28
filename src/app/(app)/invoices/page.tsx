@@ -8,7 +8,8 @@ import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { InvoiceCashPayments } from '@/components/invoice-cash-payments'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { EditorPreview, PreviewSheet, editorLabels } from '@/components/invoices/editor-preview'
 import { AppSelect } from '@/components/app-select'
 import { StandardInvoiceRenderer } from '@/components/invoices/standard-invoice-renderer'
 import { useCompany } from '@/contexts/company-context'
@@ -443,9 +444,9 @@ function getVatOptions(countryCode: TaxCountryCode, t: (key: string) => string) 
   const reducedRate = getTaxRate(countryCode, 'reduced')
 
   return [
-    { value: String(standardRate), label: `${t('invoices.standardVat')} (${standardRate}%)` },
-    { value: String(reducedRate), label: `${t('invoices.reducedVat')} (${reducedRate}%)` },
-    { value: '0', label: `${t('invoices.noVat')} (0%)` },
+    { value: String(standardRate), label: `${standardRate}% · ${t('invoices.standardVat')}` },
+    { value: String(reducedRate), label: `${reducedRate}% · ${t('invoices.reducedVat')}` },
+    { value: '0', label: `0% · ${t('invoices.noVat')}` },
   ]
 }
 
@@ -508,6 +509,10 @@ function WorkspaceInvoices() {
   const [loading, setLoading] = useState(true)
   const [loadedInvoiceWorkspace, setLoadedInvoiceWorkspace] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const editorHeading = useRef<HTMLHeadingElement>(null)
+  const editorError = useRef<HTMLParagraphElement>(null)
+  const submitting = useRef(false)
+  const [previewLabel, draftLabel, issueLabel, discardLabel] = editorLabels[locale]
   const [editingInvoice, setEditingInvoice] = useState<InvoiceRecord | null>(null)
   const addons = useWorkspaceAddons()
   const cashInactive = addons.workspaceId === currentCompany?.id && !addons.loading && !addons.error
@@ -562,7 +567,7 @@ function WorkspaceInvoices() {
     issue_date: today(),
     due_date: '',
     currency: 'USD',
-    status: 'sent',
+    status: 'draft',
     notes: '',
     payment_terms: '',
     tax_country: 'DE',
@@ -836,7 +841,7 @@ function WorkspaceInvoices() {
       issue_date: today(),
       due_date: '',
       currency: normalizeCurrencyCode(currentCompany?.currency ?? 'USD'),
-      status: 'sent',
+      status: 'draft',
       notes: '',
       payment_terms: '',
       tax_country: 'DE',
@@ -1001,7 +1006,7 @@ function WorkspaceInvoices() {
       issue_date: today(),
       due_date: '',
       currency: normalizeCurrencyCode(currentCompany?.currency ?? 'USD'),
-      status: 'sent',
+      status: 'draft',
       notes: '',
       payment_terms: companyLegalDetails?.payment_terms ?? '',
       tax_country: 'DE',
@@ -1082,7 +1087,30 @@ function WorkspaceInvoices() {
     }
   }
 
+  const editorValues = showForm ? JSON.stringify([formData, overrides, quickClient]) : ''
+  const initialValues = useRef<string | null>(null)
+  useEffect(() => {
+    if (!showForm) {
+      initialValues.current = null
+      return
+    }
+    if (initialValues.current === null) {
+      initialValues.current = editorValues
+      editorHeading.current?.focus()
+      editorHeading.current?.scrollIntoView({ block: 'start' })
+    }
+    if (!editingInvoice || editorValues === initialValues.current) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [showForm, editingInvoice, editorValues])
+
+  useEffect(() => {
+    if (errorMessage && showForm) editorError.current?.focus()
+  }, [errorMessage, showForm])
+
   const closeInvoiceForm = async () => {
+    if (saving || (editingInvoice && initialValues.current !== editorValues && !window.confirm(discardLabel))) return
     if (showForm && invoiceLocalDraftId && !editingInvoice) {
       try {
         await saveCurrentInvoiceLocally()
@@ -1312,7 +1340,7 @@ function WorkspaceInvoices() {
         issue_date: today(),
         due_date: '',
         currency,
-        status: 'sent',
+        status: 'draft',
         notes: [
           contract.reference ? `${t('contracts.reference')}: ${contract.reference}` : '',
           paymentSchedule ? `${t('contracts.field.paymentSchedule')}: ${paymentSchedule}` : '',
@@ -1428,7 +1456,7 @@ function WorkspaceInvoices() {
     finally { setRefreshing(false) }
   }
 
-  const validateInvoice = () => {
+  const validateInvoice = (formData: InvoiceFormState) => {
     if (isFinalizedInvoice) {
       if (formData.status !== 'paid' || editingInvoice?.status === 'paid') return ''
       const paidCents = toCents(formData.amount_paid || invoiceTotalForPayment)
@@ -1522,9 +1550,56 @@ function WorkspaceInvoices() {
     return true
   }
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const editorModel = (formData: InvoiceFormState, totals: ReturnType<typeof calculateItems>, snapshotClient: ClientOption | null) =>
+    createInvoiceDocumentModel({
+      id: editingInvoice?.id ?? 'new-invoice',
+      invoice_number: formData.invoice_number.trim(),
+      status: formData.status,
+      issue_date: formData.issue_date,
+      due_date: formData.due_date || null,
+      currency: normalizeCurrencyCode(formData.currency),
+      notes: formData.notes.trim() || null,
+      payment_terms: formData.payment_terms.trim() || null,
+      subtotal: totals.subtotal,
+      tax_amount: totals.taxAmount,
+      total: totals.total,
+      invoice_items: totals.items,
+      clients: snapshotClient,
+    }, {
+      seller: presentSeller(parties.sender),
+      issuerProfile: issuerProfile?.userId === userId ? { name: issuerProfile.name, email: issuerProfile.email } : null,
+      showIssuer: includeIssuerDetails,
+      buyerAddressLines: getClientAddressLines(snapshotClient, locale),
+      buyerVisibleFields: buyerPrintPresentation,
+      paymentTerms: formData.payment_terms.trim() || null,
+      payment: {
+        method: formData.payment_method,
+        amountPaid: Number(formData.amount_paid || invoiceTotalForPayment),
+        splitPayment: formData.split_payment,
+        allocations: formData.payments.map((payment) => ({
+          method: payment.method,
+          amount: Number(payment.amount || 0),
+          reference: payment.reference?.trim() || null,
+        })),
+        groupAllocations: false,
+        repeatBankDetails: true,
+      },
+    })
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (saving) return
+    if (saving || submitting.current) return
+    const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value')
+    const status = canChooseIssue && (intent === 'draft' || intent === 'sent') ? intent : formData.status
+    submitting.current = true
+    try {
+      await saveInvoice({ ...formData, status })
+    } finally {
+      submitting.current = false
+    }
+  }
+
+  const saveInvoice = async (formData: InvoiceFormState) => {
     setMessage('')
     setErrorMessage('')
 
@@ -1552,7 +1627,7 @@ function WorkspaceInvoices() {
       setErrorMessage(t('workspaceLegal.loadFailed'))
       return
     }
-    const validationError = validateInvoice()
+    const validationError = validateInvoice(formData)
     if (validationError) {
       setErrorMessage(validationError)
       return
@@ -1688,40 +1763,7 @@ function WorkspaceInvoices() {
       && !editingInvoice?.document_snapshot
       && (!editingInvoice || editingInvoice.status === 'draft')
     if (captureDocumentSnapshot || revising) {
-      const snapshotModel = createInvoiceDocumentModel({
-        id: editingInvoice?.id ?? 'new-invoice',
-        invoice_number: formData.invoice_number.trim(),
-        status: formData.status,
-        issue_date: formData.issue_date,
-        due_date: formData.due_date || null,
-        currency: normalizeCurrencyCode(formData.currency),
-        notes: formData.notes.trim() || null,
-        payment_terms: formData.payment_terms.trim() || null,
-        subtotal: totals.subtotal,
-        tax_amount: totals.taxAmount,
-        total: totals.total,
-        invoice_items: totals.items,
-        clients: snapshotClient,
-      }, {
-        seller: presentSeller(parties.sender),
-        issuerProfile: issuerProfile?.userId === userId ? { name: issuerProfile.name, email: issuerProfile.email } : null,
-        showIssuer: includeIssuerDetails,
-        buyerAddressLines: getClientAddressLines(snapshotClient, locale),
-        buyerVisibleFields: buyerPrintPresentation,
-        paymentTerms: formData.payment_terms.trim() || null,
-        payment: {
-          method: formData.payment_method,
-          amountPaid: Number(formData.amount_paid || invoiceTotalForPayment),
-          splitPayment: formData.split_payment,
-          allocations: formData.payments.map((payment) => ({
-            method: payment.method,
-            amount: Number(payment.amount || 0),
-            reference: payment.reference?.trim() || null,
-          })),
-          groupAllocations: false,
-          repeatBankDetails: true,
-        },
-      })
+      const snapshotModel = editorModel(formData, totals, snapshotClient)
       invoicePayload.document_snapshot = createInvoiceDocumentSnapshot(snapshotModel, new Date().toISOString())
     }
 
@@ -2213,6 +2255,19 @@ function WorkspaceInvoices() {
       </PageContainer>
     )
   }
+  const previewBuyer = formData.client_id ? parties.buyer : quickClient.name.trim()
+    ? { ...invoiceParties(null, null).buyer, name: quickClient.name.trim(), phone: quickClient.phone.trim() }
+    : null
+  const canChooseIssue = !isFinalizedInvoice && !revising
+    && (formData.status === 'draft' || formData.status === 'sent')
+  const preview = showForm && formData.issue_date ? (
+    <StandardInvoiceRenderer
+      model={isFinalizedInvoice && editingInvoice
+        ? buildInvoiceDocument(editingInvoice, true)
+        : editorModel(canChooseIssue ? { ...formData, status: 'draft' } : formData, calculated, previewBuyer)}
+      intlLocale={intlLocale} t={t} currencySymbolPosition={currencySymbolPosition} printTemplate={printTemplate} />
+  ) : <p>{t('invoices.validation.issueDateRequired')}</p>
+  const saveDisabled = saving || refreshing || !companyLegalLoaded || !companyBrandingLoaded
 
   return (
     <PageContainer>
@@ -2229,10 +2284,11 @@ function WorkspaceInvoices() {
           <div className="invoice-print-page-number" aria-hidden="true">{t('kassenbuch.page')} </div>
         </div>
       )}
+      <div hidden={showForm}>
       <PageHeader title={t('invoices.title')} description={`${t('invoices.description')} · ${currentCompany.name}`}>
-        <Button disabled={refreshing} onClick={() => showForm ? void closeInvoiceForm() : openCreateForm(filteredClient?.id ?? '')}>
+        <Button disabled={refreshing} onClick={() => openCreateForm(filteredClient?.id ?? '')}>
           <FileText className="h-4 w-4" />
-          {showForm ? t('common.cancel') : t('invoices.add')}
+          {t('invoices.add')}
         </Button>
       </PageHeader>
 
@@ -2285,12 +2341,9 @@ function WorkspaceInvoices() {
         </section>
       )}
 
+      </div>
       {showForm && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>{editingInvoice ? t('invoices.edit') : t('invoices.add')}</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div className="min-w-0 pb-16">
             {isFinalizedInvoice && (
               <p className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900" role="status">
                 {t(isExistingPaidInvoice ? 'invoices.paidInvoiceReadOnly' : 'invoices.issuedContentReadOnly')}
@@ -2307,8 +2360,29 @@ function WorkspaceInvoices() {
               <InvoiceCashPayments workspaceId={editingInvoice.company_id} invoiceId={editingInvoice.id}
                 number={editingInvoice.invoice_number} locale={locale} />
             )}
-            <form onSubmit={handleSubmit} inert={refreshing} className="space-y-5">
-              <div className="grid gap-4 md:grid-cols-3">
+          <form onSubmit={handleSubmit} inert={refreshing} aria-busy={saving}
+            className="min-w-0 text-sm [&_input]:min-w-0 [&_label]:min-w-0 [&_input]:scroll-mt-52 [&_textarea]:scroll-mt-52">
+            <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 mb-4 flex flex-wrap items-center justify-between gap-2 border-b bg-white py-2 xl:top-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 tabIndex={-1} ref={editorHeading} className="scroll-mt-24 text-lg font-semibold outline-none">
+                  {editingInvoice ? t('invoices.edit') : t('invoices.add')}
+                </h1>
+                {!isFinalizedInvoice && !revising && <span className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-800">{t('invoices.status.draft')}</span>}
+              </div>
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center [&>button]:h-auto [&>button]:min-h-9 [&>button]:whitespace-normal">
+                <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void closeInvoiceForm()}>{t('common.cancel')}</Button>
+                <EditorPreview draft={!isFinalizedInvoice}>{preview}</EditorPreview>
+                {isOnline && (canChooseIssue ? <>
+                  <Button type="submit" size="sm" variant="outline" value="draft" disabled={saveDisabled}>{draftLabel}</Button>
+                  <Button type="submit" size="sm" value="sent" disabled={saveDisabled}>{saving ? t('common.loading') : issueLabel}</Button>
+                </> : <Button type="submit" size="sm" disabled={saveDisabled}>{saving ? t('common.loading') : reviewingLocalDraft ? t('offline.invoice.saveToLeonety') : t('common.saveChanges')}</Button>)}
+              </div>
+            </header>
+            {errorMessage && <p role="alert" ref={editorError} tabIndex={-1} className="mb-3 scroll-mt-52 text-rose-800">{errorMessage}</p>}
+            {message && <p role="status" className="mb-3 text-green-800">{message}</p>}
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(360px,1fr)]">
+            <div className="min-w-0 space-y-4">
+              <div className="grid items-end gap-3 sm:grid-cols-2">
                 <label className="space-y-1">
                   <span className="text-sm font-medium">{t('invoices.client')}</span>
                   <AppSelect
@@ -2326,37 +2400,41 @@ function WorkspaceInvoices() {
                   />
                   {sourceContractClientId && <span className="text-xs text-slate-500">{t('invoices.contractClientLocked')}</span>}
                 </label>
-                {!formData.client_id && (
-                  <div className="rounded-md border border-slate-200 bg-slate-50 p-3 md:col-span-2">
-                    <div className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-700">
-                      <PackagePlus className="h-4 w-4" />
-                      {t('invoices.quickClient')}
-                    </div>
-                    <div className="grid gap-2 md:grid-cols-3">
+                {!formData.client_id && !isFinalizedInvoice && (
+                  <details open={Boolean(quickClient.name || quickClient.phone || quickClient.interested_in)}
+                    className="min-w-0 sm:open:col-span-2">
+                    <summary className="flex min-h-10 cursor-pointer items-center gap-2 font-medium text-blue-700">
+                      <PackagePlus className="size-4 shrink-0" />{t('invoices.quickClient')}
+                    </summary>
+                    <div className="mt-2 grid gap-2 md:grid-cols-3">
                       <input
                         value={quickClient.name}
                         disabled={isFinalizedInvoice}
                         onChange={(event) => setQuickClient({ ...quickClient, name: event.target.value })}
                         className="rounded-md border bg-white px-3 py-2 text-sm"
-                        placeholder={t('clients.name')}
+                        aria-label={t('clients.name')} placeholder={t('clients.name')}
                       />
                       <input
                         value={quickClient.phone}
                         disabled={isFinalizedInvoice}
                         onChange={(event) => setQuickClient({ ...quickClient, phone: event.target.value })}
                         className="rounded-md border bg-white px-3 py-2 text-sm"
-                        placeholder={t('clients.phone')}
+                        aria-label={t('clients.phone')} placeholder={t('clients.phone')}
                       />
                       <input
                         value={quickClient.interested_in}
                         disabled={isFinalizedInvoice}
                         onChange={(event) => setQuickClient({ ...quickClient, interested_in: event.target.value })}
                         className="rounded-md border bg-white px-3 py-2 text-sm"
-                        placeholder={t('clients.interestedIn')}
+                        aria-label={t('clients.interestedIn')} placeholder={t('clients.interestedIn')}
                       />
                     </div>
-                  </div>
+                  </details>
                 )}
+              </div>
+              {!isFinalizedInvoice && <InvoiceParties value={parties} change={setOverrides}
+                disabled={saving || refreshing || !companyLegalLoaded} offline={!isOnline} refresh={refreshParties} />}
+              <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                 <label className="space-y-1">
                   <span className="text-sm font-medium">{t('invoices.invoiceNumber')}</span>
                   {!isOnline && invoiceLocalDraftId
@@ -2381,10 +2459,7 @@ function WorkspaceInvoices() {
                   <span className="text-sm font-medium">{t('invoices.dueDate')}</span>
                   <input type="date" value={formData.due_date} disabled={isFinalizedInvoice} onChange={(event) => setFormData({ ...formData, due_date: event.target.value })} className="w-full rounded-md border px-3 py-2 disabled:bg-slate-50 disabled:text-slate-600" />
                 </label>
-                <label className="min-w-0 space-y-1 md:col-span-2">
-                  <span className="text-sm font-medium">{t('invoiceSettings.paymentTerms')}</span>
-                  <textarea value={formData.payment_terms} disabled={isFinalizedInvoice} onChange={(event) => setFormData({ ...formData, payment_terms: event.target.value })} className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-slate-50 disabled:text-slate-600" />
-                </label>
+
                 <label className="space-y-1">
                   <span className="text-sm font-medium">{t('common.currency')}</span>
                   <AppSelect
@@ -2416,6 +2491,92 @@ function WorkspaceInvoices() {
                 </label>
               </div>
 
+              <fieldset disabled={isFinalizedInvoice} className="min-w-0 space-y-5">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-medium">{t('invoices.items')}</h3>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFormData({ ...formData, items: [...formData.items, newItem(getTaxRate(formData.tax_country, 'standard'))] })}>{t('invoices.addItem')}</Button>
+                </div>
+                {formData.items.map((item, index) => {
+                  const normalizedLine = isFinalizedInvoice ? item : calculateItems([item]).items[0]
+                  return (
+                    <div key={index} className="grid min-w-0 grid-cols-2 items-end gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-[minmax(125px,1.2fr)_1fr_1fr_1fr]">
+                      <label className="col-span-full grid gap-1">
+                        <span className="text-xs font-medium text-slate-600">{t('invoices.product')}</span>
+                        {products.length > 0 && (
+                          <AppSelect
+                            value=""
+                            onChange={(value) => applyProductToItem(index, value)}
+                            options={[
+                              { value: '', label: t('invoices.selectProduct'), disabled: true },
+                              ...products.map((product) => ({
+                                value: product.id,
+                                label: `${product.name}${product.sku ? ` · ${product.sku}` : ''}`,
+                              })),
+                            ]}
+                            ariaLabel={t('invoices.selectProduct')}
+                          />
+                        )}
+                        <input value={item.description} onChange={(event) => updateItem(index, { description: event.target.value })} className="w-full rounded-md border px-3 py-2 text-sm" placeholder={t('common.description')} required />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-slate-600">{t('invoices.quantity')}</span>
+                        <div className="flex overflow-hidden rounded-md border">
+                          <button
+                            type="button"
+                            className="px-3 text-sm font-semibold hover:bg-slate-50"
+                            onClick={() => updateItem(index, { quantity: Number((item.quantity + 1).toFixed(2)) })}
+                            aria-label={t('invoices.increaseQuantity')}
+                          >
+                            +
+                          </button>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={item.quantity}
+                            onChange={(event) => updateItem(index, { quantity: Number(event.target.value) })}
+                            className="w-full border-x px-2 py-2 text-center text-sm"
+                          />
+                          <button
+                            type="button"
+                            className="px-3 text-sm font-semibold hover:bg-slate-50"
+                            onClick={() => updateItem(index, { quantity: Math.max(0, Number((item.quantity - 1).toFixed(2))) })}
+                            aria-label={t('invoices.decreaseQuantity')}
+                          >
+                            -
+                          </button>
+                        </div>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-slate-600">{t('invoiceSettings.unit')}</span>
+                        <input value={item.unit ?? ''} onChange={(event) => updateItem(index, { unit: event.target.value })} className="w-full min-w-0 rounded-md border px-3 py-2 text-sm" maxLength={40} />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-slate-600">{t('invoices.price')}</span>
+                        <input type="number" min="0" step="0.01" value={item.unit_price} onChange={(event) => updateItem(index, { unit_price: Number(event.target.value) })} className="w-full rounded-md border px-3 py-2 text-sm" placeholder={t('invoices.price')} />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-slate-600">{t('invoices.vat')}</span>
+                        <AppSelect
+                          value={String(item.tax_rate)}
+                          onChange={(value) => updateItem(index, { tax_rate: Number(value) })}
+                          options={vatOptions}
+                          ariaLabel={t('invoices.vat')}
+                        />
+                      </label>
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="text-xs font-medium text-slate-600">{t('invoices.lineTotal')}</span>
+                        <div className="break-words rounded-md bg-slate-50 px-2 py-2 text-right text-sm font-medium">{formatCurrency(normalizedLine.line_total, formData.currency)}</div>
+                      </label>
+                      <div className="flex items-end justify-end sm:col-span-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => removeItem(index)}>{t('invoices.remove')}</Button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              </fieldset>
               {formData.status === 'paid' && !reviewingLocalDraft && isOnline && (
                 <div className="space-y-4 rounded-md border border-slate-200 bg-slate-50 p-3">
                   <div className="grid gap-4 md:grid-cols-2">
@@ -2528,98 +2689,11 @@ function WorkspaceInvoices() {
                 </div>
               )}
 
-              {!isFinalizedInvoice && <InvoiceParties value={parties} change={setOverrides}
-                disabled={saving || refreshing || !companyLegalLoaded} offline={!isOnline} refresh={refreshParties} />}
-              <fieldset disabled={isFinalizedInvoice} className="min-w-0 space-y-5">
-              {(!parties.sender.iban || !parties.sender.bic || !parties.sender.account_holder || !parties.sender.bank_name || !parties.sender.tax_number) && (
-                <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{t('invoiceSettings.missingPaymentDetails')}</p>
-              )}
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-medium">{t('invoices.items')}</h3>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setFormData({ ...formData, items: [...formData.items, newItem(getTaxRate(formData.tax_country, 'standard'))] })}>{t('invoices.addItem')}</Button>
-                </div>
-                {formData.items.map((item, index) => {
-                  const normalizedLine = isFinalizedInvoice ? item : calculateItems([item]).items[0]
-                  return (
-                    <div key={index} className="grid gap-2 rounded-md border p-3 md:grid-cols-[minmax(0,1fr)_130px_110px_150px_130px_120px_auto]">
-                      <label className="space-y-1">
-                        <span className="text-xs font-medium text-slate-600">{t('invoices.product')}</span>
-                        {products.length > 0 && (
-                          <AppSelect
-                            value=""
-                            onChange={(value) => applyProductToItem(index, value)}
-                            options={[
-                              { value: '', label: t('invoices.selectProduct'), disabled: true },
-                              ...products.map((product) => ({
-                                value: product.id,
-                                label: `${product.name}${product.sku ? ` · ${product.sku}` : ''}`,
-                              })),
-                            ]}
-                            ariaLabel={t('invoices.selectProduct')}
-                          />
-                        )}
-                        <input value={item.description} onChange={(event) => updateItem(index, { description: event.target.value })} className="w-full rounded-md border px-3 py-2 text-sm" placeholder={t('common.description')} required />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-medium text-slate-600">{t('invoices.quantity')}</span>
-                        <div className="flex overflow-hidden rounded-md border">
-                          <button
-                            type="button"
-                            className="px-3 text-sm font-semibold hover:bg-slate-50"
-                            onClick={() => updateItem(index, { quantity: Number((item.quantity + 1).toFixed(2)) })}
-                            aria-label={t('invoices.increaseQuantity')}
-                          >
-                            +
-                          </button>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.quantity}
-                            onChange={(event) => updateItem(index, { quantity: Number(event.target.value) })}
-                            className="w-full border-x px-2 py-2 text-center text-sm"
-                          />
-                          <button
-                            type="button"
-                            className="px-3 text-sm font-semibold hover:bg-slate-50"
-                            onClick={() => updateItem(index, { quantity: Math.max(0, Number((item.quantity - 1).toFixed(2))) })}
-                            aria-label={t('invoices.decreaseQuantity')}
-                          >
-                            -
-                          </button>
-                        </div>
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-medium text-slate-600">{t('invoiceSettings.unit')}</span>
-                        <input value={item.unit ?? ''} onChange={(event) => updateItem(index, { unit: event.target.value })} className="w-full min-w-0 rounded-md border px-3 py-2 text-sm" maxLength={40} />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-medium text-slate-600">{t('invoices.price')}</span>
-                        <input type="number" min="0" step="0.01" value={item.unit_price} onChange={(event) => updateItem(index, { unit_price: Number(event.target.value) })} className="w-full rounded-md border px-3 py-2 text-sm" placeholder={t('invoices.price')} />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-medium text-slate-600">{t('invoices.vat')}</span>
-                        <AppSelect
-                          value={String(item.tax_rate)}
-                          onChange={(value) => updateItem(index, { tax_rate: Number(value) })}
-                          options={vatOptions}
-                          ariaLabel={t('invoices.vat')}
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-xs font-medium text-slate-600">{t('invoices.lineTotal')}</span>
-                        <div className="rounded-md bg-slate-50 px-3 py-2 text-right text-sm font-medium">{formatCurrency(normalizedLine.line_total, formData.currency)}</div>
-                      </label>
-                      <div className="flex items-end">
-                        <Button type="button" variant="outline" size="sm" onClick={() => removeItem(index)}>{t('invoices.remove')}</Button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
+              <fieldset disabled={isFinalizedInvoice} className="grid min-w-0 gap-3">
+                <label className="min-w-0 space-y-1">
+                  <span className="text-sm font-medium">{t('invoiceSettings.paymentTerms')}</span>
+                  <textarea value={formData.payment_terms} disabled={isFinalizedInvoice} onChange={(event) => setFormData({ ...formData, payment_terms: event.target.value })} className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-slate-50 disabled:text-slate-600" />
+                </label>
               <label className="block space-y-1">
                 <span className="text-sm font-medium">{t('invoices.clientDetailsForPrint')}</span>
                 <textarea
@@ -2630,6 +2704,9 @@ function WorkspaceInvoices() {
                 />
               </label>
 
+              {(!parties.sender.iban || !parties.sender.bic || !parties.sender.account_holder || !parties.sender.bank_name || !parties.sender.tax_number) && (
+                <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{t('invoiceSettings.missingPaymentDetails')}</p>
+              )}
               <fieldset className="rounded-md border border-slate-200 p-3">
                 <legend className="px-1 text-sm font-medium text-slate-700">{t('invoices.printVisibility')}</legend>
                 <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
@@ -2682,26 +2759,27 @@ function WorkspaceInvoices() {
                   <p className="mt-1 text-xs text-slate-500">{t('invoices.clientNameAddressAlwaysIncluded')}</p>
                 </div>
               </fieldset>
-
-              <div className="ml-auto max-w-xs space-y-2 rounded-md border bg-slate-50 p-4 text-sm">
+              </fieldset>
+            </div>
+            <aside className="min-w-0 space-y-3 xl:sticky xl:top-20">
+              <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-4 tabular-nums">
                 <div className="flex justify-between"><span>{t('invoices.subtotal')}</span><span>{formatCurrency(invoiceSubtotalForDisplay, formData.currency)}</span></div>
                 <div className="flex justify-between"><span>{t('invoices.tax')}</span><span>{formatCurrency(invoiceTaxForDisplay, formData.currency)}</span></div>
                 <div className="flex justify-between border-t pt-2 font-semibold"><span>{t('invoices.total')}</span><span>{formatCurrency(invoiceTotalForPayment, formData.currency)}</span></div>
               </div>
-              </fieldset>
-
-              <div className="flex flex-wrap gap-2">
-                {isOnline
-                  ? <Button type="submit" disabled={saving || refreshing || !companyLegalLoaded || !companyBrandingLoaded}>{saving ? t('common.loading') : reviewingLocalDraft ? t('offline.invoice.saveToLeonety') : editingInvoice ? t('common.saveChanges') : t('invoices.add')}</Button>
-                  : invoiceLocalDraftId && <span className="self-center text-sm text-slate-600">{t('offline.invoice.savedLocally')}</span>}
-                <Button type="button" variant="outline" onClick={() => void closeInvoiceForm()}>{t('common.cancel')}</Button>
+              <div className="hidden xl:block">
+                <h2 className="mb-2 font-medium">{previewLabel} · {isFinalizedInvoice ? t('invoices.documentTitle') : t('invoices.status.draft')}</h2>
+                <div tabIndex={0} role="region" aria-label={previewLabel} className="max-h-[calc(100dvh-280px)] overflow-auto rounded-md border border-slate-200 focus-visible:ring-2 focus-visible:ring-blue-600">
+                  <PreviewSheet>{preview}</PreviewSheet>
+                </div>
               </div>
-            </form>
-          </CardContent>
-        </Card>
+            </aside>
+            </div>
+          </form>
+        </div>
       )}
 
-      {invoices.length === 0 ? (
+      {!showForm && (invoices.length === 0 ? (
         <EmptyState
           title={filteredClient ? t('clients.crm.noInvoices') : t('invoices.noInvoices')}
           description={filteredClient ? t('clients.crm.noInvoicesDescription') : t('invoices.noInvoicesDescription')}
@@ -2808,7 +2886,7 @@ function WorkspaceInvoices() {
             </Card>
           ))}
         </div>
-      )}
+      ))}
       {deleteInvoice && (
         <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/40 px-4 pb-6 pt-[max(1.5rem,env(safe-area-inset-top))] sm:pt-20">
           <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">

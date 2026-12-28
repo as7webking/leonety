@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T17:14:18.038Z",
+  "generatedAt": "2026-12-28T21:04:46.807Z",
   "scope": "Authenticated application only; public landing excluded.",
   "locales": [
     "en",
@@ -118,13 +118,13 @@
   "hardcodedStrings": [
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2173,
+      "line": 2215,
       "type": "jsx-text",
       "text": "PDF 1:1"
     },
     {
       "file": "src/app/(app)/invoices/page.tsx",
-      "line": 2448,
+      "line": 2609,
       "type": "jsx-text",
       "text": "IBAN:"
     },
@@ -287,7 +287,7 @@
   ],
   "summary": {
     "englishKeyCount": 3430,
-    "authenticatedSourceFileCount": 118,
+    "authenticatedSourceFileCount": 119,
     "usedMissingInEnglishCount": 0,
     "hardcodedStringSuspectCount": 28
   }

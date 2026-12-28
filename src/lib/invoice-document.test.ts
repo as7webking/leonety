@@ -168,7 +168,9 @@ test('single and batch print use one Standard renderer and retain Standard CSS h
     readFile(new URL('components/invoices/standard-invoice-renderer.tsx', root), 'utf8'),
   ])
 
-  assert.equal((page.match(/<StandardInvoiceRenderer/g) ?? []).length, 2)
+  const [editor, print] = page.split('{printTemplateDialog}')
+  assert.match(editor, /const preview = showForm[\s\S]*?<StandardInvoiceRenderer/)
+  assert.equal((print.match(/<StandardInvoiceRenderer/g) ?? []).length, 2)
   assert.doesNotMatch(page, /invoice-print-header/)
   for (const className of ['invoice-print-header', 'invoice-print-title', 'invoice-print-issuer', 'invoice-print-client', 'invoice-print-table', 'invoice-print-totals', 'invoice-print-payment', 'invoice-print-footer']) {
     assert.match(renderer, new RegExp(className))
