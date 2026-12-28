@@ -88,6 +88,7 @@ test.describe('isolated core business workflows', () => {
     await page.getByRole('button', { name: /create invoice|add invoice|rechnung hinzufügen|добавить счёт|fatura ekle|додати рахунок|dodaj fakturę|ajouter une facture/i }).click()
 
     let form = page.locator('main form').last()
+    await form.locator('summary').filter({ hasText: 'Add new client' }).click()
     await form.getByPlaceholder('Name', { exact: true }).fill(clientName)
     await form.getByRole('button', { name: 'Status', exact: true }).click()
     await page.getByRole('option', { name: 'Draft', exact: true }).click()
@@ -96,7 +97,7 @@ test.describe('isolated core business workflows', () => {
     await form.locator('fieldset input[required]').last().fill(firstItem)
     await form.locator('fieldset input[type="number"]').nth(1).fill('12.50')
     const invoiceNumber = await form.locator('label').filter({ hasText: /invoice number|rechnungsnummer|номер счёта|fatura numarası|numer faktury|numéro de facture/i }).locator('input').inputValue()
-    await form.locator('button[type="submit"]').click()
+    await form.locator('button[value="draft"]').click()
     await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
 
     await expect(form).toHaveCount(0)
@@ -111,7 +112,7 @@ test.describe('isolated core business workflows', () => {
     await form.getByLabel('City', { exact: true }).last().fill('Berlin')
     await form.locator('summary').filter({ hasText: 'Sender' }).click()
     await form.getByLabel('Legal / business name').fill(marker)
-    await form.locator('button[type="submit"]').click()
+    await form.locator('button[value="draft"]').click()
     await expect(form).toHaveCount(0)
     await page.reload()
 
@@ -120,11 +121,11 @@ test.describe('isolated core business workflows', () => {
     form = page.locator('main form').last()
     const statusSelect = form.getByRole('button', { name: 'Status', exact: true })
     await expect(form.locator('fieldset input[required]').last()).toHaveValue(issuedItem)
-    await expect(form.locator('summary').first()).toContainText(marker)
+    await expect(form.locator('summary').filter({ hasText: 'Sender' })).toContainText(marker)
     await expect(form.getByLabel('City', { exact: true }).last()).toHaveValue('Berlin')
     await statusSelect.click()
     await page.getByRole('option', { name: /issued|sent|gesendet|отправлен|gönderildi|wysłan|envoyée/i }).click()
-    await form.locator('button[type="submit"]').click()
+    await form.locator('button[value="sent"]').click()
 
     await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
     await expect(form).toHaveCount(0)
