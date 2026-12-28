@@ -106,8 +106,12 @@ test('planned Kassenbuch stays unavailable unless explicitly enabled for non-pro
   await signIn(page)
 
   await page.goto('/app/addons')
-  await expect(page.getByRole('heading', { name: 'Kassenbuch DE' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Buchhaltung DE' })).toBeVisible()
   await expect(page.getByRole('button', { name: /activate|aktivieren|активировать|etkinleştir|увімкнути|aktywuj|activer/i })).toHaveCount(0)
+  await page.locator('main a[href="/app/addons/kassenbuch-de"]').click()
+  await expect(page.locator('main h1')).toHaveText('Buchhaltung DE')
+  await page.locator('main a[href="/docs/kassenbuch-de"]').click()
+  await expect(page.getByRole('heading', { name: 'Buchhaltung DE', exact: true })).toBeVisible()
 
   const response = await page.goto('/app/kassenbuch')
   expect(response?.status()).toBe(404)

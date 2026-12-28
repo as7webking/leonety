@@ -14,7 +14,7 @@ test('authenticated navigation fits desktop, tablet and phone screens', async ({
   await page.waitForURL('**/app/dashboard', { timeout: 60000 })
   await page.goto('/app/addons')
   await expect(page.locator('[data-app-shell] > aside button[aria-haspopup=listbox]').first()).toContainText('E2E Synthetic Workspace', { timeout: 20000 })
-  await expect(page.locator('main').getByText('Kassenbuch DE', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('main').getByText('Buchhaltung DE', { exact: true }).first()).toBeVisible()
   await expect(page.locator('main section[aria-label]').first()).toBeVisible()
   const dismiss = page.locator('[data-pwa-installer] button').last()
   if (await dismiss.isVisible()) await dismiss.click()
@@ -33,6 +33,10 @@ test('authenticated navigation fits desktop, tablet and phone screens', async ({
       await page.locator('[data-app-shell] > header button').last().click()
     }
     await expect(navigation).toBeVisible()
+    if (process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION === 'true' &&
+        process.env.E2E_TEST_EMAIL === 'synthetic-e2e@example.invalid') {
+      await expect(navigation.locator('a[href="/kassenbuch"]')).toContainText('Buchhaltung DE')
+    }
     await expect(navigation.getByText(process.env.E2E_TEST_EMAIL!, { exact: true })).toBeVisible()
     const active = navigation.locator('a[aria-current=page]')
     await expect(active).toHaveAttribute('href', '/app/addons')

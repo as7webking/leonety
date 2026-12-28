@@ -15,7 +15,7 @@ test('links a confirmed cash payment once and navigates both ways', async ({ pag
   await page.locator('form button[type=submit]').click()
   await page.waitForURL('**/app/dashboard')
   await page.goto('/app/invoices?invoiceId=' + invoice)
-  const panel = page.locator('section').filter({ has: page.locator('strong', { hasText: 'Kassenbuch DE' }) }).last()
+  const panel = page.locator('section').filter({ has: page.locator('strong', { hasText: 'Buchhaltung DE' }) }).last()
   const link = panel.locator('a[href^="/kassenbuch?"]')
   await panel.locator('select').or(link).first().waitFor()
   if (await link.count() === 0) {

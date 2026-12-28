@@ -4,6 +4,27 @@ import test from 'node:test'
 import { cashBookWorkflowDictionaries } from './cash-book-workflow-i18n.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { addonFoundationDictionaries } from './addon-foundation-i18n.ts'
+// @ts-expect-error Node's native TypeScript runner requires the explicit extension.
+import { builtInAddonRegistry } from './addons/registry.ts'
+// @ts-expect-error Node's native TypeScript runner requires the explicit extension.
+import { kassenbuchDocumentationDictionaries } from './kassenbuch-documentation-i18n.ts'
+
+test('Buchhaltung DE retains one planned cash book identity across all locales', () => {
+  const matches = builtInAddonRegistry.filter(addon => addon.id === 'kassenbuch-de')
+  assert.equal(matches.length, 1)
+  const [addon] = matches
+  assert.equal(addon.status, 'planned')
+  assert.equal(addon.route, '/kassenbuch')
+  assert.equal(addon.documentationReference, '/docs/kassenbuch-de')
+  assert.equal(addon.countsTowardActivationLimit, true)
+  assert.equal(addon.defaultEnabled, false)
+  for (const locale of ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const) {
+    const labels = addonFoundationDictionaries[locale]
+    assert.equal(labels['addons.kassenbuchDe.title'], 'Buchhaltung DE')
+    assert.match(labels['addons.kassenbuchDe.description'], /Kassenbuch/)
+    assert.match(kassenbuchDocumentationDictionaries[locale]['kassenbuch.docs.availabilityBody'], /Buchhaltung DE/)
+  }
+})
 
 test('French Kassenbuch disabled-state copy uses localized addon terminology', () => {
   const message = cashBookWorkflowDictionaries.fr['cashBook.disabledReadOnly']
