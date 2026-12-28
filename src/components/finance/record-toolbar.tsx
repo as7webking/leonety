@@ -7,7 +7,7 @@ import { savedTableViewsI18n } from '@/lib/saved-table-views-i18n'
 import { FinanceDateFilters, FinanceSearchInput, FinanceToolbar } from './finance-list'
 import { TransactionMenu } from './transaction-controls'
 
-type Field = 'date' | 'amount' | 'title'
+type Field = 'date' | 'amount' | 'title' | 'created'
 type Direction = 'asc' | 'desc'
 
 interface Props {
@@ -70,7 +70,7 @@ export function RecordToolbar(p: Props) {
       sorting={<TransactionMenu label={t('finance.orderMenu')} icon={ArrowDownUp} active={ordered}>
         <span className="text-xs font-medium text-slate-600">{t('transactions.order')}</span>
         <AppSelect value={order} ariaLabel={t('transactions.order')} className="w-full"
-          options={['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc']
+          options={['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc', 'created-desc', 'created-asc']
             .map(value => ({ value, label: t(`transactions.order.${value}`) }))}
           onChange={value => {
             const [field, direction] = value.split('-')

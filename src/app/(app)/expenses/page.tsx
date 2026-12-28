@@ -36,9 +36,10 @@ import { SavedTableViews } from '@/components/saved-table-views'
 import type { ExpenseTableViewState } from '@/lib/saved-table-views'
 import { getIncomingEInvoiceMessages } from '@/lib/incoming-e-invoice-i18n'
 
-import { FinanceAuditTimes } from '@/components/finance/finance-list'
+import { FinanceAuditTimes, FinanceDate } from '@/components/finance/finance-list'
 
 interface Expense extends ExpenseForm {
+  transaction_time?: string | null
   readonly created_at: string | null
   readonly updated_at?: string | null
   id: string
@@ -52,7 +53,7 @@ interface Expense extends ExpenseForm {
   exchange_rate_date?: string | null
 }
 
-type ExpenseFormState = Omit<ExpenseForm, 'amount'> & { amount: string; title: string }
+type ExpenseFormState = Omit<ExpenseForm, 'amount'> & { transaction_time?: string; amount: string; title: string }
 type ExpenseLocalDraft = ExpenseFormState & { customCategory: string }
 
 function isMissingOptionalColumn(error: { code?: string; message?: string } | null | undefined) {
@@ -112,7 +113,7 @@ export default function ExpensesPage() {
   const [latestRateLoading, setLatestRateLoading] = useState(false)
   const [printCurrencyMode, setPrintCurrencyMode] = useState<'workspace' | 'both'>('both')
   const [groupReportsByMonth, setGroupReportsByMonth] = useState(false)
-  const [sortBy, setSortBy] = useState<'date' | 'amount' | 'title'>('date')
+  const [sortBy, setSortBy] = useState<'date' | 'amount' | 'title' | 'created'>('date')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
   const [filterFromDate, setFilterFromDate] = useState('')
   const [filterToDate, setFilterToDate] = useState('')
@@ -389,6 +390,8 @@ export default function ExpensesPage() {
         title: desiredTitle,
         description: validatedData.description,
         date: validatedData.date,
+        ...(formData.transaction_time || editingEntry?.transaction_time
+          ? { transaction_time: formData.transaction_time || null } : {}),
         category,
         amount: validatedData.amount,
         currency: validatedData.currency,
@@ -465,6 +468,7 @@ export default function ExpensesPage() {
       description: entry.description,
       category: entry.category,
       date: entry.date,
+      transaction_time: entry.transaction_time ?? '',
       currency: normalizeCurrencyCode(entry.currency),
     })
     setShowForm(true)
@@ -936,6 +940,10 @@ export default function ExpensesPage() {
             <span className="text-sm font-medium">{t('common.date')}</span>
             <input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full rounded-md border px-3 py-2" required />
           </label>
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('finance.transactionTime')} ({t('income.optional')})</span>
+            <input type="time" step="1" value={formData.transaction_time ?? ''} onChange={event => setFormData({ ...formData, transaction_time: event.target.value })} className="w-full rounded-md border px-2" />
+          </label>
           {editingEntry ? (
             <>
               <label className="space-y-1">
@@ -1018,7 +1026,7 @@ export default function ExpensesPage() {
                 title={expense.title || expense.description}
                 description={expense.title ? expense.description : undefined}
                 category={formatCategoryLabel(expense.category, t)}
-                date={new Date(`${expense.date}T00:00:00`).toLocaleDateString(intlLocale)}
+                date={<FinanceDate record={expense} locale={intlLocale} />}
                 amount={<FinanceFx record={expense} market={market} locale={intlLocale} />}
                 actions={<FinanceRowActions title={expense.title || expense.description} onEdit={() => handleEdit(expense)}
                   onDuplicate={() => void handleDuplicate(expense)} onDelete={() => setDeleteId(expense.id)} transactions />}

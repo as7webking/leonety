@@ -1,10 +1,10 @@
 import { useId, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useI18n } from '@/contexts/i18n-context'
-import { ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, Search } from 'lucide-react'
+import { Clock3, ArrowRightLeft, Copy, Edit, Ellipsis, Trash2, Search } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
-import { FINANCE_PAGE_SIZES, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
+import { formatBusinessDate, localDateInputValue, FINANCE_PAGE_SIZES, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, type FinanceDatePreset } from '@/lib/finance-ui'
 import { TransactionDates } from './transaction-controls'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +29,42 @@ export function FinanceAuditTimes({ record, locale }: {
           </div>
         ) : null)}
     </dl>
+  )
+}
+
+export function FinanceDate({ record, locale }: {
+  record: { date: string; transaction_time?: string | null; created_at: string | null; updated_at?: string | null }
+  locale: string
+}) {
+  const { t } = useI18n()
+  const id = useId()
+  const details = useRef<HTMLDivElement>(null)
+  const created = record.created_at && Number.isFinite(Date.parse(record.created_at)) ? new Date(record.created_at) : null
+  const createdLabel = created && (localDateInputValue(created) === record.date
+    ? created.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    : created.toLocaleDateString(locale))
+  const businessDate = formatBusinessDate(record.date, locale)
+  return (
+    <div className="text-sm leading-5">
+      <time dateTime={record.date}>{businessDate}</time>
+      <div className="flex flex-wrap items-center gap-x-1 text-xs">
+        {record.transaction_time && <span title={t('finance.transactionTime')}>{record.transaction_time}</span>}
+        {(created || record.updated_at) && (
+          <>
+            <button type="button" aria-controls={id} onClick={() => details.current?.togglePopover()} title={t('workspaces.createdAt')} aria-label={t('workspaces.createdAt') + ': ' + (created?.toLocaleString(locale) ?? t('finance.modifiedAt'))}
+              className="flex items-center gap-1 align-middle text-xs text-slate-500 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600">
+              <Clock3 size={13} aria-hidden />
+              {!record.transaction_time && createdLabel}
+            </button>
+            <div ref={details} id={id} popover="auto" className="m-auto w-[min(21rem,92vw)] space-y-2 rounded-md border bg-white p-4 text-left shadow-md">
+              <p>{t('common.date')}: {businessDate}</p>
+              {record.transaction_time && <p>{t('finance.transactionTime')}: {record.transaction_time}</p>}
+              <FinanceAuditTimes record={record} locale={locale} />
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 

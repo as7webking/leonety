@@ -32,9 +32,10 @@ import { getCsvColumnIndex, normalizeCsvHeader, parseLocalizedAmount, parseTrans
 import { useOfflineMode } from '@/contexts/offline-mode-context'
 import { useLocalDraft } from '@/hooks/use-local-draft'
 
-import { FinanceAuditTimes } from '@/components/finance/finance-list'
+import { FinanceAuditTimes, FinanceDate } from '@/components/finance/finance-list'
 
 interface Income extends IncomeForm {
+  transaction_time?: string | null
   readonly created_at: string | null
   readonly updated_at?: string | null
   id: string
@@ -57,6 +58,7 @@ interface RelatedClient { id: string; name: string; client_company: string | nul
 interface RelatedInvoice { id: string; invoice_number: string; client_id: string | null }
 
 type IncomeFormState = Omit<IncomeForm, 'amount'> & {
+  transaction_time?: string
   amount: string
   title: string
   reference: string
@@ -142,7 +144,7 @@ export default function IncomePage() {
   const [latestRateLoading, setLatestRateLoading] = useState(false)
   const [printCurrencyMode, setPrintCurrencyMode] = useState<'workspace' | 'both'>('both')
   const [groupReportsByMonth, setGroupReportsByMonth] = useState(false)
-  const [sortBy, setSortBy] = useState<'date' | 'amount' | 'title'>('date')
+  const [sortBy, setSortBy] = useState<'date' | 'amount' | 'title' | 'created'>('date')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
   const [filterFromDate, setFilterFromDate] = useState('')
   const [filterToDate, setFilterToDate] = useState('')
@@ -380,6 +382,8 @@ export default function IncomePage() {
         title: desiredTitle || null,
         description: validatedData.description,
         date: validatedData.date,
+        ...(formData.transaction_time || editingEntry?.transaction_time
+          ? { transaction_time: formData.transaction_time || null } : {}),
         category,
         amount: validatedData.amount,
         currency: validatedData.currency,
@@ -466,6 +470,7 @@ export default function IncomePage() {
       invoice_id: entry.invoice_id ?? '',
       payment_method: entry.payment_method ?? '',
       date: entry.date,
+      transaction_time: entry.transaction_time ?? '',
       currency: normalizeCurrencyCode(entry.currency),
     })
     setShowForm(true)
@@ -955,6 +960,10 @@ export default function IncomePage() {
             <span className="text-sm font-medium">{t('common.date')}</span>
             <input type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full rounded-md border px-3 py-2" required />
           </label>
+          <label className="space-y-1">
+            <span className="text-sm font-medium">{t('finance.transactionTime')} ({t('income.optional')})</span>
+            <input type="time" step="1" value={formData.transaction_time ?? ''} onChange={event => setFormData({ ...formData, transaction_time: event.target.value })} className="w-full rounded-md border px-2" />
+          </label>
           {editingEntry ? (
             <>
               <label className="space-y-1">
@@ -1093,7 +1102,7 @@ export default function IncomePage() {
                 title={income.title || income.description}
                 description={income.title ? income.description : undefined}
                 category={formatCategoryLabel(income.category, t)}
-                date={new Date(`${income.date}T00:00:00`).toLocaleDateString(intlLocale)}
+                date={<FinanceDate record={income} locale={intlLocale} />}
                 amount={<FinanceFx record={income} market={market} locale={intlLocale} />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedIncomeIdSet.has(income.id)} onChange={(event) => toggleIncomeSelection(income.id, event.target.checked)} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /><span className="sr-only">{t('income.bulkSelectRow').replace('{title}', income.title || income.description)}</span></label>}
                 actions={<FinanceRowActions title={income.title || income.description} onEdit={() => handleEdit(income)}

@@ -27,6 +27,11 @@ export function filterFinanceRecordsByDate<T extends { date: string }>(records: 
 
 export type FinanceDatePreset = 'all' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'custom'
 
+// Calendar dates are not instants. Keep formatting independent of the device zone.
+export function formatBusinessDate(date: string, locale: string) {
+  return new Date(date).toLocaleDateString(locale, { timeZone: 'UTC' })
+}
+
 export function localDateInputValue(date = new Date()) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -58,7 +63,7 @@ export function selectFinanceRecordsForPrint<T extends { id: string }>(records: 
   return records.filter((record) => selected.has(record.id))
 }
 
-export type FinanceSortBy = 'date' | 'amount' | 'title'
+export type FinanceSortBy = 'date' | 'amount' | 'title' | 'created'
 export type FinanceSortDirection = 'asc' | 'desc'
 export const FINANCE_PAGE_SIZES = [10, 25, 50, 100] as const
 
@@ -90,7 +95,10 @@ export function sortFinanceRecords<T extends { id: string; date: string; created
 ) {
   return [...records].sort((left, right) => {
     let comparison = 0
-    if (sortBy === 'date') {
+    if (sortBy === 'created') {
+      if (!left.created_at || !right.created_at) return Number(!left.created_at) - Number(!right.created_at) || left.id.localeCompare(right.id)
+      comparison = compareCreationTime(left.created_at, right.created_at)
+    } else if (sortBy === 'date') {
       comparison = left.date.localeCompare(right.date)
     } else if (sortBy === 'amount') {
       comparison = Number(left.amount) - Number(right.amount)

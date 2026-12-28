@@ -1,7 +1,7 @@
 // @ts-expect-error Node's native TypeScript runner requires explicit extensions.
 import { compareCreationTime } from './finance-ui.ts'
 
-export type TransactionOrder = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc' | 'title-asc' | 'title-desc'
+export type TransactionOrder = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc' | 'title-asc' | 'title-desc' | 'created-asc' | 'created-desc'
 export type TransactionGroupOrder = 'chronological' | 'income-first' | 'expenses-first'
 export type TransactionDayOrder = 'chronological' | 'income-first' | 'expenses-first'
 
@@ -52,7 +52,7 @@ export function orderTransactions<T extends OrderableTransaction>(
   dayOrder: TransactionDayOrder,
   locale?: string,
 ): T[] {
-  const [key, direction] = order.split('-') as ['date' | 'amount' | 'title', 'asc' | 'desc']
+  const [key, direction] = order.split('-') as ['date' | 'amount' | 'title' | 'created', 'asc' | 'desc']
   const directionFactor = direction === 'asc' ? 1 : -1
 
   return transactions.map((transaction, index) => ({ transaction, index })).sort((leftEntry, rightEntry) => {
@@ -61,6 +61,11 @@ export function orderTransactions<T extends OrderableTransaction>(
 
     const groupRank = typeRank(left.type, groupOrder) - typeRank(right.type, groupOrder)
     if (groupRank !== 0) return groupRank
+
+    if (key === 'created') {
+      const missing = Number(!left.created_at) - Number(!right.created_at)
+      return missing || compareCreationTime(left.created_at, right.created_at) * directionFactor || compareStable(left, right)
+    }
 
     if (key === 'date') {
       const dateOrder = left.date.localeCompare(right.date) * directionFactor

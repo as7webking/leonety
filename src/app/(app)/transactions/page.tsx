@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import { TransactionDates, TransactionMenu } from '@/components/finance/transaction-controls'
 import { trapFocusWithin } from '@/lib/dialog-focus'
 import { ArrowDownUp, ArrowRightLeft, Download, Upload, RotateCcw, ArrowDown, ArrowDownCircle, ArrowUp, ArrowUpCircle, Building2, Copy, GripVertical, Printer, Plus } from 'lucide-react'
+import { FinanceDate } from '@/components/finance/finance-list'
 import { FinanceEmptyState, FinanceListRow, FinanceListShell, FinancePagination, FinanceSearchInput, FinanceSelectionBar, FinanceToolbar, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { FinanceFx, useFinanceQuotes } from '@/components/finance/finance-fx'
 import { Button } from '@/components/ui/button'
@@ -49,6 +50,8 @@ interface TransactionRow {
   reference: string | null
   payment_method: string | null
   invoice_id: string | null
+  transaction_time?: string | null
+  updated_at?: string | null
   created_at: string | null
   cash_amount: number | null
   workspace_amount?: number | string | null
@@ -165,7 +168,7 @@ export default function TransactionsPage() {
   const [pageSize, setPageSize] = useState(() => normalizeFinancePageSize(queryState?.get('txPageSize') ?? initialViewMemory?.pageSize))
   const [showBulkEdit, setShowBulkEdit] = useState(false)
   const [unconfirmed, setUnconfirmed] = useState<string[]>([])
-  const [sortOrder, setSortOrder] = useState<TransactionOrder>(() => (['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'].includes(queryState?.get('txSort') ?? '')
+  const [sortOrder, setSortOrder] = useState<TransactionOrder>(() => (['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc', 'created-desc', 'created-asc'].includes(queryState?.get('txSort') ?? '')
     ? queryState?.get('txSort') as TransactionOrder
     : initialViewMemory?.sortOrder) ?? (
     initialViewMemory?.sortBy === 'amount'
@@ -212,6 +215,7 @@ export default function TransactionsPage() {
     description: '',
     category: '',
     date: localDateInputValue(),
+    transaction_time: '',
     currency: 'USD',
   })
   const [latestRate, setLatestRate] = useState<string | null>(null)
@@ -330,12 +334,14 @@ export default function TransactionsPage() {
         const columns = includeAccounting
           ? `id, date, title, description, category, amount, currency, note, reference, payment_method, invoice_id, created_at${snapshotColumns}`
           : includeTitle ? `id, date, title, description, category, amount, currency, created_at${snapshotColumns}` : `id, date, description, category, amount, currency, created_at${snapshotColumns}`
-        return await supabase
+        const read = (fields: string) => supabase
           .from(table)
-          .select(columns)
+          .select(fields)
           .eq('company_id', currentCompany.id)
           .order('date', { ascending: false })
-          .abortSignal(controller.signal) as TransactionQueryResult
+          .abortSignal(controller.signal)
+        const result = await read(columns + ', updated_at, transaction_time')
+        return (isMissingOptionalColumn(result.error) ? await read(columns) : result) as TransactionQueryResult
       }
 
       let [incomeRes, expenseRes] = await Promise.all([
@@ -526,6 +532,7 @@ export default function TransactionsPage() {
       description: formData.description.trim(),
       category: formData.category.trim() || 'Other',
       date: formData.date,
+      ...(formData.transaction_time ? { transaction_time: formData.transaction_time } : {}),
       currency: normalizeCurrencyCode(formData.currency),
       ...fxSnapshot,
     }
@@ -552,6 +559,7 @@ export default function TransactionsPage() {
       description: '',
       category: '',
       date: localDateInputValue(),
+      transaction_time: '',
       currency: normalizeCurrencyCode(currentCompany.currency ?? 'USD'),
     })
     await loadTransactions()
@@ -568,6 +576,7 @@ export default function TransactionsPage() {
       description: transaction.description ?? '',
       category: transaction.category ?? '',
       date: transaction.date,
+      transaction_time: '',
       currency: normalizeCurrencyCode(transaction.currency),
     })
     setShowForm(true)
@@ -1061,7 +1070,7 @@ export default function TransactionsPage() {
           sorting={<>
             <TransactionMenu label={t('finance.orderMenu')} icon={ArrowDownUp} active={activeOrder}>
               <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.order')}</span>
-                <AppSelect value={sortOrder} onChange={(value) => { setSortOrder(value as TransactionOrder); setPage(1) }} options={(['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc'] as const).map((value) => ({ value, label: t(`transactions.order.${value}`) }))} ariaLabel={t('transactions.order')} className="w-full" />
+                <AppSelect value={sortOrder} onChange={(value) => { setSortOrder(value as TransactionOrder); setPage(1) }} options={(['date-desc', 'date-asc', 'amount-desc', 'amount-asc', 'title-asc', 'title-desc', 'created-desc', 'created-asc'] as const).map((value) => ({ value, label: t(`transactions.order.${value}`) }))} ariaLabel={t('transactions.order')} className="w-full" />
               </div>
               <div className="grid gap-1"><span className="text-xs font-medium text-slate-600">{t('transactions.groupOrder')}</span>
                 <AppSelect value={groupOrder} onChange={(value) => { setGroupOrder(value as TransactionGroupOrder); setPage(1) }} options={(['chronological', 'income-first', 'expenses-first'] as const).map((value) => ({ value, label: t(`transactions.group.${value}`) }))} ariaLabel={t('transactions.groupOrder')} className="w-full" />
@@ -1670,6 +1679,10 @@ export default function TransactionsPage() {
             <input type="date" value={formData.date} onChange={(event) => setFormData({ ...formData, date: event.target.value })} className="w-full rounded-md border px-3 py-2" required />
           </label>
           <label className="space-y-1">
+            <span className="text-sm font-medium">{t('finance.transactionTime')} ({t('income.optional')})</span>
+            <input type="time" step="1" value={formData.transaction_time ?? ''} onChange={event => setFormData({ ...formData, transaction_time: event.target.value })} className="w-full rounded-md border px-2" />
+          </label>
+          <label className="space-y-1">
             <span className="text-sm font-medium">{t('common.category')}</span>
             <input value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} className="w-full rounded-md border px-3 py-2" />
           </label>
@@ -1696,7 +1709,7 @@ export default function TransactionsPage() {
                 description={transaction.title ? transaction.description : undefined}
                 badge={<span title={isIncome ? t('income.title') : t('expenses.title')} className={`inline-flex shrink-0 items-center py-0.5 ${isIncome ? 'text-emerald-700' : 'text-red-700'}`}><Icon className="h-4 w-4" /><span className="sr-only">{isIncome ? t('income.title') : t('expenses.title')}</span></span>}
                 category={formatCategoryLabel(transaction.category, t)}
-                date={new Date(`${transaction.date}T00:00:00`).toLocaleDateString(intlLocale)}
+                date={<FinanceDate record={transaction} locale={intlLocale} />}
                 amount={<FinanceFx record={transaction} market={market} locale={intlLocale} />}
                 selection={<label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-blue-50"><input type="checkbox" checked={selectedTransactionSet.has(getSelectionKey(transaction))} onChange={(event) => { const key = getSelectionKey(transaction); setSelectedTransactions((current) => event.target.checked ? [...new Set([...current, key])] : current.filter((value) => value !== key)) }} aria-label={`${t('transactions.select')} ${transaction.title || transaction.description || transaction.date}`} className="size-4 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2" /></label>}
                 actions={<Button size="icon" variant="outline" onClick={() => handleCopyTransaction(transaction)} aria-label={`${t('common.copy')} ${transaction.title || transaction.description || transaction.date}`} title={t('common.copy')}><Copy className="h-4 w-4" /></Button>}
