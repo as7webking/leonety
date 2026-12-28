@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock'
 import { useI18n } from '@/contexts/i18n-context'
@@ -13,11 +13,16 @@ export function RecordSelect({ value, options, onChange, ariaLabel }: {
   onChange: (value: string) => void
   ariaLabel: string
 }) {
+  const selected = options.find(option => option.value === value)
   return (
-    <select aria-label={ariaLabel} value={value} onChange={event => onChange(event.target.value)}
-      className="h-10 w-full min-w-0 rounded-md border bg-white px-2">
-      {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
-    </select>
+    <span className="relative flex min-h-10 items-center justify-between gap-1 rounded-md border bg-white px-3 focus-within:ring-2 focus-within:ring-blue-600">
+      <span aria-hidden className="min-w-0 [overflow-wrap:anywhere]">{selected?.label ?? value}</span>
+      <ChevronDown aria-hidden className="size-4 shrink-0 text-slate-500" />
+      <select aria-label={ariaLabel} value={value} onChange={event => onChange(event.target.value)}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+        {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+      </select>
+    </span>
   )
 }
 
@@ -93,19 +98,19 @@ export function RecordDrawer({ title, children, error, saveLabel, onClose, onSub
       onKeyDown={event => trapFocusWithin(event.currentTarget, event)}
       className="fixed inset-auto right-0 top-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-white text-slate-950 shadow-xl backdrop:bg-slate-950/30 sm:w-[500px]">
       <div className="flex h-full flex-col">
-        <header className="flex items-center justify-between gap-3 border-b px-5 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <h2 id={id} className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2>
           <Button type="button" variant="ghost" size="icon" aria-label={t('common.cancel')} disabled={busy} onClick={close}><X /></Button>
         </header>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} aria-busy={busy}>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-            <fieldset disabled={busy} className="grid min-w-0 grid-cols-2 gap-3 sm:text-sm [&>*]:min-w-0 [&_input]:h-10 [&_input]:min-w-0 [&_input]:max-w-full [&_input]:bg-white [&_input]:focus-visible:outline-blue-600">
+          <div className="min-h-0 flex-1 scroll-py-3 overflow-y-auto overscroll-contain px-4 py-3">
+            <fieldset disabled={busy} className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2.5 [overflow-wrap:anywhere] max-[359px]:grid-cols-1 sm:text-sm [&>*]:min-w-0 [&_label]:min-w-0 [&_label>span.text-sm]:block [&_input]:h-10 [&_input]:min-w-0 [&_input]:max-w-full [&_input]:bg-white [&_input]:focus-visible:outline-blue-600 [&_textarea]:focus-visible:outline-blue-600">
               {children}
             </fieldset>
           </div>
-          <footer className="space-y-3 border-t bg-white px-5 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <footer className="shrink-0 space-y-2 border-t bg-white px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
             {(error || failed) && <p role="alert" className="max-h-20 overflow-auto break-words text-sm text-red-700">{error || t('common.error')}</p>}
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex justify-end gap-2 [&_button]:h-auto [&_button]:min-h-10 [&_button]:min-w-0 [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] max-sm:[&_button]:flex-1 max-sm:[&_button]:px-2">
               <Button type="button" variant="outline" onClick={close} disabled={busy}>{t('common.cancel')}</Button>
               <Button type="submit" className="h-auto min-h-10 whitespace-normal" disabled={busy}>{busy ? t('common.loading') : saveLabel}</Button>
             </div>

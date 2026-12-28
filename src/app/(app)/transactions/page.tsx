@@ -1625,16 +1625,15 @@ export default function TransactionsPage() {
           }}
         >
           {notice?.success === t('transactions.copyReady') && <p role="status" className="col-span-full text-sm text-slate-700">{notice.success}</p>}
-          <label className="col-span-full space-y-1">
-            <span className="text-sm font-medium">{t('transactions.type')}</span>
-            <RecordSelect ariaLabel={t('transactions.type')} value={formData.type}
-              onChange={(value) => setFormData({ ...formData, type: value as 'income' | 'expense' })}
-              options={[
-                { value: 'income', label: t('income.title') },
-                { value: 'expense', label: t('expenses.title') },
-              ]}
-            />
-          </label>
+          <div role="group" aria-label={t('transactions.type')} className="col-span-full grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-1">
+            {(['income', 'expense'] as const).map(type => (
+              <button key={type} type="button" aria-pressed={formData.type === type}
+                onClick={() => setFormData(current => ({ ...current, type }))}
+                className="min-h-9 rounded px-2 py-1 text-sm font-medium text-slate-600 hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm">
+                {t(type === 'income' ? 'income.title' : 'expenses.title')}
+              </button>
+            ))}
+          </div>
           <label className="space-y-1 col-span-full">
             <span className="text-sm font-medium">{t('transactions.titleLabel')}</span>
             <input value={formData.title} onChange={(event) => setFormData({ ...formData, title: event.target.value })} className="w-full rounded-md border px-3 py-2" placeholder={t('transactions.titlePlaceholder')} />
