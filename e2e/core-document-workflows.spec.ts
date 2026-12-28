@@ -106,6 +106,15 @@ test.describe('isolated core business workflows', () => {
     await form.locator('fieldset input[required]').last().fill(issuedItem)
     await form.locator('summary').filter({ hasText: 'Recipient' }).click()
     await form.getByLabel('City', { exact: true }).last().fill('Bonn')
+    let changes = ''
+    page.once('dialog', async dialog => {
+      changes = dialog.message()
+      await dialog.dismiss()
+    })
+    await form.getByRole('button', { name: 'Refresh from records' }).click()
+    await expect.poll(() => changes).toContain('Recipient: City')
+    expect(changes).toContain('Sender: Legal / business name')
+    await expect(form.getByLabel('City', { exact: true }).last()).toHaveValue('Bonn')
     page.once('dialog', dialog => dialog.accept())
     await form.getByRole('button', { name: 'Refresh from records' }).click()
     await expect(form.getByLabel('City', { exact: true }).last()).toHaveValue('')
