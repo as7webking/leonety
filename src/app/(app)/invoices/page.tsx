@@ -549,6 +549,7 @@ function WorkspaceInvoices() {
   const [issuerProfile, setIssuerProfile] = useState<{ userId: string; name: string; email: string } | null>(null)
   const [companyBrandingLoaded, setCompanyBrandingLoaded] = useState(false)
   const [companyLegalDetails, setCompanyLegalDetails] = useState<CompanyInvoiceLegalDetails | null>(null)
+  const termsEdited = useRef(false)
   const [companyLegalLoaded, setCompanyLegalLoaded] = useState(false)
   const [includeSellerDetails, setIncludeSellerDetails] = useState(true)
   const [includeIssuerDetails, setIncludeIssuerDetails] = useState(true)
@@ -762,6 +763,7 @@ function WorkspaceInvoices() {
         }
         const legal = payload.legal
         setCompanyLegalDetails(legal)
+
         setCompanyLegalLoaded(true)
       })
       .catch(() => {
@@ -852,6 +854,7 @@ function WorkspaceInvoices() {
       payments: [],
       items: [newItem(defaultTaxRate)],
     })
+    termsEdited.current = false
     setShowForm(false)
     setQuickClient({ name: '', phone: '', interested_in: '' })
     setSourceContractId('')
@@ -1087,6 +1090,13 @@ function WorkspaceInvoices() {
     }
   }
 
+  // Deep links can open the form before workspace defaults arrive.
+  useEffect(() => {
+    if (!showForm || editingInvoice || reviewingLocalDraft || termsEdited.current || !companyLegalDetails) return
+    const terms = companyLegalDetails.payment_terms ?? ''
+    setFormData(current => current.payment_terms === terms ? current : { ...current, payment_terms: terms })
+  }, [showForm, editingInvoice, reviewingLocalDraft, companyLegalDetails])
+
   const editorValues = showForm ? JSON.stringify([formData, overrides, quickClient]) : ''
   const initialValues = useRef<string | null>(null)
   useEffect(() => {
@@ -1278,11 +1288,12 @@ function WorkspaceInvoices() {
       client_id: clientId,
       invoice_number: canSaveOnline ? makeInvoiceNumber(invoices) : '',
       currency: normalizeCurrencyCode(currentCompany?.currency ?? current.currency),
+      payment_terms: companyLegalDetails?.payment_terms ?? '',
     }))
     setQuickClient({ name: '', phone: '', interested_in: '' })
     setShowForm(true)
     setPrefilledClientId(clientId)
-  }, [clients, createForClientRequested, currentCompany?.currency, currentCompany?.id, invoices, isOnline, prefilledClientId, searchParams])
+  }, [clients, companyLegalDetails?.payment_terms, createForClientRequested, currentCompany?.currency, currentCompany?.id, invoices, isOnline, prefilledClientId, searchParams])
 
   useEffect(() => {
     setSelectedInvoiceIds(new Set())
@@ -1435,7 +1446,7 @@ function WorkspaceInvoices() {
     router.replace('/app/invoices', { scroll: false })
   }, [currentCompany?.id, handleEdit, invoices, loadedInvoiceWorkspace, loading, locale, requestedInvoiceId, router])
 
-  const refreshParties = async () => {
+  const refreshParties = async (confirm: (next: typeof parties, terms: string) => boolean) => {
     if (!currentCompany || isFinalizedInvoice || refreshing || saving) return
     setRefreshing(true)
     try {
@@ -1447,7 +1458,9 @@ function WorkspaceInvoices() {
         .select('id,name,email,phone,client_company,street,house_number,postal_code,city,country,tax_number,vat_id')
         .eq('company_id', currentCompany.id).eq('id', formData.client_id).single() : null
       if (customer && !customer.data) throw new Error()
-      setOverrides(invoiceParties(legal, customer?.data))
+      const next = invoiceParties(legal, customer?.data)
+      if (!confirm(next, legal.payment_terms ?? '')) return
+      setOverrides(next)
       setCompanyLegalDetails(legal)
       if (customer?.data) setClients(rows => rows.map(c => c.id === customer.data.id ? customer.data : c))
       setFormData(previous => ({ ...previous, payment_terms: legal.payment_terms ?? '' }))
@@ -2389,6 +2402,12 @@ function WorkspaceInvoices() {
                     value={formData.client_id}
                     disabled={Boolean(sourceContractClientId) || isFinalizedInvoice || !companyLegalLoaded}
                     onChange={(value) => {
+                      if (value === formData.client_id) return
+                      const original = invoiceParties(null, clients.find(c => c.id === formData.client_id)).buyer
+                      const changed = formData.client_id
+                        ? JSON.stringify(parties.buyer) !== JSON.stringify(original)
+                        : Boolean(quickClient.name || quickClient.phone || quickClient.interested_in)
+                      if (changed && !window.confirm(discardLabel)) return
                       setOverrides({ sender: parties.sender, buyer: invoiceParties(null, clients.find(c => c.id === value)).buyer })
                       setFormData({ ...formData, client_id: value })
                       if (value) setQuickClient({ name: '', phone: '', interested_in: '' })
@@ -2432,7 +2451,7 @@ function WorkspaceInvoices() {
                   </details>
                 )}
               </div>
-              {!isFinalizedInvoice && <InvoiceParties value={parties} change={setOverrides}
+              {!isFinalizedInvoice && <InvoiceParties value={parties} change={setOverrides} paymentTerms={formData.payment_terms}
                 disabled={saving || refreshing || !companyLegalLoaded} offline={!isOnline} refresh={refreshParties} />}
               <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                 <label className="space-y-1">
@@ -2692,7 +2711,10 @@ function WorkspaceInvoices() {
               <fieldset disabled={isFinalizedInvoice} className="grid min-w-0 gap-3">
                 <label className="min-w-0 space-y-1">
                   <span className="text-sm font-medium">{t('invoiceSettings.paymentTerms')}</span>
-                  <textarea value={formData.payment_terms} disabled={isFinalizedInvoice} onChange={(event) => setFormData({ ...formData, payment_terms: event.target.value })} className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-slate-50 disabled:text-slate-600" />
+                  <textarea value={formData.payment_terms} disabled={isFinalizedInvoice} onChange={(event) => {
+                    termsEdited.current = true
+                    setFormData({ ...formData, payment_terms: event.target.value })
+                  }} className="min-h-20 w-full rounded-md border px-3 py-2 disabled:bg-slate-50 disabled:text-slate-600" />
                 </label>
               <label className="block space-y-1">
                 <span className="text-sm font-medium">{t('invoices.clientDetailsForPrint')}</span>

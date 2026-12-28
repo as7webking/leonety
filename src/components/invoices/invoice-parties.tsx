@@ -15,8 +15,8 @@ const copy = {
   fr: ['Émetteur', 'Destinataire', 'Actualiser depuis les fiches', 'Remplacer les coordonnées et les conditions de paiement ?', 'E-mail de facturation (pas de connexion)'],
 }
 
-export function InvoiceParties({ value, change, refresh, disabled, offline }: {
-  value: Parties; change: (next: Parties) => void; refresh: () => void; disabled: boolean; offline: boolean
+export function InvoiceParties({ value, change, refresh, disabled, offline, paymentTerms }: {
+  value: Parties; change: (next: Parties) => void; refresh: (confirm: (next: Parties, terms: string) => boolean) => void; paymentTerms: string; disabled: boolean; offline: boolean
 }) {
   const { locale, t } = useI18n()
   const labels = copy[locale]
@@ -33,6 +33,25 @@ export function InvoiceParties({ value, change, refresh, disabled, offline }: {
     street: 'workspaceLegal.street', house_number: 'workspaceLegal.houseNumber', postal_code: 'workspaceLegal.postalCode',
     city: 'workspaceLegal.city', country: 'workspaceLegal.country', tax_number: 'contracts.party.taxNumber', vat_id: 'workspaceLegal.vatId',
   }
+  function confirmRefresh(next: Parties, terms: string) {
+    const extra = {
+      commercial_register: 'workspaceLegal.commercialRegister', register_court: 'workspaceLegal.registerCourt',
+      registration_number: 'workspaceLegal.registrationNumber', professional_regulatory_info: 'workspaceLegal.regulatoryInformation',
+      additional_legal_text: 'workspaceLegal.additionalLegalText',
+    }
+    const changes: string[] = []
+    function compare<K extends keyof Parties>(side: K, title: string, names: Record<keyof Parties[K], string>) {
+      const fields = (Object.keys(names) as Array<keyof Parties[K] & string>)
+        .filter(key => key !== 'id' && value[side][key] !== next[side][key])
+        .map(key => key === 'legal_email' ? labels[4] : names[key] ? t(names[key]) : key.toUpperCase())
+      if (fields.length) changes.push(title + ': ' + fields.join(', '))
+    }
+    compare('sender', labels[0], { ...sender, ...extra })
+    compare('buyer', labels[1], { ...buyer, id: '' })
+    if (paymentTerms !== terms) changes.push(t('invoiceSettings.paymentTerms'))
+    return !changes.length || window.confirm([labels[3], ...changes].join('\n\n'))
+  }
+
   function fields<K extends keyof Parties>(side: K, keys: Partial<Record<keyof Parties[K], string>>) {
     return <div className="grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-3">
       {(Object.keys(keys) as Array<keyof Parties[K] & string>).map(key =>
@@ -48,7 +67,7 @@ export function InvoiceParties({ value, change, refresh, disabled, offline }: {
     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
       <a href="/app/settings/legal" target="_blank" rel="noopener noreferrer" className="text-primary underline">{t('workspaceLegal.openSettings')}</a>
       <Button type="button" size="sm" variant="outline" disabled={offline || disabled}
-        onClick={() => { if (window.confirm(labels[3])) refresh() }}>{labels[2]}</Button>
+        onClick={() => refresh(confirmRefresh)}>{labels[2]}</Button>
     </div>
     <details className="py-3"><summary className="cursor-pointer break-words font-medium">{labels[0]}: {value.sender.legal_name || '…'}</summary>
       {fields('sender', sender)}
