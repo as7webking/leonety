@@ -1,5 +1,7 @@
 'use client'
 
+import { isProtectedFinanceError } from '@/lib/finance-protection'
+
 import { FinanceHeader } from '@/components/finance/finance-header'
 import { FinanceFeedback, useFinanceFeedback, useRecordValidation } from '@/components/finance/finance-feedback'
 import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
@@ -712,7 +714,7 @@ export default function TransactionsPage() {
         const updated = await updateSelectedRows(supabase, workspace, type === 'income' ? 'incomes' : 'expenses', ids, payload)
         updated.forEach(id => confirmed.add(type + ':' + id))
       } catch (error) {
-        failure = isMissingOptionalColumn(error as { code?: string; message?: string })
+        failure = isProtectedFinanceError(error) ? t('finance.protectedRecord') : isMissingOptionalColumn(error as { code?: string; message?: string })
           ? ('title' in payload ? t('transactions.titleMigrationRequired') : t('transactions.bulkMigrationRequired'))
           : t('common.error')
         break

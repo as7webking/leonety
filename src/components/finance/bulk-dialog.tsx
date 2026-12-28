@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/contexts/i18n-context'
 import { createPortal } from 'react-dom'
+import { isProtectedFinanceError } from '@/lib/finance-protection'
 import { trapFocusWithin } from '@/lib/dialog-focus'
 
 export function BulkDialog({ title, children, action, valid, onCancel, onApply, error }: {
@@ -19,7 +20,7 @@ export function BulkDialog({ title, children, action, valid, onCancel, onApply, 
   const ref = useRef<HTMLDialogElement>(null)
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState('')
   const id = useId()
   useLayoutEffect(() => {
     const dialog = ref.current!
@@ -45,11 +46,11 @@ export function BulkDialog({ title, children, action, valid, onCancel, onApply, 
         if (!valid || pending.current) return
         pending.current = true
         setBusy(true)
-        setFailed(false)
+        setFailure('')
         try {
           await onApply()
-        } catch {
-          setFailed(true)
+        } catch (cause) {
+          setFailure(isProtectedFinanceError(cause) ? t('finance.protectedRecord') : t('common.error'))
         } finally {
           pending.current = false
           setBusy(false)
@@ -58,7 +59,7 @@ export function BulkDialog({ title, children, action, valid, onCancel, onApply, 
         <h2 className="px-5 pt-4 text-lg font-semibold" id={id}>{title}</h2>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
           <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm">{children}</fieldset>
-          {(failed || error) && <p role="alert" className="mt-2 text-sm text-red-700">{error || t('common.error')}</p>}
+          {(failure || error) && <p role="alert" className="mt-2 text-sm text-red-700">{error || failure}</p>}
         </div>
         <div className="flex flex-wrap justify-end gap-2 border-t px-5 py-3 [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal">
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>{t('common.cancel')}</Button>

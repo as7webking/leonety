@@ -1,5 +1,7 @@
 'use client'
 
+import { isProtectedFinanceError } from '@/lib/finance-protection'
+
 import { FinanceHeader } from '@/components/finance/finance-header'
 import { BulkEditDialog, type BulkValues } from '@/components/finance/bulk-dialog'
 import { updateSelectedRows } from '@/components/finance/bulk-update'
@@ -446,6 +448,7 @@ export default function ExpensesPage() {
       loadExpenses()
     } catch (error) {
       console.error('Expense submit error:', formatValidationError(error))
+      if (isProtectedFinanceError(error)) return setErrorMessage(t('finance.protectedRecord'))
       setErrorMessage(error instanceof Error && error.message === 'FX_RATE_UNAVAILABLE'
         ? t('currencySnapshot.rateUnavailable')
         : isMissingOptionalColumn(error as { code?: string; message?: string })
@@ -523,7 +526,7 @@ export default function ExpensesPage() {
       loadExpenses()
       setSuccessMessage(t('expenses.deleted'))
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to delete expense')
+      setErrorMessage(isProtectedFinanceError(error) ? t('finance.protectedRecord') : error instanceof Error ? error.message : 'Failed to delete expense')
     }
   }
 

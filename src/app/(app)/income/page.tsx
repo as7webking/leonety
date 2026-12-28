@@ -1,5 +1,7 @@
 'use client'
 
+import { isProtectedFinanceError } from '@/lib/finance-protection'
+
 import { FinanceHeader } from '@/components/finance/finance-header'
 import { FinanceFeedback, useFinanceFeedback, useRecordValidation } from '@/components/finance/finance-feedback'
 import { RecordDrawer, RecordSelect } from '@/components/finance/record-drawer'
@@ -444,6 +446,7 @@ export default function IncomePage() {
       loadIncomes()
     } catch (error) {
       console.error('Income submit error:', formatValidationError(error))
+      if (isProtectedFinanceError(error)) return setErrorMessage(t('finance.protectedRecord'))
       setErrorMessage(error instanceof Error && error.message === 'FX_RATE_UNAVAILABLE'
         ? t('currencySnapshot.rateUnavailable')
         : isMissingOptionalColumn(error as { code?: string; message?: string })
@@ -528,7 +531,7 @@ export default function IncomePage() {
       loadIncomes()
       setSuccessMessage(t('income.deleted'))
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to delete income')
+      setErrorMessage(isProtectedFinanceError(error) ? t('finance.protectedRecord') : error instanceof Error ? error.message : 'Failed to delete income')
     }
   }
 
@@ -637,7 +640,8 @@ export default function IncomePage() {
           title,
         }),
       })
-      const result = await response.json().catch(() => ({})) as { updatedCount?: number }
+      const result = await response.json().catch(() => ({})) as { updatedCount?: number; error?: string }
+      if (result.error === 'protected_record') return setErrorMessage(t('finance.protectedRecord'))
 
       if (!response.ok || result.updatedCount !== selectedIncomeIds.length) {
         throw new Error('bulk_income_title_update_failed')

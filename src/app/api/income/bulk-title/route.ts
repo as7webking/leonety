@@ -1,3 +1,4 @@
+import { isProtectedFinanceError } from '@/lib/finance-protection'
 import { NextResponse } from 'next/server'
 import { bulkIncomeTitleRequestSchema } from '@/lib/income-bulk-title'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
       .select('id')
 
     if (updateError) {
+      if (isProtectedFinanceError(updateError)) return NextResponse.json({ error: 'protected_record' }, { status: 409 })
       return NextResponse.json({ error: 'income_update_failed' }, { status: 500 })
     }
 

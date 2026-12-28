@@ -4,6 +4,7 @@ type Dictionary = Record<string, string>
 
 export const financeUiDictionaries: Record<Locale, Dictionary> = {
   en: {
+    'finance.protectedRecord': 'This entry is linked to an invoice or stock movement. Make corrections in the source document.',
     'finance.clearSelection': 'Clear selection',
     'finance.clearValue': 'Clear value',
     'finance.unconfirmed': 'Unconfirmed: {count}',
@@ -35,6 +36,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Could not duplicate expense.',
   },
   de: {
+    'finance.protectedRecord': 'Dieser Eintrag ist mit einer Rechnung oder Lagerbewegung verknüpft. Korrekturen sind nur am Ursprungsbeleg möglich.',
     'finance.clearSelection': 'Auswahl aufheben',
     'finance.clearValue': 'Wert löschen',
     'finance.unconfirmed': 'Nicht bestätigt: {count}',
@@ -66,6 +68,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Ausgabe konnte nicht dupliziert werden.',
   },
   ru: {
+    'finance.protectedRecord': 'Запись связана со счётом или движением товара. Внесите исправление в исходном документе.',
     'finance.clearSelection': 'Снять выделение',
     'finance.clearValue': 'Очистить поле',
     'finance.unconfirmed': 'Не подтверждено: {count}',
@@ -97,6 +100,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не удалось продублировать расход.',
   },
   tr: {
+    'finance.protectedRecord': 'Bu kayıt bir faturaya veya stok hareketine bağlı. Düzeltmeyi kaynak belgede yapın.',
     'finance.clearSelection': 'Seçimi temizle',
     'finance.clearValue': 'Değeri sil',
     'finance.unconfirmed': 'Onaylanmadı: {count}',
@@ -128,6 +132,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Gider çoğaltılamadı.',
   },
   uk: {
+    'finance.protectedRecord': 'Запис пов’язаний із рахунком або рухом товару. Внесіть виправлення у вихідному документі.',
     'finance.clearSelection': 'Зняти виділення',
     'finance.clearValue': 'Очистити поле',
     'finance.unconfirmed': 'Не підтверджено: {count}',
@@ -159,6 +164,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Не вдалося продублювати витрату.',
   },
   pl: {
+    'finance.protectedRecord': 'Wpis jest powiązany z fakturą lub ruchem magazynowym. Wprowadź korektę w dokumencie źródłowym.',
     'finance.clearSelection': 'Odznacz wszystkie',
     'finance.clearValue': 'Wyczyść wartość',
     'finance.unconfirmed': 'Niepotwierdzone: {count}',
@@ -190,6 +196,7 @@ export const financeUiDictionaries: Record<Locale, Dictionary> = {
     'expenses.duplicateFailed': 'Nie udało się zduplikować wydatku.',
   },
   fr: {
+    'finance.protectedRecord': 'Cette écriture est liée à une facture ou à un mouvement de stock. Corrigez le document d’origine.',
     'finance.clearSelection': 'Désélectionner',
     'finance.clearValue': 'Effacer la valeur',
     'finance.unconfirmed': 'Non confirmés : {count}',
