@@ -82,7 +82,7 @@ test('catalog is authenticated and consumes persisted workspace activation state
   assert.match(page, /setDeactivationTarget\(addon\.id\)/)
   assert.match(page, /\}, \[currentCompanyId\]\)/)
   assert.match(page, /ConfirmDialog/)
-  assert.match(page, /addons\.deactivateConfirm\.description/)
+  assert.match(page, /targetAddon\.details\.deactivationKey/)
   assert.match(page, /destructive/)
   assert.match(api, /auth\.getUser\(\)/)
   assert.match(api, /account\.companyIds\.includes\(parsed\.data\.workspaceId\)/)

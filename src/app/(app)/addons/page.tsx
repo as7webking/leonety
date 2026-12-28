@@ -353,7 +353,7 @@ export default function AddonsPage() {
       <ConfirmDialog
         open={Boolean(targetAddon && targetActivation?.enabled && targetActivation.canManage)}
         title={t('addons.deactivateConfirm.title')}
-        description={targetAddon ? t('addons.deactivateConfirm.description') : ''}
+        description={targetAddon ? t(targetAddon.details.deactivationKey) : ''}
         errorMessage={saveError ? t('addons.saveFailed') : undefined}
         confirmLabel={t('addons.deactivate')}
         cancelLabel={t('common.cancel')}

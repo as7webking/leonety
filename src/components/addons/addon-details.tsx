@@ -69,6 +69,9 @@ export function AddonDetails({ addon }: { addon: BuiltInAddonDefinition }) {
       {error && <div role="alert" className="mb-4 text-rose-800">{t('addons.loadFailed')} <button className={actionClass} onClick={() => void refresh()}>{t('addons.retry')}</button></div>}
       {!currentCompany && !loading && <p>{t('addons.noWorkspace')}</p>}
       <section className="mb-5 flex flex-wrap items-center gap-2 border-y border-slate-200 py-3">
+        {state?.lifecycle === 'deactivated' && addon.id === 'kassenbuch-de' && addon.route && (
+          <Link className={actionClass} href={addon.route}>{t('cashBook.history')}</Link>
+        )}
         {state?.canOpen && addon.route && <Link className={primaryClass} href={addon.route}>{t('addons.open')}</Link>}
         {!loading && !error && state?.canManage && state.canEnable && !state.enabled && (
           <button type="button" className={primaryClass} disabled={pending || atLimit} onClick={() => void change(true)}>{pending ? t('addons.saving') : t('addons.activate')}</button>
@@ -116,7 +119,7 @@ export function AddonDetails({ addon }: { addon: BuiltInAddonDefinition }) {
           {!changelog && <p className="text-slate-500">{t('addons.details.changelog')}: {t('addons.details.notProvided')}</p>}
         </aside>
       </div>
-      <ConfirmDialog open={confirm} title={t('addons.deactivateConfirm.title')} description={t('addons.deactivateConfirm.description')}
+      <ConfirmDialog open={confirm} title={t('addons.deactivateConfirm.title')} description={t(addon.details.deactivationKey)}
         confirmLabel={t('addons.deactivate')} cancelLabel={t('common.cancel')} destructive
         errorMessage={saveError ? t('addons.saveFailed') : undefined}
         onCancel={() => setConfirm(false)} onConfirm={() => change(false)} />

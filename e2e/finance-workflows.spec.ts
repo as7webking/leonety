@@ -83,10 +83,11 @@ test.describe('synthetic finance workflow', () => {
     })
     let workspaceId = ''
     const toggle = async (enabled: boolean) => {
-      const response = await page.request.patch('/api/addons', {
+      const submit = () => page.request.patch('/api/addons', {
         data: { workspaceId, addonId: 'kassenbuch-de', enabled },
       })
-      expect(response.status()).toBe(200)
+      const responses = await Promise.all([submit(), submit()])
+      expect(responses.map(response => response.status())).toEqual([200, 200])
       const { data } = await db.from('workspace_addon_activations').select('addon_id')
         .eq('company_id', workspaceId).eq('enabled', true).throwOnError()
       expect(data).toEqual(enabled ? [{ addon_id: 'kassenbuch-de' }] : [])
@@ -129,6 +130,15 @@ test.describe('synthetic finance workflow', () => {
         } })
         expect(denied.status()).toBe(403)
         expect(await denied.json()).toEqual({ error: 'addon_disabled' })
+
+        await page.goto('/app/addons/kassenbuch-de')
+        await page.locator('main a[href="/kassenbuch"]').click()
+        await expect(page.locator('aside a[href="/kassenbuch"]')).toHaveCount(0)
+        const download = page.waitForEvent('download')
+        await page.getByRole('button', { name: /Export complete register|Gesamtes Kassenbuch exportieren|Экспортировать всю кассу/i }).click()
+        const csv = await download
+        expect(csv.suggestedFilename()).toMatch(/\.csv$/i)
+        expect(await csv.failure()).toBeNull()
       }
       await createFinanceRecord('/app/income', incomeTitle)
 

@@ -94,7 +94,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'A4 cash-book, reconciliation and closure print views, and register/period CSV exports.',
     'addons.kassenbuchDe.features.settings': 'Workspace-specific preferences for reporting, receipts, print, CSV and reconciliation.',
     'addons.kassenbuchDe.activation': 'Activation is explicit, workspace-specific and requires an authorized workspace owner. It is disabled by default and is available only when the addon is released for the current environment and the plan limit allows it.',
-    'addons.kassenbuchDe.deactivation': 'Deactivation stops operational use for the workspace. It does not delete ledger data; authorized historical reads are retained, and reactivation restores access.',
+    'addons.kassenbuchDe.deactivation': 'New postings stop. History and receipts are retained, and posted entries stay protected. You can still view and export the ledger.',
     'addons.kassenbuchDe.retention': 'Register, ledger, correction, reconciliation, closure and receipt history is preserved when the addon is deactivated. Workspace deletion and external retention obligations are governed separately.',
   },
   de: {
@@ -192,7 +192,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'A4-Druckansichten für Kassenbuch, Kassensturz und Abschluss sowie CSV-Exporte für Kasse und Zeitraum.',
     'addons.kassenbuchDe.features.settings': 'Arbeitsbereichsbezogene Einstellungen für Zeitraum, Belege, Druck, CSV und Kassensturz.',
     'addons.kassenbuchDe.activation': 'Die Aktivierung erfolgt ausdrücklich pro Arbeitsbereich und erfordert einen berechtigten Inhaber. Standardmäßig ist das Addon deaktiviert. Es kann nur aktiviert werden, wenn es in der Umgebung freigegeben ist und das Tariflimit es zulässt.',
-    'addons.kassenbuchDe.deactivation': 'Nach der Deaktivierung ist der operative Zugriff im Arbeitsbereich gesperrt. Kassendaten werden nicht gelöscht; berechtigte historische Lesezugriffe bleiben erhalten und eine erneute Aktivierung stellt den Zugriff wieder her.',
+    'addons.kassenbuchDe.deactivation': 'Neue Buchungen sind gesperrt. Verlauf und Belege bleiben erhalten, Buchungen geschützt. Das Kassenbuch bleibt einsehbar und exportierbar.',
     'addons.kassenbuchDe.retention': 'Kassen-, Buchungs-, Korrektur-, Kassensturz-, Abschluss- und Belegverläufe bleiben bei einer Deaktivierung erhalten. Löschung des Arbeitsbereichs und externe Aufbewahrungspflichten sind davon getrennt geregelt.',
   },
   ru: {
@@ -290,7 +290,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'Печатные формы A4 для кассовой книги, сверки и закрытия, а также CSV-экспорт кассы и периода.',
     'addons.kassenbuchDe.features.settings': 'Настройки рабочего пространства для периодов, документов, печати, CSV и сверки.',
     'addons.kassenbuchDe.activation': 'Активация выполняется отдельно для рабочего пространства и доступна уполномоченному владельцу. По умолчанию дополнение отключено; активация возможна только при разрешённой доступности в текущей среде и наличии места по тарифу.',
-    'addons.kassenbuchDe.deactivation': 'После отключения операционная работа в этом пространстве блокируется. Данные не удаляются, авторизованный просмотр истории сохраняется, а повторная активация восстанавливает доступ.',
+    'addons.kassenbuchDe.deactivation': 'Новые проводки будут отключены. История и чеки сохранятся, проведённые записи останутся защищёнными. Просмотр и экспорт кассовой книги останутся доступны.',
     'addons.kassenbuchDe.retention': 'При деактивации сохраняются кассы, проводки, исправления, сверки, закрытия и история документов. Удаление рабочего пространства и внешние требования к хранению регулируются отдельно.',
   },
   tr: {
@@ -388,7 +388,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'Kasa defteri, sayım ve kapanış için A4 baskı görünümleri ile kasa/dönem CSV dışa aktarımları.',
     'addons.kassenbuchDe.features.settings': 'Dönem, makbuz, yazdırma, CSV ve sayım için çalışma alanına özel tercihler.',
     'addons.kassenbuchDe.activation': 'Etkinleştirme, yetkili çalışma alanı sahibi tarafından her çalışma alanı için ayrı yapılır. Varsayılan olarak kapalıdır; yalnızca geçerli ortamda kullanıma açılmışsa ve plan sınırı izin veriyorsa etkinleştirilebilir.',
-    'addons.kassenbuchDe.deactivation': 'Devre dışı bırakıldığında çalışma alanındaki operasyonel kullanım durur. Defter verileri silinmez; yetkili geçmiş okuma erişimi korunur ve yeniden etkinleştirme erişimi geri getirir.',
+    'addons.kassenbuchDe.deactivation': 'Yeni kayıtlar durur. Geçmiş ve makbuzlar saklanır, işlenmiş kayıtlar korunur. Kasa defterini görüntüleyebilir ve dışa aktarabilirsiniz.',
     'addons.kassenbuchDe.retention': 'Devre dışı bırakma kasa, kayıt, düzeltme, sayım, kapanış ve makbuz geçmişini silmez. Çalışma alanı silme ve harici saklama yükümlülükleri ayrı konulardır.',
   },
   uk: {
@@ -486,7 +486,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'Друк A4 касової книги, перерахунку та закриття, а також CSV-експорт каси й періоду.',
     'addons.kassenbuchDe.features.settings': 'Налаштування періодів, документів, друку, CSV та перерахунку для робочого простору.',
     'addons.kassenbuchDe.activation': 'Активація виконується окремо для робочого простору його уповноваженим власником. За замовчуванням додаток вимкнений; активація можлива лише після відкриття доступності для середовища та в межах тарифу.',
-    'addons.kassenbuchDe.deactivation': 'Після вимкнення операційне використання в робочому просторі припиняється. Дані книги не видаляються, авторизований перегляд історії зберігається, а повторна активація відновлює доступ.',
+    'addons.kassenbuchDe.deactivation': 'Нові проведення буде вимкнено. Історія та чеки збережуться, проведені записи залишаться захищеними. Перегляд та експорт касової книги залишаться доступними.',
     'addons.kassenbuchDe.retention': 'Вимкнення не видаляє каси, записи, виправлення, перерахунки, закриття чи історію документів. Видалення робочого простору та зовнішні строки зберігання регулюються окремо.',
   },
   pl: {
@@ -584,7 +584,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'Wydruki A4 księgi kasowej, spisu i zamknięcia oraz eksporty CSV kasy i okresu.',
     'addons.kassenbuchDe.features.settings': 'Ustawienia obszaru roboczego dotyczące okresów, dowodów, wydruku, CSV i spisu.',
     'addons.kassenbuchDe.activation': 'Aktywacja jest jawna, osobna dla każdego obszaru roboczego i wymaga uprawnień właściciela. Domyślnie dodatek jest wyłączony; można go włączyć tylko po udostępnieniu w danym środowisku i w ramach limitu planu.',
-    'addons.kassenbuchDe.deactivation': 'Dezaktywacja zatrzymuje operacyjne użycie dodatku w obszarze roboczym. Dane księgi nie są usuwane, autoryzowany dostęp historyczny pozostaje, a ponowna aktywacja przywraca dostęp.',
+    'addons.kassenbuchDe.deactivation': 'Nowe księgowania zostaną zablokowane. Historia i dowody pozostaną zachowane, a wpisy chronione. Nadal można przeglądać i eksportować księgę.',
     'addons.kassenbuchDe.retention': 'Dezaktywacja zachowuje kasy, wpisy, korekty, uzgodnienia, zamknięcia i historię dowodów. Usuwanie obszaru roboczego i zewnętrzne obowiązki przechowywania są regulowane osobno.',
   },
   fr: {
@@ -682,7 +682,7 @@ export const addonFoundationDictionaries = {
     'addons.kassenbuchDe.features.reports': 'Vues d’impression A4 du livre, du comptage et des clôtures, ainsi que des exports CSV par caisse et période.',
     'addons.kassenbuchDe.features.settings': 'Préférences d’espace de travail pour les périodes, justificatifs, impression, CSV et comptage.',
     'addons.kassenbuchDe.activation': 'L’activation est explicite, propre à chaque espace de travail et réservée à un propriétaire autorisé. L’extension est désactivée par défaut ; elle ne peut être activée que si elle est disponible dans l’environnement et dans la limite du forfait.',
-    'addons.kassenbuchDe.deactivation': 'La désactivation arrête l’utilisation opérationnelle dans l’espace de travail. Les données ne sont pas supprimées ; la lecture historique autorisée est conservée et la réactivation rétablit l’accès.',
+    'addons.kassenbuchDe.deactivation': 'Les nouvelles écritures seront bloquées. L’historique et les justificatifs seront conservés, les écritures resteront protégées. La consultation et l’export du journal resteront possibles.',
     'addons.kassenbuchDe.retention': 'La désactivation conserve les caisses, écritures, corrections, rapprochements, clôtures et l’historique des justificatifs. La suppression d’un espace et les obligations externes de conservation sont traitées séparément.',
   },
 } as const
