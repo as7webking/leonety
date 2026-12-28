@@ -4,9 +4,34 @@ import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires explicit extensions.
 import { financeUiDictionaries } from './finance-ui-i18n.ts'
 // @ts-expect-error Node's native TypeScript runner requires explicit extensions.
-import { FINANCE_PAGE_SIZES, filterFinanceRecordsByDate, formatHistoricalRateDetail, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, matchesFinanceSearch, matchesOptionalDateRange, normalizeFinancePageSize, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from './finance-ui.ts'
+import { formatBusinessDate, FINANCE_PAGE_SIZES, filterFinanceRecordsByDate, formatHistoricalRateDetail, getFinanceDatePreset, getFinanceDatePresetRange, isValidOptionalDateRange, matchesFinanceSearch, matchesOptionalDateRange, normalizeFinancePageSize, paginateFinanceRecords, selectFinanceRecordsForPrint, sortFinanceRecords } from './finance-ui.ts'
 
 const locales = ['en', 'de', 'ru', 'tr', 'uk', 'pl', 'fr'] as const
+
+test('date-only display does not cross midnight at either edge of UTC', () => {
+  const previous = process.env.TZ
+  try {
+    for (const zone of ['America/Los_Angeles', 'Pacific/Kiritimati', 'Europe/Berlin']) {
+      process.env.TZ = zone
+      assert.equal(formatBusinessDate('2026-03-29', 'de-DE'), '29.3.2026')
+      assert.equal(formatBusinessDate('2026-10-25', 'en-US'), '10/25/2026')
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+})
+
+test('creation order respects DST offsets, late entry and missing audit data', () => {
+  const rows = [
+    { id: 'early', date: '2026-10-25', created_at: '2026-10-25T02:55:00+02:00', amount: 1 },
+    { id: 'late', date: '2026-10-23', created_at: '2026-10-25T02:05:00+01:00', amount: 2 },
+    { id: 'unknown', date: '2026-10-26', created_at: null, amount: 3 },
+  ]
+  assert.deepEqual(sortFinanceRecords(rows, 'created', 'desc', 'de').map(r => r.id), ['late', 'early', 'unknown'])
+  assert.deepEqual(sortFinanceRecords(rows, 'created', 'asc', 'de').map(r => r.id), ['early', 'late', 'unknown'])
+  assert.deepEqual(filterFinanceRecordsByDate(rows, '2026-10-23', '2026-10-23'), [rows[1]])
+})
 
 test('calendar input and imported dates stay independent of the audit instant', async () => {
   const { localDateInputValue } = await import(new URL('./finance-ui.ts', import.meta.url).href)

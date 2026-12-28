@@ -10,6 +10,15 @@ const transactions = [
   { id: 'i1', type: 'income' as const, date: '2026-10-10', title: 'Beta', description: null, amount: 20, currency: 'EUR', payment_method: 'cash', created_at: '2026-10-10T10:00:00Z' },
 ]
 
+test('creation sorting distinguishes a late entry from its business date', () => {
+  const late = { ...transactions[2], created_at: '2026-10-12T10:00:00Z' }
+  const rows = [transactions[0], late, transactions[1]]
+  const sorted = (order: string) => orderTransactions(rows, order, 'chronological', 'chronological')
+  assert.equal(sorted('created-desc')[0].id, late.id)
+  assert.equal(sorted('created-asc')[0].id, 'e1')
+  assert.equal(sorted('date-desc')[2].id, late.id)
+})
+
 test('merges descending server-ordered transaction lists and preserves income-first date ties', () => {
   const incomes = [
     { id: 'income-new', date: '2026-05-03' },

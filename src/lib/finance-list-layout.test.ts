@@ -39,7 +39,7 @@ test('Income, Expenses and Transactions render date-only values in the active UI
     ['Expenses', expensesPage, 'expense'],
     ['Transactions', transactionsPage, 'transaction'],
   ] as const) {
-    assert.ok(source.includes(`date={new Date(\`\${${record}.date}T00:00:00\`).toLocaleDateString(intlLocale)}`), name)
+    assert.ok(source.includes(`date={<FinanceDate record={${record}} locale={intlLocale} />}`), name)
   }
 })
 

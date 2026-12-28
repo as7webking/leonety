@@ -42,6 +42,9 @@ test.describe('synthetic finance workflow', () => {
       await page.getByRole('button', { name: addButtonName }).first().click()
       const form = page.locator('main form').last()
       await form.locator('input[inputmode="decimal"]').fill('12.34')
+      const clock = form.locator('input[type=time]')
+      await expect(clock).toHaveValue('')
+      await clock.fill('14:37:26')
       const titleInput = form.locator(path === '/app/income' ? 'input[list="income-title-suggestions"]' : 'input[list="expense-title-suggestions"]')
       await titleInput.fill(title)
 
@@ -51,7 +54,11 @@ test.describe('synthetic finance workflow', () => {
       await expect(category).not.toHaveValue('')
 
       await form.locator('button[type="submit"]').click()
-      await expect(page.locator('article.finance-list-grid').getByText(title, { exact: true })).toBeVisible()
+      const row = page.locator('article.finance-list-grid').filter({ has: page.getByText(title, { exact: true }) })
+      await expect(row).toBeVisible()
+      await row.locator('button[aria-controls]').first().click()
+      await expect(row.locator('[popover]:visible')).toContainText('14:37:26')
+      await page.keyboard.press('Escape')
     }
 
     const actionsFor = (title: string) => page.locator('article.finance-list-grid')
@@ -151,6 +158,7 @@ test.describe('synthetic finance workflow', () => {
       await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const editForm = page.locator('main form').last()
       await page.screenshot({ path: testInfo.outputPath('income-edit.png'), style: 'nextjs-portal {display:none!important}' })
+      await expect(editForm.locator('input[type=time]')).toHaveValue('14:37:26')
       const created = await editForm.locator('time').getAttribute('datetime')
       expect(Date.parse(created!)).toBeGreaterThan(0)
       await editForm.locator('input[list="income-title-suggestions"]').fill(editedIncomeTitle)
@@ -235,6 +243,7 @@ test.describe('synthetic finance workflow', () => {
       await actionsFor(expenseTitle).click()
       await page.locator('[popover]:visible').getByRole('button', { name: editActionName }).click()
       const expenseEditForm = page.locator('main form').last()
+      await expect(expenseEditForm.locator('input[type=time]')).toHaveValue('14:37:26')
       await expect(expenseEditForm.locator('time')).toHaveCount(1)
       await expenseEditForm.locator('input[list="expense-title-suggestions"]').fill(editedExpenseTitle)
       await expenseEditForm.locator('button[type="submit"]').click()
