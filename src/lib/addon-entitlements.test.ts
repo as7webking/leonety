@@ -4,7 +4,7 @@ import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { getStandardAddonActivationLimit } from './billing/plans.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, resolveOperationalAddonKeys } from './addon-entitlements.ts'
+import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, passesAddonSlotSelection, resolveOperationalAddonKeys } from './addon-entitlements.ts'
 
 const activationRoute = readFileSync(new URL('../app/api/addons/route.ts', import.meta.url), 'utf8')
 const selectionRoute = readFileSync(new URL('../app/api/addons/operational-selection/route.ts', import.meta.url), 'utf8')
@@ -20,6 +20,18 @@ const testRegistry = [
 ] as const
 
 const eligibleIds = getEligibleStandardAddonIds(testRegistry)
+test('downgrade selection restricts only counted activations in their exact workspace', () => {
+  const first = { workspaceId: 'ws-a', addonId: 'kassenbuch-de' }
+  const second = { ...first, workspaceId: 'ws-b' }
+  const uncounted = { ...first, addonId: 'fixture-core' }
+  const selected = resolveOperationalAddonKeys([first, second], 1, [getAddonActivationKey(first)])
+  assert.equal(passesAddonSlotSelection(first, eligibleIds, selected), true)
+  assert.equal(passesAddonSlotSelection(second, eligibleIds, selected), false)
+  assert.equal(passesAddonSlotSelection(uncounted, eligibleIds, selected), true)
+  assert.equal(passesAddonSlotSelection(uncounted, eligibleIds, new Set()), true)
+  assert.equal(passesAddonSlotSelection(first, eligibleIds, new Set()), false)
+})
+
 const activations = [
   { workspaceId: 'ws-a', addonId: 'cash-book' },
   { workspaceId: 'ws-b', addonId: 'mail' },

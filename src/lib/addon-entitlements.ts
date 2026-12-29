@@ -20,6 +20,15 @@ export function getAddonActivationKey(activation: AddonActivationIdentity) {
   return `${activation.workspaceId}:${activation.addonId}`
 }
 
+// Only counted activations participate in the owner's downgrade selection.
+export function passesAddonSlotSelection(
+  activation: AddonActivationIdentity,
+  standardAddonIds: readonly string[],
+  selectedKeys: ReadonlySet<string>,
+) {
+  return !standardAddonIds.includes(activation.addonId) || selectedKeys.has(getAddonActivationKey(activation))
+}
+
 export function resolveOperationalAddonKeys<T extends AddonActivationIdentity>(
   activeAddons: readonly T[],
   activationLimit: number | null,

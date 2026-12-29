@@ -4,7 +4,7 @@ import { resolveAccountAccessForUser } from '@/lib/account-access-server'
 import { getStandardAddonActivationLimit } from '@/lib/billing/plans'
 import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, hasRequiredAddonPermissions, resolveOperationalAddonIds, resolveWorkspaceAddonActivationStates } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
-import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
+import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, passesAddonSlotSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -89,14 +89,12 @@ export async function GET(request: Request) {
         addonId: row.addon_id,
         selected: operationalKeys.has(getAddonActivationKey({ workspaceId: row.company_id, addonId: row.addon_id })),
       }))
-      const currentOperationalIds = operationalChoices
-        .filter((choice) => choice.workspaceId === parsedWorkspaceId.data && choice.selected)
-        .map((choice) => choice.addonId)
-      const currentStates = new Set(currentOperationalIds)
       const activationsWithEntitlement = resolveWorkspaceAddonActivationStates(data ?? [], runtimeRegistry).map((activation) => ({
         ...activation,
         canManage: true,
-        operational: !activation.enabled || !activation.available || currentStates.has(activation.addonId),
+        operational: !activation.enabled || !activation.available || passesAddonSlotSelection(
+          { workspaceId: parsedWorkspaceId.data, addonId: activation.addonId }, standardAddonIds, operationalKeys,
+        ),
       }))
       return NextResponse.json({
         workspaceId: parsedWorkspaceId.data,
