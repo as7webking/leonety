@@ -3,6 +3,11 @@
 with
 target_relations(schema_name, relation_name) as (
   values
+    ('public', 'workspace_addon_events'),
+    ('public', 'workspace_addon_lifecycle'),
+    ('public', 'cash_book_invoice_payments'),
+    ('public', 'invoices'),
+    ('public', 'invoice_payments'),
     ('public', 'companies'),
     ('public', 'app_access'),
     ('public', 'billing_subscriptions'),
@@ -41,6 +46,8 @@ inventory(section, object_name, details) as (
     jsonb_build_object(
       'exists', oid is not null,
       'kind', relkind,
+      'view_definition', case when relkind='v' then pg_catalog.pg_get_viewdef(oid, true) end,
+      'options', (select reloptions from pg_catalog.pg_class where oid=relations.oid),
       'rls_enabled', relrowsecurity,
       'rls_forced', relforcerowsecurity,
       'owner', case when relowner is not null then pg_catalog.pg_get_userbyid(relowner) end
@@ -153,6 +160,8 @@ inventory(section, object_name, details) as (
   where n.nspname = 'public'
     and (p.proname like 'cash_book_%'
       or p.proname in (
+        'record_workspace_addon_event', 'capture_invoice_cash_mode', 'stamp_finance_record',
+        'manageable_invoice_ids', 'invoice_revision_scope',
         'set_workspace_addon_activation_audit',
         'set_workspace_addon_activation_with_limit_v1',
         'get_standard_addon_activation_limit_v1',
@@ -163,22 +172,9 @@ inventory(section, object_name, details) as (
 
   union all
   select 'storage_bucket', 'cash-book-receipts',
-    case
-      when pg_catalog.to_regclass('storage.buckets') is null then jsonb_build_object('bucket_table_exists', false)
-      else coalesce((
-        select jsonb_agg(jsonb_build_object('id', x.bucket_id, 'public', x.is_public, 'file_size_limit', x.file_size_limit,
-          'allowed_mime_types', x.allowed_mime_types))
-        from xmltable(
-          '/table/row'
-          passing pg_catalog.query_to_xml(
-            'select id, public as is_public, file_size_limit, allowed_mime_types from storage.buckets where id = ''cash-book-receipts''',
-            false, true, ''
-          )
-          columns bucket_id text path 'id', is_public boolean path 'is_public',
-            file_size_limit bigint path 'file_size_limit', allowed_mime_types text path 'allowed_mime_types'
-        ) as x
-      ), '[]'::jsonb)
-    end
+    coalesce((select jsonb_build_object('id', id, 'public', public,
+      'file_size_limit', file_size_limit, 'allowed_mime_types', allowed_mime_types)
+      from storage.buckets where id = 'cash-book-receipts'), '{"exists":false}'::jsonb)
 
   union all
   select 'migration_history', 'supabase_migrations.schema_migrations',

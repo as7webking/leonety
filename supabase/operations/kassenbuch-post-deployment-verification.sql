@@ -3,6 +3,8 @@
 with
 expected_relations(schema_name, relation_name) as (
   values
+    ('public', 'workspace_addon_events'),
+    ('public', 'cash_book_invoice_payments'),
     ('public', 'workspace_addon_activations'),
     ('public', 'workspace_addon_entitlement_selections'),
     ('public', 'workspace_addon_entitlement_selection_state'),
@@ -28,10 +30,13 @@ relation_checks as (
 ),
 expected_functions(function_name, expected_return, needs_authenticated_execute, needs_service_execute, must_deny_anon, must_share_lock) as (
   values
-    ('cash_book_assert_access', 'void', true, false, true, true),
+    ('cash_book_reverse_entry_v1', 'uuid', true, false, true, false),
+    ('cash_book_link_payment_v1', 'uuid', true, false, true, false),
+    ('cash_book_assert_access', 'void', false, false, true, true),
     ('cash_book_can_read_v1', 'boolean', true, false, true, false),
     ('cash_book_create_register_details_v1', 'uuid', true, false, true, false),
     ('cash_book_update_register_v1', 'void', true, false, true, false),
+    ('cash_book_set_register_active_v1', 'void', true, false, true, false),
     ('cash_book_get_register_balances_v1', null, true, false, true, false),
     ('cash_book_post_entry_v2', 'uuid', true, false, true, false),
     ('cash_book_correct_entry_v2', null, true, false, true, false),
@@ -51,6 +56,7 @@ function_checks as (
   select e.function_name as item,
     case when p.oid is null then 'MISSING'
          when e.expected_return is not null and pg_catalog.pg_get_function_result(p.oid) <> e.expected_return then 'RETURN_TYPE_MISMATCH'
+         when e.needs_service_execute and pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE') then 'UNEXPECTED_USER_EXECUTE'
          when e.must_share_lock and p.prosrc not ilike '%for share%' then 'SHARE_LOCK_MISSING'
          when e.needs_authenticated_execute and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE') then 'AUTHENTICATED_EXECUTE_MISSING'
          when e.needs_service_execute and not pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE') then 'SERVICE_ROLE_EXECUTE_MISSING'
@@ -70,11 +76,15 @@ function_checks as (
     select p.* from pg_catalog.pg_proc p
     join pg_catalog.pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = e.function_name
-    order by p.oid desc limit 1
+    -- Show every overload; compare identities against the migration.
   ) p on true
 ),
 expected_policies(schema_name, relation_name, policy_name) as (
   values
+    ('public', 'workspace_addon_events', 'read_owned_addon_events'),
+    ('public', 'cash_book_invoice_payments', 'invoice_link_history'),
+    ('public', 'workspace_addon_entitlement_selections', 'workspace_addon_entitlement_selections_owner_select'),
+    ('public', 'workspace_addon_entitlement_selection_state', 'workspace_addon_entitlement_selection_state_owner_select'),
     ('public', 'workspace_addon_activations', 'workspace_addon_activations_owner_select'),
     ('public', 'workspace_addon_activations', 'workspace_addon_activations_owner_insert'),
     ('public', 'workspace_addon_activations', 'workspace_addon_activations_owner_update'),
@@ -107,6 +117,9 @@ policy_checks as (
 ),
 expected_triggers(schema_name, relation_name, trigger_name) as (
   values
+    ('public', 'workspace_addon_activations', 'record_workspace_addon_event'),
+    ('public', 'cash_book_invoice_payments', 'invoice_link_immutable'),
+    ('public', 'cash_book_entries', 'zz_stamp_cash_posting'),
     ('public', 'cash_book_entries', 'cash_book_entries_append_only'),
     ('public', 'cash_book_entries', 'cash_book_entries_require_opening_first'),
     ('public', 'cash_book_entries', 'cash_book_entries_validate_date'),
@@ -123,7 +136,7 @@ expected_triggers(schema_name, relation_name, trigger_name) as (
 trigger_checks as (
   select format('%I.%I.%I', e.schema_name, e.relation_name, e.trigger_name) as item,
     case when t.oid is null then 'MISSING'
-         when t.tgenabled = 'D' then 'DISABLED'
+         when t.tgenabled not in ('O','A') then 'DISABLED'
          else 'PRESENT_ENABLED' end as result,
     jsonb_build_object(
       'enabled_mode', t.tgenabled,
@@ -138,6 +151,7 @@ trigger_checks as (
 direct_write_grant_checks as (
   select format('%I.%I:%s', e.schema_name, e.relation_name, role_name) as item,
     case when bool_or(pg_catalog.has_table_privilege(role_name, c.oid, p.privilege_name)) then 'DIRECT_TABLE_WRITE_GRANTED'
+         when pg_catalog.has_any_column_privilege(role_name, c.oid, 'INSERT,UPDATE') then 'DIRECT_COLUMN_WRITE_GRANTED'
          else 'NO_DIRECT_TABLE_WRITE' end as result,
     jsonb_build_object('table_write_privileges', coalesce(jsonb_agg(p.privilege_name order by p.privilege_name)
       filter (where pg_catalog.has_table_privilege(role_name, c.oid, p.privilege_name)), '[]'::jsonb)) as details
@@ -146,7 +160,6 @@ direct_write_grant_checks as (
   join pg_catalog.pg_class c on c.relnamespace = n.oid and c.relname = e.relation_name
   cross join (values ('anon'), ('authenticated')) roles(role_name)
   cross join (values ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE')) p(privilege_name)
-  where left(e.relation_name, 10) = 'cash_book_'
   group by e.schema_name, e.relation_name, c.oid, role_name
 ),
 checks as (
@@ -160,16 +173,18 @@ checks as (
   union all
   select 'direct_write_grant'::text, item, result, details from direct_write_grant_checks
   union all
-  select 'storage_bucket'::text, 'cash-book-receipts',
-    case when pg_catalog.to_regclass('storage.buckets') is null then 'BUCKET_TABLE_MISSING'
-         when exists (
-           select 1 from xmltable(
-             '/table/row'
-             passing pg_catalog.query_to_xml('select id, public from storage.buckets where id = ''cash-book-receipts''', false, true, '')
-             columns bucket_id text path 'id', is_public boolean path 'public'
-           ) x where x.bucket_id = 'cash-book-receipts' and x.is_public = false
-         ) then 'PRIVATE_BUCKET_PRESENT'
-         else 'MISSING_OR_PUBLIC_BUCKET' end,
+  select 'view', 'public.workspace_addon_lifecycle',
+    case when exists (select from pg_class where oid=to_regclass('public.workspace_addon_lifecycle')
+      and relkind='v' and 'security_invoker=true'=any(reloptions)
+      and has_table_privilege('authenticated',oid,'SELECT')) then 'INVOKER_VIEW_PRESENT'
+      else 'MISSING_OR_INVALID_VIEW' end, '{}'::jsonb
+  union all
+  select 'storage_bucket', 'cash-book-receipts',
+    case when exists (
+      select from storage.buckets where id='cash-book-receipts' and public=false
+        and file_size_limit=10485760 and cardinality(allowed_mime_types)=4
+        and allowed_mime_types @> array['application/pdf','image/jpeg','image/png','image/webp']::text[]
+    ) then 'PRIVATE_BUCKET_PRESENT' else 'MISSING_OR_INVALID_BUCKET' end,
     jsonb_build_object('private_bucket_expected', true)
   union all
   select 'migration_history'::text, 'supabase_migrations.schema_migrations',

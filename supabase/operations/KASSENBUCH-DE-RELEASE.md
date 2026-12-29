@@ -6,7 +6,7 @@ This package is preparation only. It does not apply SQL, change production avail
 
 - Registry status remains `planned`; the production route and APIs remain unavailable.
 - The nonproduction override is deliberately limited to local/declared staging environments.
-- The repository has no `supabase/config.toml`; its current-schema baseline file is empty. The repository alone therefore does not recreate the pre-existing `companies` / `app_access` schema needed by these migrations.
+- The repository has no `supabase/config.toml`. The December public schema snapshot is nonempty but is neither live deployment evidence nor a complete Supabase backup. Do not import it into production.
 - No standard `supabase_migrations.schema_migrations` relation was found in the previously supplied production metadata. Object presence is not migration-history evidence.
 - Previously reported SQL Editor errors for `20261207150000.sql` and `20261207160000.sql` mean the guarded migrations must not be blindly rerun. They do not prove that every object in either migration is correct or fully deployed.
 - The tracked chain is not currently proven replayable from an empty database: `20261128110000.sql` declares `cash_book_assert_access(uuid,boolean)` as `boolean` and uses it in the register/entry RLS `USING` policies; `20261202120000.sql` requires that same helper to be `void` and to serialize writes with `FOR SHARE`. The read-helper migration `20261201135000.sql` creates `cash_book_can_read_v1`, but does not replace the two earlier register/entry policy expressions. Do not edit or replay those deployed files until deployment state and the intended policy contract are resolved.
@@ -31,50 +31,39 @@ Apply only after each file has been compared with the preflight metadata and an 
 14. `supabase/migrations/20261207160000.sql` — immutable EUR denomination snapshots; prior `denomination_snapshot already exists` error requires full function/trigger/constraint comparison before any retry.
 15. `supabase/migrations/20261208100000.sql` — workspace-specific addon settings.
 
+16. `supabase/migrations/20261224120000.sql` — linked invoice cash payments; check invoice_payments composite identity, method, amount, paid_at, currency and entry references first.
+17. `supabase/migrations/20261224150000.sql` — related invoice provenance and revision guards. Review against later invoice protections separately; not a standalone addon prerequisite or permission to replace existing invoice triggers.
+18. `supabase/migrations/20261225130000.sql` — server audit timestamps including zz_stamp_cash_posting. Also touches core finance; require separate compatibility review.
+19. `supabase/migrations/20261228130000.sql` — workspace_addon_events, activation event trigger and security-invoker workspace_addon_lifecycle view. Never synthesize old activation dates.
+20. `supabase/migrations/20261229120000.sql` — standalone reversal RPC. Requires the payment link table, transfers, existing ledger guards, access and nonnegative checks. Apply only if this exact signature is absent, dependencies match and SQL is approved. A different existing definition is drift, not a reason to replay.
+
 The entitlement migrations are required for the currently implemented addon activation quota and downgrade restriction behavior. None of these files should be replayed as a bulk SQL Editor paste against an unknown partially deployed schema.
 
 ## Read-only SQL
 
-Run the complete query in [kassenbuch-production-preflight.sql](./kassenbuch-production-preflight.sql) in the Supabase SQL Editor. Select **No limit** before running, then export the complete result as CSV. It reports columns/types, constraints/indexes, RLS state and expressions, effective grants, function definitions/security/execute privileges, triggers, receipt bucket metadata and migration-history table presence. It does not return business records or secrets.
+Run the complete query in [kassenbuch-production-preflight.sql](./kassenbuch-production-preflight.sql) in the Supabase SQL Editor. Select **No limit** before running, then export the complete result as CSV. It reports columns/types, constraints/indexes, RLS state and expressions, effective grants, function definitions/security/execute privileges, triggers, receipt bucket metadata and migration-history table presence. It does not query customer records. Review definitions, defaults and function configuration privately for embedded secrets before sharing. Redact literal secrets only. Record project alias, UTC execution time and app revision separately.
 
 After a separately approved deployment, run [kassenbuch-post-deployment-verification.sql](./kassenbuch-post-deployment-verification.sql), export all rows, and review every `MISSING`, `*_MISSING`, `*_MISMATCH`, `*_GRANTED`, `DISABLED`, `SHARE_LOCK_MISSING` result. `PRESENT_INSPECT_EXPRESSION` is not a pass by itself: compare its `USING`/`WITH CHECK` output with the reviewed migration. These queries verify metadata only, not runtime authorization.
 
 If the history relation is absent, do not create a replacement history table and do not infer applied migrations from existing objects. A SQL Editor execution does not register a repository migration. Keep a reviewed external deployment log; reconcile CLI migration history only after an administrator has established the project's actual migration tracking mechanism and approved that history write.
 
+## Decision record for 1.0.0
+
+BLOCKED until a current production inventory and check report are reviewed. Run both SQL files before deployment and again after any approved changes; export all rows with no limit. Compare every overload, owner, SECURITY DEFINER/search_path and body, not just function names. Check the activation, entitlement and selection RPCs are service-only; never grant authenticated users the internal assert_access helper to fix a check. Compare the owner-only SELECT expressions, restrictive Storage policy (both USING and WITH CHECK), effective table and column privileges, trigger targets/modes, validated PK/FK/unique/check constraints and valid indexes. In particular check idempotency, reversal uniqueness, same-workspace links, closed-period guards and the event view definition. Review every extra object or grant. A missing migration history is not proof of missing objects.
+
+Reference isolated inventory (not a production assertion): 14 RLS tables (10 cash book, 4 addon), 28 anon/authenticated direct-write checks with no writes, 17 policies requiring expression review, 15 enabled triggers, 21 named function checks, invoker view, private cash-book-receipts (10 MiB, PDF/JPEG/PNG/WebP). More overloads require manual review. Preflight includes additional core, billing and Storage dependencies. Compare invoices and invoice_payments protection separately. Never let a successful count substitute for definition review.
+
 ## Local / isolated acceptance
 
-The current checkout cannot run the local database acceptance yet: Docker is unavailable, `supabase/config.toml` is absent, and the ignored `.env.local` points to a remote Supabase host. Do not use that env file for mutations. The existing E2E runner refuses remote Supabase in local mode, and its README explicitly states that Kassenbuch posting/activation acceptance is not covered.
-
-Only after the migration-chain blocker above is corrected/reconciled and a disposable core-schema baseline is available, install/start Docker Desktop and initialize the local Supabase CLI project (the `init` command creates a new tracked config file):
+Use the dedicated local stack on 127.0.0.1:55321 and the synthetic fixtures in e2e/README.md. Never use production credentials. The lifecycle SQL rolls back; the cash-release browser test retains synthetic postings. Run sequentially, with A activated and B never activated.
 
 ```sh
-brew install --cask docker
-open -a Docker
-supabase init
-supabase start
-supabase db reset
+docker exec -i supabase_db_leonety-e2e-local psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/addon-lifecycle.sql
+npm run test:e2e:local -- --project=chromium-desktop e2e/addon-catalog.spec.ts e2e/addon-details.spec.ts
+LEONETY_DEPLOYMENT_ENV=local LEONETY_KASSENBUCH_DE_NONPRODUCTION=true E2E_ALLOW_MUTATIONS=YES npm run test:e2e:local -- --project=chromium-desktop e2e/cash-release.spec.ts e2e/finance-workflows.spec.ts
 ```
 
-`supabase db reset` is destructive to that local project's data and must never target a remote project. Do not run these commands against a linked or production project. Then set local-only environment values in the shell (do not copy `.env.local`):
-
-```sh
-export LEONETY_DEPLOYMENT_ENV=local
-export LEONETY_KASSENBUCH_DE_NONPRODUCTION=true
-export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-export NEXT_PUBLIC_SUPABASE_ANON_KEY='<anon key printed by local supabase status>'
-export SUPABASE_SERVICE_ROLE_KEY='<service_role key printed by local supabase status>'
-export E2E_TARGET=local
-export E2E_BASE_URL=http://127.0.0.1:3177
-export E2E_SUPABASE_URL=http://127.0.0.1:54321
-export E2E_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY"
-export E2E_SUPABASE_SERVICE_ROLE_KEY="$SUPABASE_SERVICE_ROLE_KEY"
-export E2E_TEST_EMAIL='<synthetic local account email>'
-export E2E_TEST_PASSWORD='<synthetic local account password>'
-export E2E_ALLOW_MUTATIONS=YES
-npm run test:e2e
-```
-
-The full Kassenbuch scenario must use a synthetic authorized owner and a second workspace; verify activate, register, explicit opening balance, income/expense, balance after reload, correction, report, deactivate/reactivate and workspace isolation. Add database-level checks for concurrent post/deactivation and entitlement limits. Do not report those scenarios as passed until actually run against that isolated database.
+Record 500 + 250 - 45 = 705 EUR, then 750 after reversal and reload. Verify original rows, duplicate/concurrent requests, transfers, reconciliation, daily and monthly locks, private receipt downloads, A4 and CSV, retained settings, owner versus outsider and downgrade selection. Repeat operational UI on mobile and WebKit before broad rollout; desktop-only specs do not establish this.
 
 ## Production procedure and recovery
 
@@ -86,5 +75,9 @@ The full Kassenbuch scenario must use a synthetic authorized owner and a second 
 6. Keep registry status `planned` until metadata and runtime checks are verified and the product owner explicitly approves release.
 
 There is no safe automatic down-migration for immutable financial history. On error, stop writes, preserve the current data, rerun read-only metadata inspection, and use the administrator's tested backup/PITR recovery or a reviewed forward-fix. Do not drop tables, delete ledger/receipt rows, or replay a guarded migration merely to clear an error.
+
+Before rollout, privately inventory existing enabled workspaces and check capacity implications: changing availability can restore operations for previously enabled workspaces. Do not activate others or rewrite selections. Preserve kassenbuch-de, /app/addons/kassenbuch-de, /kassenbuch and /docs/kassenbuch-de. Keep the nonproduction override off. Test the candidate against staging first. Production smoke requires separate approval and synthetic accounts only; no write probes as part of metadata review.
+
+Monitor activation conflicts and unexpected denials, RPC errors, duplicate postings, receipt failures, ledger/report differences and missing lifecycle events without logging financial payloads. Stop on unauthorized access, balance drift or duplicate writes. Revert to the planned build, verify route/API denial and retain all tables, ACLs, receipts, timestamps and events. The app gate alone does not revoke direct database RPC access or stop older clients. For a database incident have the DBA contain affected writes under change control, preserving read/export access where safe. Reconcile any restore in isolation before cutover, including newer ledger entries and Storage. Do not use blanket deactivation or destructive rollback.
 
 After all release gates are met, the availability change is in `src/lib/addons/registry.ts` (`status: 'planned'` to `'available'`). Existing API authorization, persisted activation and dynamic sidebar use the registry/runtime gate; the addon must remain disabled by default. No Landing/public addon page change is part of this release.
