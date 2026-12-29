@@ -263,7 +263,12 @@ test.describe('synthetic finance workflow', () => {
       await expect(expenseEditForm.locator('input[type=time]')).toHaveValue('14:37:26')
       await expect(expenseEditForm.locator('time')).toHaveCount(1)
       await expenseEditForm.locator('input[list="expense-title-suggestions"]').fill(editedExpenseTitle)
-      await expenseEditForm.locator('button[type="submit"]').click()
+      const [expenseSaved] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'PATCH'
+          && new URL(response.url()).pathname === '/rest/v1/expenses'),
+        expenseEditForm.locator('button[type="submit"]').click(),
+      ])
+      expect(expenseSaved.ok()).toBe(true)
       await expect(page.locator('article.finance-list-grid').getByText(editedExpenseTitle, { exact: true })).toBeVisible()
       await deleteFinanceRecord(editedExpenseTitle)
       if (checkLifecycle) {
