@@ -1,24 +1,41 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
-import { builtInAddonRegistry, canChangeWorkspaceAddonActivation, getWorkspaceAddonCapabilities, hasRequiredAddonPermissions, resolveEnabledWorkspaceAddons, resolveOperationalAddonIds, resolveWorkspaceAddonActivationStates, type BuiltInAddonDefinition } from './addons/registry.ts'
+import { addonIds, builtInAddonRegistry, canChangeWorkspaceAddonActivation, getWorkspaceAddonCapabilities, hasRequiredAddonPermissions, resolveEnabledWorkspaceAddons, resolveOperationalAddonIds, resolveWorkspaceAddonActivationStates, type BuiltInAddonDefinition } from './addons/registry.ts'
+
+const cashBook = builtInAddonRegistry.find((addon) => addon.id === 'kassenbuch-de')!
+
+test('registry ids match the API and persistence contract', () => {
+  const ids = builtInAddonRegistry.map(({ id }) => id)
+  assert.deepEqual([...ids].sort(), [...addonIds].sort())
+  assert.equal(new Set(ids).size, ids.length)
+  for (const addon of builtInAddonRegistry) {
+    assert.match(addon.id, /^[a-z0-9]+(-[a-z0-9]+)*$/)
+    assert.ok(addon.id.length <= 80)
+    if (addon.status === 'available') assert.ok(addon.route)
+    for (const dependency of addon.dependencies) {
+      assert.notEqual(dependency, addon.id)
+      assert.ok(ids.includes(dependency))
+    }
+  }
+})
 
 test('built-in addons are stable, typed and disabled by default', () => {
-  assert.deepEqual(builtInAddonRegistry.map(({ id }) => id), ['kassenbuch-de'])
+  assert.ok(cashBook)
   assert.ok(builtInAddonRegistry.every((addon) => addon.defaultEnabled === false))
   assert.ok(builtInAddonRegistry.every((addon) => addon.category && addon.titleKey && addon.descriptionKey))
-  assert.ok(builtInAddonRegistry.every((addon) => addon.version && addon.author && addon.navigation))
+  assert.ok(builtInAddonRegistry.every((addon) => addon.version && addon.author && (!addon.navigation || addon.route)))
   assert.ok(builtInAddonRegistry.every((addon) => Array.isArray(addon.requiredPermissions)
     && Array.isArray(addon.requiredEntitlements)
     && Array.isArray(addon.dependencies)
     && typeof addon.countsTowardActivationLimit === 'boolean'))
-  assert.equal(builtInAddonRegistry[0].status, 'planned')
+  assert.equal(cashBook.status, 'planned')
   assert.deepEqual(resolveEnabledWorkspaceAddons({ workspaceId: 'workspace-a', entitledAddonIds: [] }, []), [])
 })
 
 test('workspace activation is isolated and requires explicit activation, entitlement and an available route', () => {
   const availableAddon: BuiltInAddonDefinition = {
-    ...builtInAddonRegistry[0],
+    ...cashBook,
     status: 'available',
     route: '/kassenbuch',
     requiredEntitlements: ['cash-book'],
@@ -49,14 +66,14 @@ test('unknown activation ids and planned addons never contribute navigation', ()
 })
 
 test('missing persisted rows resolve to disabled and availability is distinct from activation', () => {
-  const [state] = resolveWorkspaceAddonActivationStates([])
+  const [state] = resolveWorkspaceAddonActivationStates([], [cashBook])
   assert.equal(state.enabled, false)
   assert.equal(state.available, false)
   assert.equal(state.canEnable, false)
   assert.equal(state.canOpen, false)
   assert.equal(state.lifecycle, 'planned')
 
-  const available: BuiltInAddonDefinition = { ...builtInAddonRegistry[0], status: 'available', route: '/app/cash' }
+  const available: BuiltInAddonDefinition = { ...cashBook, status: 'available', route: '/app/cash' }
   assert.deepEqual(getWorkspaceAddonCapabilities(available, false), {
     available: true,
     canEnable: true,
@@ -72,8 +89,8 @@ test('missing persisted rows resolve to disabled and availability is distinct fr
   assert.equal(getWorkspaceAddonCapabilities(available, true).canOpen, true)
   assert.equal(getWorkspaceAddonCapabilities(available, false, [], true).lifecycle, 'deactivated')
   assert.equal(getWorkspaceAddonCapabilities({ ...available, status: 'unavailable' }, false).lifecycle, 'unavailable')
-  assert.equal(canChangeWorkspaceAddonActivation(builtInAddonRegistry[0], true), false)
-  assert.equal(canChangeWorkspaceAddonActivation(builtInAddonRegistry[0], false), true)
+  assert.equal(canChangeWorkspaceAddonActivation(cashBook, true), false)
+  assert.equal(canChangeWorkspaceAddonActivation(cashBook, false), true)
   assert.equal(canChangeWorkspaceAddonActivation(available, true), true)
   assert.equal(canChangeWorkspaceAddonActivation({ ...available, requiredEntitlements: ['cash'] }, true), false)
   assert.equal(hasRequiredAddonPermissions(available, ['workspace:owner']), true)
@@ -81,7 +98,7 @@ test('missing persisted rows resolve to disabled and availability is distinct fr
 })
 
 test('enabled state never opens a planned addon without an available registered route', () => {
-  const [state] = resolveWorkspaceAddonActivationStates([{ addon_id: 'kassenbuch-de', enabled: true }])
+  const [state] = resolveWorkspaceAddonActivationStates([{ addon_id: 'kassenbuch-de', enabled: true }], [cashBook])
   assert.equal(state.enabled, true)
   assert.equal(state.available, false)
   assert.equal(state.canOpen, false)

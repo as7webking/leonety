@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
-import type { BuiltInAddonDefinition } from '@/lib/addons/registry'
+import { builtInAddonRegistry, type BuiltInAddonDefinition } from '@/lib/addons/registry'
 
 function safeReference(reference: string | null) {
   if (!reference) return null
@@ -136,7 +136,7 @@ export function AddonDetails({ addon }: { addon: BuiltInAddonDefinition }) {
           <section><h2 className="font-semibold">{t('addons.details.activation')}</h2><p>{t(addon.details.activationKey)}</p></section>
           <section><h2 className="font-semibold">{t('addons.details.permissions')}</h2><p>{addon.requiredPermissions.map(() => t('addons.details.permission.workspace.owner')).join(', ') || t('addons.details.none')}</p></section>
           <section><h2 className="font-semibold">{t('addons.details.dependencies')}</h2><p>{addon.dependencies.map((id) => {
-            const dependency = id === addon.id ? addon : undefined
+            const dependency = builtInAddonRegistry.find((entry) => entry.id === id)
             return dependency ? t(dependency.titleKey) : id
           }).join(', ') || t('addons.details.none')}</p></section>
         </aside>
