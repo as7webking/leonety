@@ -5,6 +5,34 @@ import test from 'node:test'
 import { addonFoundationDictionaries } from './addon-foundation-i18n.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { builtInAddonRegistry } from './addons/registry.ts'
+// @ts-expect-error Node's native TypeScript runner requires the explicit extension.
+import { catalogState } from '../components/addons/catalog-state.ts'
+
+test('catalog separates persisted activation, operational access and runtime availability', () => {
+  const addon = builtInAddonRegistry[0]
+  const off = { addonId: addon.id, lifecycle: 'available' as const, enabled: false, available: true, canManage: true, canOpen: false, canEnable: true, operational: true }
+  const on = { ...off, enabled: true, canOpen: true, lifecycle: 'activated' as const }
+  assert.equal(catalogState(addon).statusKey, 'addons.status.unknown')
+  assert.equal(catalogState(addon, off).canActivate, true)
+  assert.equal(catalogState(addon, off).planned, false)
+  assert.equal(catalogState(addon, { ...off, lifecycle: 'deactivated' }).inactive, true)
+  assert.equal(catalogState(addon, off, true).canActivate, false)
+  assert.equal(catalogState(addon, on, true).active, true)
+  assert.equal(catalogState(addon, on).canDeactivate, true)
+  assert.equal(catalogState(addon, { ...on, canManage: false }).canDeactivate, false)
+  assert.equal(catalogState(addon, { ...on, operational: false }).active, false)
+  assert.equal(catalogState(addon, { ...off, lifecycle: 'restricted-by-entitlement' }).canActivate, false)
+  for (const lifecycle of ['planned', 'unavailable'] as const) {
+    for (const enabled of [true, false]) {
+      const row = catalogState(addon, { ...on, lifecycle, available: false, enabled })
+      assert.equal(row.planned, lifecycle === 'planned')
+      assert.equal(row.showEnabled, enabled && lifecycle === 'unavailable')
+      if (enabled && row.planned) assert.equal(row.statusKey, 'addons.enabledButUnavailable')
+      assert.equal(row.active || row.canActivate || row.canDeactivate, false)
+    }
+  }
+})
+
 
 const page = readFileSync(new URL('../app/(app)/addons/page.tsx', import.meta.url), 'utf8')
 const api = readFileSync(new URL('../app/api/addons/route.ts', import.meta.url), 'utf8')
@@ -13,19 +41,14 @@ const registry = readFileSync(new URL('./addons/registry.ts', import.meta.url), 
 test('catalog supports localized search, category and lifecycle filters from persisted access state', () => {
   assert.match(page, /value=\{search\}/)
   assert.match(page, /categoryFilter === 'all' \|\| addon\.category === categoryFilter/)
-  assert.match(page, /activation\?\.enabled && activation\.available && activation\.canOpen/)
   assert.match(page, /catalogFilter === 'planned' && planned/)
   assert.match(page, /aria-pressed=\{catalogFilter === filter\}/)
-  assert.match(page, /activation\?\.canOpen && addon\.route/)
-  assert.match(page, /activationUsage\.remaining === 0/)
+  assert.match(page, /active && addon\.route/)
+  assert.match(page, /activationUsage\?\.remaining === 0/)
   assert.match(page, /href="\/upgrade"/)
-  assert.match(page, /Boxes className/)
-  assert.match(page, /href=\{`\/app\/addons\/\$\{encodeURIComponent\(addon\.id\)\}`\}/)
-  assert.match(page, /canActivate = Boolean\(activation\?\.canManage && activation\.canEnable && available && !enabled\)/)
-  assert.match(page, /canDeactivate = Boolean\(activation\?\.canManage && activation\.enabled && available\)/)
-  assert.match(page, /t\(availabilityKey\)/)
-  assert.match(page, /addons\.status\.enabled/)
-  assert.match(page, /addons\.status\.disabled/)
+  assert.match(page, /BookOpenCheck/)
+  assert.match(page, /encodeURIComponent\(addon\.id\)/)
+  assert.match(page, /catalogState\(/)
   assert.match(registry, /documentationReference: '\/docs\/kassenbuch-de'/)
   assert.match(registry, /changelogReference: null/)
   assert.match(registry, /status: 'planned'/)
