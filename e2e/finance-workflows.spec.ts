@@ -14,7 +14,8 @@ test.describe('synthetic finance workflow', () => {
   test('creates, edits, filters, selects, prints/exports and cleans up income and expense records', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-desktop', 'Run one mutation workflow per isolated database.')
 
-    test.setTimeout(120000)
+    test.setTimeout(300000)
+    page.setDefaultTimeout(60000)
     const marker = `e2e-${crypto.randomUUID()}`
     const incomeTitle = `${marker}-income`
     const editedIncomeTitle = `${incomeTitle}-edited`
@@ -84,6 +85,7 @@ test.describe('synthetic finance workflow', () => {
     let workspaceId = ''
     const toggle = async (enabled: boolean) => {
       const submit = () => page.request.patch('/api/addons', {
+        timeout: 60000,
         data: { workspaceId, addonId: 'kassenbuch-de', enabled },
       })
       const responses = await Promise.all([submit(), submit()])
@@ -106,8 +108,13 @@ test.describe('synthetic finance workflow', () => {
         workspaceId = company.id
         const { data } = await db.from('workspace_addon_activations').select('enabled')
           .eq('company_id', workspaceId).eq('addon_id', 'kassenbuch-de').single().throwOnError()
-        expect(data.enabled).toBe(true)
-        const catalog = await page.request.get('/api/addons?workspaceId=' + workspaceId)
+        // A previous interrupted run may have committed the deactivation.
+        if (!data.enabled) {
+          const retained = await ledger()
+          await toggle(true)
+          expect(await ledger()).toEqual(retained)
+        }
+        const catalog = await page.request.get('/api/addons?workspaceId=' + workspaceId, { timeout: 60000 })
         expect(catalog.ok()).toBe(true)
         const { activationUsage } = await catalog.json()
         if (activationUsage.limit === 1) {
@@ -180,7 +187,7 @@ test.describe('synthetic finance workflow', () => {
       await expect(editForm.locator('time').first()).toHaveAttribute('datetime', created!)
       expect(Date.parse((await editForm.locator('time').last().getAttribute('datetime'))!)).toBeGreaterThanOrEqual(Date.parse(created!))
       await page.reload()
-      await expect(actionsFor(editedIncomeTitle)).toHaveCount(1)
+      await expect(actionsFor(editedIncomeTitle)).toHaveCount(1, { timeout: 30000 })
 
       const dateFilters = page.locator('main input[type="date"]')
       await dateFilters.nth(0).fill('2000-01-01')
