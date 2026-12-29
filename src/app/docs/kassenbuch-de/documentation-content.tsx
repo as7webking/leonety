@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, BookOpen } from 'lucide-react'
 import { PageContainer, PageHeader } from '@/components'
 import { useI18n } from '@/contexts/i18n-context'
 import { builtInAddonRegistry } from '@/lib/addons/registry'
+import { KassenbuchGuide } from '@/components/addons/kassenbuch-guide'
 
 const addon = builtInAddonRegistry.find((item) => item.id === 'kassenbuch-de')!
 
@@ -14,7 +15,7 @@ export function KassenbuchDocumentationContent() {
   return (
     <PageContainer className="max-w-4xl">
       <PageHeader title={t(addon.titleKey)} description={t(addon.details.descriptionKey)}>
-        <Link href="/addons" className="inline-flex min-h-10 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
+        <Link href="/app/addons" className="inline-flex min-h-10 items-center gap-2 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('kassenbuch.docs.catalogLink')}
         </Link>
@@ -30,11 +31,11 @@ export function KassenbuchDocumentationContent() {
         </section>
 
         <section className="border-b border-slate-200 pb-6">
-          <div className="flex items-center gap-2">
+          <div className="mb-3 flex items-center gap-2">
             <BookOpen className="size-5 text-slate-600" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-slate-950">{t('kassenbuch.docs.workflowTitle')}</h2>
+            <h2 className="text-lg font-semibold text-slate-950">{t('addons.details.documentation')}</h2>
           </div>
-          <p className="mt-3 text-sm leading-7 text-slate-700">{t('kassenbuch.docs.workflowBody')}</p>
+          <KassenbuchGuide />
         </section>
 
         <section className="border-b border-slate-200 pb-6">

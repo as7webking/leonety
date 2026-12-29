@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 }
 
 export default function KassenbuchDocumentationPage() {
-  return <KassenbuchDocumentationContent />
+  return <main><KassenbuchDocumentationContent /></main>
 }
