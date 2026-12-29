@@ -1,5 +1,7 @@
 -- READ ONLY. Run in Supabase SQL Editor before any Kassenbuch production change.
--- Does not inspect business rows, customer data, or secret values.
+-- Export all rows. Compare by section/object_name on matching PostgreSQL versions.
+-- Definitions may contain literals: export SHA-256 fingerprints, not source or settings.
+-- Privilege names below are arguments to catalog checks, never SQL commands.
 with
 target_relations(schema_name, relation_name) as (
   values
@@ -7,6 +9,10 @@ target_relations(schema_name, relation_name) as (
     ('public', 'workspace_addon_lifecycle'),
     ('public', 'cash_book_invoice_payments'),
     ('public', 'invoices'),
+    ('public', 'invoice_items'),
+    ('public', 'issued_invoice_artifacts'),
+    ('public', 'incoming_einvoice_documents'),
+    ('public', 'expenses'),
     ('public', 'invoice_payments'),
     ('public', 'companies'),
     ('public', 'app_access'),
@@ -41,16 +47,25 @@ table_privileges(privilege_name) as (
 column_privileges(privilege_name) as (
   values ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')
 ),
+history as (
+  select c.oid, a.attnum, n.oid as schema_oid
+  from (select 1) anchor
+  left join pg_catalog.pg_namespace n on n.nspname='supabase_migrations'
+  left join pg_catalog.pg_class c on c.relnamespace=n.oid
+    and c.relname='schema_migrations' and c.relkind in ('r','p')
+  left join pg_catalog.pg_attribute a on a.attrelid=c.oid and a.attname='version'
+    and not a.attisdropped and a.atttypid in ('text'::regtype,'varchar'::regtype,'bigint'::regtype)
+),
 inventory(section, object_name, details) as (
   select 'relation', format('%I.%I', schema_name, relation_name),
     jsonb_build_object(
       'exists', oid is not null,
       'kind', relkind,
-      'view_definition', case when relkind='v' then pg_catalog.pg_get_viewdef(oid, true) end,
-      'options', (select reloptions from pg_catalog.pg_class where oid=relations.oid),
+      'view_sha256', case when relkind='v' then encode(sha256(convert_to(pg_catalog.pg_get_viewdef(oid, false),'UTF8')),'hex') end,
+      'security_invoker', (select 'security_invoker=true'=any(reloptions) from pg_catalog.pg_class where oid=relations.oid),
       'rls_enabled', relrowsecurity,
       'rls_forced', relforcerowsecurity,
-      'owner', case when relowner is not null then pg_catalog.pg_get_userbyid(relowner) end
+      'owner', case when pg_catalog.pg_get_userbyid(relowner) in ('postgres','supabase_admin','supabase_storage_admin') then pg_catalog.pg_get_userbyid(relowner) else 'other' end
     )
   from relations
 
@@ -59,7 +74,10 @@ inventory(section, object_name, details) as (
     jsonb_build_object(
       'type', pg_catalog.format_type(a.atttypid, a.atttypmod),
       'nullable', not a.attnotnull,
-      'default', pg_catalog.pg_get_expr(d.adbin, d.adrelid),
+      'default_sha256', encode(sha256(convert_to(pg_catalog.pg_get_expr(d.adbin, d.adrelid),'UTF8')),'hex'),
+      'default', case when d.oid is null then null
+        when pg_catalog.pg_get_expr(d.adbin,d.adrelid) in ('false','true','0','1','now()','gen_random_uuid()','clock_timestamp()','CURRENT_DATE','CURRENT_TIMESTAMP')
+        then pg_catalog.pg_get_expr(d.adbin,d.adrelid) else 'compare fingerprint' end,
       'identity', a.attidentity,
       'generated', a.attgenerated
     )
@@ -73,7 +91,13 @@ inventory(section, object_name, details) as (
   select 'constraint', format('%I.%I.%I', n.nspname, c.relname, con.conname),
     jsonb_build_object(
       'type', con.contype,
-      'definition', pg_catalog.pg_get_constraintdef(con.oid, true),
+      'definition_sha256', encode(sha256(convert_to(pg_catalog.pg_get_constraintdef(con.oid,false),'UTF8')),'hex'),
+      'columns', (select jsonb_agg(a.attname order by k.pos) from unnest(con.conkey) with ordinality k(num,pos)
+        join pg_attribute a on a.attrelid=con.conrelid and a.attnum=k.num),
+      'references', (select format('%I.%I',schema_name,relation_name) from relations where oid=con.confrelid),
+      'referenced_columns', (select jsonb_agg(a.attname order by k.pos) from unnest(con.confkey) with ordinality k(num,pos)
+        join pg_attribute a on a.attrelid=con.confrelid and a.attnum=k.num),
+      'on_delete', con.confdeltype, 'on_update', con.confupdtype,
       'validated', con.convalidated,
       'deferrable', con.condeferrable,
       'initially_deferred', con.condeferred
@@ -85,7 +109,7 @@ inventory(section, object_name, details) as (
 
   union all
   select 'index', format('%I.%I.%I', n.nspname, t.relname, i.relname),
-    jsonb_build_object('definition', pg_catalog.pg_get_indexdef(i.oid), 'valid', x.indisvalid, 'unique', x.indisunique)
+    jsonb_build_object('definition_sha256', encode(sha256(convert_to(pg_catalog.pg_get_indexdef(i.oid),'UTF8')),'hex'), 'ready', x.indisready, 'valid', x.indisvalid, 'unique', x.indisunique)
   from relations r
   join pg_catalog.pg_class t on t.oid = r.oid
   join pg_catalog.pg_namespace n on n.oid = t.relnamespace
@@ -97,10 +121,10 @@ inventory(section, object_name, details) as (
     jsonb_build_object(
       'command', p.polcmd,
       'permissive', p.polpermissive,
-      'roles', coalesce((select jsonb_agg(case when role_oid = 0 then 'PUBLIC' else pg_catalog.pg_get_userbyid(role_oid) end)
+      'roles', coalesce((select jsonb_agg(case when role_oid = 0 then 'PUBLIC' when pg_catalog.pg_get_userbyid(role_oid) in ('anon','authenticated','service_role') then pg_catalog.pg_get_userbyid(role_oid) else 'other' end)
                          from unnest(p.polroles) role_oid), '[]'::jsonb),
-      'using', pg_catalog.pg_get_expr(p.polqual, p.polrelid),
-      'with_check', pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)
+      'using_sha256', encode(sha256(convert_to(pg_catalog.pg_get_expr(p.polqual, p.polrelid),'UTF8')),'hex'),
+      'with_check_sha256', encode(sha256(convert_to(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid),'UTF8')),'hex')
     )
   from relations r
   join pg_catalog.pg_class c on c.oid = r.oid
@@ -133,9 +157,11 @@ inventory(section, object_name, details) as (
   union all
   select 'trigger', format('%I.%I.%I', n.nspname, c.relname, t.tgname),
     jsonb_build_object(
-      'enabled', t.tgenabled <> 'D',
+      'enabled', t.tgenabled in ('O','A'),
       'enabled_mode', t.tgenabled,
-      'definition', pg_catalog.pg_get_triggerdef(t.oid, true),
+      'definition_sha256', encode(sha256(convert_to(pg_catalog.pg_get_triggerdef(t.oid,false),'UTF8')),'hex'),
+      'row_level', (t.tgtype & 1)<>0, 'before', (t.tgtype & 2)<>0,
+      'on_insert', (t.tgtype & 4)<>0, 'on_delete', (t.tgtype & 8)<>0, 'on_update', (t.tgtype & 16)<>0,
       'function', t.tgfoid::regprocedure::text
     )
   from relations r
@@ -149,19 +175,27 @@ inventory(section, object_name, details) as (
       'return_type', pg_catalog.pg_get_function_result(p.oid),
       'security_definer', p.prosecdef,
       'volatility', p.provolatile,
-      'configuration', p.proconfig,
+      'search_path', coalesce((select case when option_value in ('""','public','pg_catalog','pg_catalog, public')
+        then option_value else 'custom' end from pg_catalog.pg_options_to_table(p.proconfig)
+        where option_name='search_path'), 'inherited'),
+      'owner_is_postgres', p.proowner='postgres'::regrole,
+      'execute_public', exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) g
+        where g.grantee=0 and g.privilege_type='EXECUTE'),
       'execute_anon', pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE'),
       'execute_authenticated', pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE'),
       'execute_service_role', pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'),
-      'definition', pg_catalog.pg_get_functiondef(p.oid)
+      'definition_sha256', encode(sha256(convert_to(pg_catalog.pg_get_functiondef(p.oid),'UTF8')),'hex')
     )
   from pg_catalog.pg_proc p
   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public'
-    and (p.proname like 'cash_book_%'
+    and p.prokind = 'f'
+    and (left(p.proname,10) = 'cash_book_'
+      or exists(select from pg_trigger t join relations r on r.oid=t.tgrelid
+                where t.tgfoid=p.oid and not t.tgisinternal)
       or p.proname in (
         'record_workspace_addon_event', 'capture_invoice_cash_mode', 'stamp_finance_record',
-        'manageable_invoice_ids', 'invoice_revision_scope',
+        'manageable_invoice_ids', 'invoice_revision_scope', 'manage_saved_invoice',
         'set_workspace_addon_activation_audit',
         'set_workspace_addon_activation_with_limit_v1',
         'get_standard_addon_activation_limit_v1',
@@ -171,23 +205,35 @@ inventory(section, object_name, details) as (
       ))
 
   union all
-  select 'storage_bucket', 'cash-book-receipts',
-    coalesce((select jsonb_build_object('id', id, 'public', public,
-      'file_size_limit', file_size_limit, 'allowed_mime_types', allowed_mime_types)
-      from storage.buckets where id = 'cash-book-receipts'), '{"exists":false}'::jsonb)
+  select 'storage_bucket', b.id,
+    jsonb_build_object('exists', s.id is not null, 'public', s.public,
+      'file_size_limit', s.file_size_limit,
+      'allowed_mime_types', (select jsonb_agg(case when m in ('application/pdf','image/jpeg','image/png','image/webp',
+        'application/xml','text/xml') then m else 'other' end order by m) from unnest(s.allowed_mime_types) m))
+  from (values ('cash-book-receipts'),('incoming-e-invoices'),('issued-invoice-artifacts')) b(id)
+  left join storage.buckets s on s.id=b.id
 
   union all
-  select 'migration_history', 'supabase_migrations.schema_migrations',
-    jsonb_build_object(
-      'exists', pg_catalog.to_regclass('supabase_migrations.schema_migrations') is not null,
-      'columns', coalesce((
-        select jsonb_agg(jsonb_build_object('name', a.attname, 'type', pg_catalog.format_type(a.atttypid, a.atttypmod)) order by a.attnum)
-        from pg_catalog.pg_attribute a
-        where a.attrelid = pg_catalog.to_regclass('supabase_migrations.schema_migrations')
-          and a.attnum > 0 and not a.attisdropped
-      ), '[]'::jsonb)
-    )
+  -- A fixed SELECT behind a privilege guard avoids parsing a missing history table.
+  select 'migration_history','supabase_migrations.schema_migrations',
+    jsonb_build_object('table_visible',oid is not null,'version_supported',attnum is not null,
+      'versions',case when attnum is not null and has_schema_privilege(schema_oid,'USAGE')
+        and has_column_privilege(oid,attnum,'SELECT') then (
+          select coalesce(jsonb_agg(v order by v),'[]'::jsonb)
+          from xmltable('/table/row' passing pg_catalog.query_to_xml(
+            $history$select version::text as v from supabase_migrations.schema_migrations
+              where version::text in (
+                '20261120120000','20261126190000','20261128110000','20261128120000',
+                '20261201120000','20261201130000','20261201135000','20261201140000','20261201150000',
+                '20261202120000','20261203100000','20261205120000','20261207120000',
+                '20261207150000','20261207160000','20261208100000','20261214120000',
+                '20261215120000','20261215130000','20261224120000','20261224150000',
+                '20261225130000','20261228130000','20261229120000')$history$,false,false,'')
+            columns v text path 'v') versions
+        ) end)
+  from history
 )
-select section, object_name, details
+select section, object_name, details, count(*) over () as export_rows,
+       current_setting('server_version_num') as postgres_version
 from inventory
 order by section, object_name;
