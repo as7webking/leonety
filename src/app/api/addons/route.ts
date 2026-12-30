@@ -7,6 +7,7 @@ import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
 import { countActiveStandardAddons, getAddonActivationKey, getEligibleStandardAddonIds, needsAddonEntitlementSelection, passesAddonSlotSelection, resolveOperationalAddonKeys } from '@/lib/addon-entitlements'
 import { createSupabaseAdminClient } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { readActiveStandardAddons } from '@/lib/addon-usage-server'
 
 export const runtime = 'nodejs'
 
@@ -37,26 +38,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'workspace_access_denied' }, { status: 403 })
     }
 
-    const { data, error } = await auth.client
+    const { data, error, count } = await auth.client
       .from('workspace_addon_activations')
-      .select('addon_id, enabled')
+      .select('addon_id, enabled', { count: 'exact' })
       .eq('company_id', parsedWorkspaceId.data)
 
     if (error) throw error
+    if (!data || count !== data.length) throw new Error('incomplete_workspace_activations')
     const runtimeRegistry = getRuntimeAddonRegistry(process.env, builtInAddonRegistry)
     const standardAddonIds = getEligibleStandardAddonIds(runtimeRegistry)
     const activationLimit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
-    let activeRows: { company_id: string; addon_id: string }[] = []
-    if (account.companyIds.length > 0 && standardAddonIds.length > 0) {
-      const { data: activeData, error: countError } = await createSupabaseAdminClient()
-        .from('workspace_addon_activations')
-        .select('company_id, addon_id')
-        .in('company_id', account.companyIds)
-        .in('addon_id', standardAddonIds)
-        .eq('enabled', true)
-      if (countError) throw countError
-      activeRows = activeData ?? []
-    }
+    const activeRows = await readActiveStandardAddons(auth.client, account.companyIds, standardAddonIds)
     const activeStandardAddonCount = countActiveStandardAddons(
       activeRows.map((row) => ({ workspaceId: row.company_id, addonId: row.addon_id, enabled: true })),
       standardAddonIds,

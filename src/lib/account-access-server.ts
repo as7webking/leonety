@@ -64,12 +64,13 @@ export async function resolveAccountAccessForUser(
   const userEmail = email?.trim().toLowerCase() ?? null
   const adminSupabase = createSupabaseAdminClient()
 
-  const [{ data: companies, error: companiesError }, { data: adminAccount, error: adminError }] = await Promise.all([
-    adminSupabase.from('companies').select('id').eq('owner_id', userId),
+  const [{ data: companies, error: companiesError, count }, { data: adminAccount, error: adminError }] = await Promise.all([
+    adminSupabase.from('companies').select('id', { count: 'exact' }).eq('owner_id', userId),
     adminSupabase.from('admin_accounts').select('user_id').eq('user_id', userId).maybeSingle(),
   ])
 
   if (companiesError) throw companiesError
+  if (!companies || count !== companies.length) throw new Error('incomplete_owned_workspaces')
   if (adminError) throw adminError
 
   const isConfiguredAdmin = Boolean(configuredAdminEmail && userEmail === configuredAdminEmail)

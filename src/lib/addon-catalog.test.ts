@@ -119,9 +119,12 @@ test('addon detail metadata links to truthful localized documentation without in
 test('activation usage is counted from enabled eligible records across owned workspaces', () => {
   assert.match(api, /resolveAccountAccessForUser\(auth\.user\.id, auth\.user\.email, \{ readOnly: true \}\)/)
   assert.match(api, /account\.companyIds\.includes\(parsedWorkspaceId\.data\)/)
-  assert.match(api, /\.in\('company_id', account\.companyIds\)/)
-  assert.match(api, /\.in\('addon_id', standardAddonIds\)/)
-  assert.match(api, /\.eq\('enabled', true\)/)
+  assert.match(api, /readActiveStandardAddons\(auth\.client, account\.companyIds, standardAddonIds\)/)
+  const usage = readFileSync(new URL('./addon-usage-server.ts', import.meta.url), 'utf8')
+  assert.match(usage, /\.in\('company_id', companyIds\)/)
+  assert.match(usage, /\.in\('addon_id', addonIds\)/)
+  assert.match(usage, /\.eq\('enabled', true\)/)
+  assert.match(usage, /count: 'exact'[\s\S]*count !== data\.length/)
   assert.match(api, /activationUsage = \{[\s\S]*limit: activationLimit,[\s\S]*used: activeStandardAddonCount,[\s\S]*remaining:/)
 })
 

@@ -1,4 +1,5 @@
 import 'server-only'
+import { readActiveStandardAddons } from '@/lib/addon-usage-server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { builtInAddonRegistry } from '@/lib/addons/registry'
 import { getRuntimeAddonRegistry } from '@/lib/addons/runtime-availability'
@@ -53,12 +54,9 @@ export async function getCashBookRequestContext(
       const limit = getStandardAddonActivationLimit(account.accountAccess.plan, account.accountAccess.status)
       const standardIds = getEligibleStandardAddonIds(getRuntimeAddonRegistry(process.env, builtInAddonRegistry))
       if (limit !== null && standardIds.length > 0) {
-        const { data: activeRows, error: activeError } = await supabase.from('workspace_addon_activations')
-          .select('company_id, addon_id').in('company_id', account.companyIds)
-          .in('addon_id', standardIds).eq('enabled', true)
-        if (activeError) throw activeError
+        const activeRows = await readActiveStandardAddons(supabase, account.companyIds, standardIds)
         const activeCount = countActiveStandardAddons(
-          (activeRows ?? []).map((row) => ({ workspaceId: row.company_id, addonId: row.addon_id, enabled: true })),
+          activeRows.map((row) => ({ workspaceId: row.company_id, addonId: row.addon_id, enabled: true })),
           standardIds,
         )
         if (needsAddonEntitlementSelection(activeCount, limit)) {
