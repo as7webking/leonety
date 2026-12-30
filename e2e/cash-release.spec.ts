@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
+import { countCashDenominations } from '../src/lib/cash-book-denominations'
 
 test('Buchhaltung release: committed EUR ledger and historical access', async ({ page }, info) => {
   const env = process.env
-  test.skip(info.project.name !== 'chromium-desktop' || env.E2E_TARGET !== 'local'
+  test.skip(env.E2E_TARGET !== 'local'
     || env.E2E_ALLOW_MUTATIONS !== 'YES' || env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true'
     || env.E2E_SUPABASE_URL !== 'http://127.0.0.1:55321' || env.E2E_BASE_URL !== 'http://127.0.0.1:3177'
     || env.E2E_TEST_EMAIL !== 'synthetic-e2e@example.invalid', 'Dedicated local stack only')
@@ -17,10 +18,16 @@ test('Buchhaltung release: committed EUR ledger and historical access', async ({
     .eq('name', 'E2E Synthetic Workspace A').single().throwOnError()
   const workspaceId = company.id
   await page.goto('/login')
+  await page.waitForLoadState('networkidle')
   await page.locator('input[name=email]').fill(env.E2E_TEST_EMAIL!)
   await page.locator('input[name=password]').fill(env.E2E_TEST_PASSWORD!)
   await page.locator('form button[type=submit]').click()
   await page.waitForURL('**/app/dashboard', { timeout: 60000 })
+  const navigation = page.locator('a[href$="/kassenbuch"]:visible')
+  if (info.project.name === 'chromium-desktop') {
+    await page.goto('/app/addons')
+    await expect(navigation.first()).toBeVisible({ timeout: 30000 })
+  }
   const post = async (path: string, data: object) => {
     const res = await page.request.post('/api/kassenbuch/' + path, { timeout: 60000, data: { workspaceId, ...data } })
     const body = await res.json()
@@ -54,28 +61,55 @@ test('Buchhaltung release: committed EUR ledger and historical access', async ({
   expect(rows).toHaveLength(4)
   expect(rows).toContainEqual(expect.objectContaining({ id: entryId, entry_kind: 'expense' }))
   expect(rows).toContainEqual(expect.objectContaining({ reverses_entry_id: entryId }))
-  const selector = page.locator('select').filter({ has: page.locator('option[value="' + registerId + '"]') })
+  const selector = page.getByRole('combobox', { name: /^Select a register/ })
   await selector.selectOption(registerId)
   const exportButton = page.getByRole('button', { name: 'Export complete register' })
   await expect(exportButton).toBeEnabled({ timeout: 40000 })
+  await page.screenshot({ path: info.outputPath('register.png') })
   const download = page.waitForEvent('download')
   await exportButton.click()
   const csv = await download
   expect(csv.suggestedFilename()).toMatch(/\.csv$/)
   const { readFile } = await import('node:fs/promises')
-  expect(await readFile(await csv.path(), 'utf8')).toContain(tag + 'expense')
+  const activeCsv = await readFile(await csv.path(), 'utf8')
+  expect(activeCsv).toContain(tag + 'expense')
   await page.emulateMedia({ media: 'print' })
   await expect(page.locator('.print-kassenbuch')).toContainText(tag)
-  const pdf = await page.pdf({ format: 'A4', path: info.outputPath('cash.pdf') })
-  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  if (info.project.name === 'chromium-desktop') {
+    const pdf = await page.pdf({ format: 'A4', path: info.outputPath('cash.pdf') })
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  }
   await page.emulateMedia({ media: 'screen' })
+  if (info.project.name === 'chromium-desktop') {
+    const activate = async (enabled: boolean) => {
+      const response = await page.request.patch('/api/addons', {
+        data: { workspaceId, addonId: 'kassenbuch-de', enabled },
+      })
+      expect(response.status()).toBe(200)
+    }
+    try {
+      await activate(false)
+      await page.reload()
+      await selector.selectOption(registerId)
+      await expect(navigation).toHaveCount(0)
+      await expect(exportButton).toBeEnabled()
+      const historical = page.waitForEvent('download')
+      await exportButton.click()
+      expect(await readFile(await (await historical).path(), 'utf8')).toBe(activeCsv)
+    } finally {
+      await activate(true)
+    }
+    expect(await records()).toEqual(rows)
+    expect(await balance()).toBe(75000)
+  }
   const { registerId: other } = await post('registers', { name: tag + '-second', currency: 'EUR' })
   await entry('opening', 0, other)
   await post('transfers', { sourceRegisterId: registerId, destinationRegisterId: other, date,
     amountMinor: 5000, description: tag, receiptReference: tag, idempotencyKey: tag })
   expect(await balance()).toBe(70000)
   expect(await balance(other)).toBe(5000)
-  const { reconciliationId } = await post('reconciliations', { registerId, countDate: date, countedBalanceMinor: 70000, idempotencyKey: tag })
+  const { reconciliationId } = await post('reconciliations', { registerId, countDate: date, countedBalanceMinor: 70000,
+    denominationSnapshot: countCashDenominations('EUR', { '10000': '7' }).snapshot, idempotencyKey: tag })
   await post('periods', { registerId, periodType: 'daily', periodStart: date, periodEnd: date, reconciliationId, idempotencyKey: tag })
   const closed = await page.request.post('/api/kassenbuch/entries', { timeout: 60000, data: {
     workspaceId, registerId, date, kind: 'income', amountMinor: 100, description: tag, idempotencyKey: crypto.randomUUID(),
@@ -94,4 +128,6 @@ test('Buchhaltung release: committed EUR ledger and historical access', async ({
   expect(url.origin).toBe(env.E2E_SUPABASE_URL)
   const bytes = await (await page.request.get(url.href)).body()
   expect(bytes.equals(file)).toBe(true)
+  await post('periods', { registerId: other, periodType: 'monthly', periodStart: '2026-01-01', periodEnd: date,
+    idempotencyKey: tag + '-monthly' })
 })
