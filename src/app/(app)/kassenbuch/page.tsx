@@ -251,6 +251,7 @@ export default function CashBookAddonPage() {
   const intlLocale = getIntlLocale(locale)
   const [registers, setRegisters] = useState<RegisterRecord[]>([])
   const [entries, setEntries] = useState<EntryRecord[]>([])
+  const [loadedLedger, setLoadedLedger] = useState<{ workspaceId: string; registerId: string } | null>(null)
   const invoiceLinks = useMemo(() => new Map(entries.map(entry => [entry.id, entry.invoice_id])), [entries])
   const [reconciliations, setReconciliations] = useState<ReconciliationRecord[]>([])
   const [reconciliationAdjustments, setReconciliationAdjustments] = useState<ReconciliationAdjustmentRecord[]>([])
@@ -425,6 +426,7 @@ export default function CashBookAddonPage() {
 
   const loadEntries = useCallback(async (workspaceId: string, registerId: string) => {
     const requestId = ++entriesRequestRef.current
+    setLoadedLedger(null)
     if (!registerId) {
       setEntries([])
       setReconciliations([])
@@ -447,6 +449,7 @@ export default function CashBookAddonPage() {
       if (!response.ok) throw new Error(result?.error ?? 'load_failed')
       if (workspaceIdRef.current !== workspaceId || entriesRequestRef.current !== requestId) return
       setEntries(result.entries ?? [])
+      setLoadedLedger({ workspaceId, registerId })
       setReconciliations(result.reconciliations ?? [])
       setReconciliationAdjustments(result.reconciliationAdjustments ?? [])
       setPeriodClosures(result.periodClosures ?? [])
@@ -607,9 +610,11 @@ export default function CashBookAddonPage() {
   const domainEntries = useMemo(() => selectedRegister
     ? entries.map((row) => toDomainEntry(row, selectedRegister.currency))
     : [], [entries, selectedRegister])
-  const balance = useMemo(() => domainRegister
+  // Selection changes before the new ledger arrives. Never price the old ledger against the new register.
+  const balance = useMemo(() => domainRegister && loadedLedger?.registerId === domainRegister.id
+    && loadedLedger.workspaceId === domainRegister.workspaceId
     ? buildCashBookBalance(domainRegister, domainEntries)
-    : null, [domainEntries, domainRegister])
+    : null, [domainEntries, domainRegister, loadedLedger])
   const registerOpeningBalance = balance?.rows.find((row) => row.entry.kind === 'opening')?.entry.amountMinor
   const needsOpeningBalance = Boolean(balance && selectedRegister && !selectedRegister.has_entries && balance.rows.length === 0)
   const postingKind: CashBookEntry['kind'] = needsOpeningBalance ? 'opening' : kind
