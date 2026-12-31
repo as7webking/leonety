@@ -19,9 +19,9 @@ test('standard addon limits use the existing plan and authoritative trialing sta
   assert.equal(getStandardAddonActivationLimit('business', 'active'), null)
 })
 
-test('Kassenbuch is an eligible standard addon and remains globally planned', () => {
+test('Kassenbuch is an eligible standard addon and is available by default without automatic activation', () => {
   assert.match(registry, /countsTowardActivationLimit: true/)
-  assert.match(registry, /status: 'planned'/)
+  assert.match(registry, /status: 'available'/)
 })
 
 test('addon writes derive account entitlements server-side and use the guarded database RPC', () => {

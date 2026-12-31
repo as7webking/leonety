@@ -6,7 +6,14 @@ import { getRuntimeAddonRegistry, isKassenbuchDeNonProductionEnabled, isKassenbu
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { builtInAddonRegistry } from './addons/registry.ts'
 
-test('production stays closed even when the non-production opt-in is accidentally present', () => {
+const planned = [{ ...builtInAddonRegistry[0], status: 'planned' as const }]
+
+test('released cash book is available without an override but never auto-activated', () => {
+  assert.equal(isKassenbuchRouteAvailable({ VERCEL_ENV: 'production' }, builtInAddonRegistry), true)
+  assert.equal(builtInAddonRegistry[0].defaultEnabled, false)
+})
+
+test('production stays closed for planned addons even when the non-production opt-in is accidentally present', () => {
   const environment = {
     NODE_ENV: 'production',
     VERCEL_ENV: 'production',
@@ -16,9 +23,9 @@ test('production stays closed even when the non-production opt-in is accidentall
   }
 
   assert.equal(isKassenbuchDeNonProductionEnabled(environment), false)
-  assert.equal(isKassenbuchRouteAvailable(environment, builtInAddonRegistry), false)
-  assert.equal(getRuntimeAddonRegistry(environment, builtInAddonRegistry)[0].status, 'planned')
-  assert.equal(builtInAddonRegistry[0].status, 'planned')
+  assert.equal(isKassenbuchRouteAvailable(environment, planned), false)
+  assert.equal(getRuntimeAddonRegistry(environment, planned)[0].status, 'planned')
+  assert.equal(planned[0].status, 'planned')
 })
 
 test('local and explicitly identified staging runtimes require explicit opt-in', () => {
@@ -67,10 +74,10 @@ test('runtime availability changes only a server-derived registry copy and keeps
   const runtime = getRuntimeAddonRegistry({
     NODE_ENV: 'development', LEONETY_DEPLOYMENT_ENV: 'local',
     LEONETY_KASSENBUCH_DE_NONPRODUCTION: 'true', NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
-  }, builtInAddonRegistry)
+  }, planned)
   assert.equal(runtime[0].status, 'available')
   assert.equal(runtime[0].defaultEnabled, false)
-  assert.equal(builtInAddonRegistry[0].status, 'planned')
+  assert.equal(planned[0].status, 'planned')
   assert.equal(builtInAddonRegistry[0].defaultEnabled, false)
 })
 

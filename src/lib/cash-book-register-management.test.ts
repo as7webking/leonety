@@ -29,7 +29,7 @@ test('UI supports register creation/editing, isolated currency balances, archive
   assert.match(page, /cashBook\.currencyLocked/)
   assert.match(page, /trapFocusWithin/)
   assert.match(registry, /defaultEnabled: false/)
-  assert.match(registry, /status: 'planned'/)
+  assert.match(registry, /status: 'available'/)
 })
 
 test('register management copy is present for every supported locale', () => {

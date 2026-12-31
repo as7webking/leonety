@@ -40,8 +40,8 @@ test('activation writes use the guarded server RPC and direct authenticated writ
   assert.match(quotaMigration, /revoke all on function public\.set_workspace_addon_activation_with_limit_v1[\s\S]*from public, anon, authenticated/i)
 })
 
-test('migration keeps activation state workspace-specific and does not activate planned Kassenbuch', () => {
+test('migration keeps activation state workspace-specific and does not auto-activate Kassenbuch', () => {
   assert.match(migration, /primary key \(company_id, addon_id\)/i)
   assert.match(registry, /id: 'kassenbuch-de'[\s\S]*defaultEnabled: false/)
-  assert.match(registry, /route: '\/kassenbuch'[\s\S]*status: 'planned'/)
+  assert.match(registry, /route: '\/kassenbuch'[\s\S]*status: 'available'/)
 })
