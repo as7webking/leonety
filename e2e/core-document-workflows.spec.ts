@@ -33,7 +33,7 @@ test.describe('isolated core business workflows', () => {
     try {
       await page.goto('/app/clients/new')
       const clientForm = page.locator('main form').last()
-      await clientForm.locator('input[type="text"]').first().fill(clientName)
+      await clientForm.locator('input[required]').first().fill(clientName)
       await clientForm.locator('input[type="email"]').fill(`${marker}@example.invalid`)
       await clientForm.locator('button[type="submit"]').click()
       await expect(page.getByText(clientName, { exact: true })).toBeVisible()

@@ -118,10 +118,11 @@ export function ClientForm({ client, onSaved, onCancel }: ClientFormProps) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form onSubmit={submit} className="min-w-0 space-y-4 [&_input]:scroll-my-24 [&_textarea]:scroll-my-24">
       {error && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</div>}
 
-      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+      <fieldset className="grid min-w-0 gap-3 md:grid-cols-2">
+        <legend className="mb-2 font-semibold">{t('clients.crm.contact')}</legend>
         <label className="space-y-1">
           <span className="text-sm font-medium text-slate-800">{t('clients.crm.clientType')}</span>
           <AppSelect
@@ -151,6 +152,9 @@ export function ClientForm({ client, onSaved, onCancel }: ClientFormProps) {
           <span className="text-sm font-medium text-slate-800">{t('clients.phone')}</span>
           <input type="tel" inputMode="tel" value={form.phone} onChange={(event) => setField('phone', event.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
         </label>
+      </fieldset>
+      <fieldset className="grid min-w-0 gap-3 border-t pt-2 md:grid-cols-2">
+        <legend className="pr-3 font-semibold">{t('contracts.party.address')}</legend>
         <div className="md:col-span-2">
           <AddressAutocomplete
             country={form.country}
@@ -181,6 +185,9 @@ export function ClientForm({ client, onSaved, onCancel }: ClientFormProps) {
           <input value={form.city} onChange={(event) => setField('city', event.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
         </label>
         <CountrySelector label={t('clients.country')} value={form.country} onChange={(value) => setField('country', value)} />
+      </fieldset>
+      <fieldset className="grid min-w-0 gap-3 border-t pt-2 md:grid-cols-2">
+        <legend className="pr-3 font-semibold">{t('clients.crm.company')}</legend>
         <label className="min-w-0 space-y-1">
           <span className="text-sm font-medium text-slate-800">{t('contracts.party.taxNumber')}</span>
           <input value={form.tax_number} onChange={(event) => setField('tax_number', event.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
@@ -201,21 +208,26 @@ export function ClientForm({ client, onSaved, onCancel }: ClientFormProps) {
             ]}
           />
         </label>
-        <label className="min-w-0 space-y-1">
-          <span className="text-sm font-medium text-slate-800">{t('clients.interestedIn')}</span>
-          <input value={form.interested_in} onChange={(event) => setField('interested_in', event.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
-        </label>
-        <label className="min-w-0 space-y-1 md:col-span-2">
-          <span className="text-sm font-medium text-slate-800">{t('clients.notes')}</span>
-          <textarea value={form.notes} onChange={(event) => setField('notes', event.target.value)} className="min-h-32 w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
-        </label>
-      </div>
+      </fieldset>
+      <details className="rounded-md border px-3" open={Boolean(client?.notes || client?.interested_in)}>
+        <summary className="cursor-pointer py-3 text-sm font-medium">{t('clients.interestedIn')} · {t('clients.notes')}</summary>
+        <div className="grid min-w-0 gap-3 pb-3">
+          <label className="min-w-0 space-y-1">
+            <span className="text-sm font-medium text-slate-800">{t('clients.interestedIn')}</span>
+            <input value={form.interested_in} onChange={(event) => setField('interested_in', event.target.value)} className="w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
+          </label>
+          <label className="min-w-0 space-y-1">
+            <span className="text-sm font-medium text-slate-800">{t('clients.notes')}</span>
+            <textarea value={form.notes} onChange={(event) => setField('notes', event.target.value)} className="min-h-24 w-full rounded-md border border-slate-300 px-3 py-2.5 text-base" />
+          </label>
+        </div>
+      </details>
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3 [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal">
         <Button type="button" variant="outline" onClick={() => onCancel ? onCancel() : router.push(client ? `/app/clients/${client.id}` : '/app/clients')} disabled={saving}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || !currentCompany}>
           {saving ? t('common.loading') : client ? t('common.saveChanges') : t('clients.crm.createClient')}
         </Button>
       </div>
