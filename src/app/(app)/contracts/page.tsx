@@ -1066,7 +1066,7 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
               <CardTitle className="text-xl">{editingId ? t('contracts.edit') : t('contracts.create')}</CardTitle>
               <CardDescription>{t('contracts.editorDescription')}</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="min-w-0 space-y-4 p-3 sm:p-5 [&_input]:scroll-my-28 [&_textarea]:scroll-my-28">
               {!editingId && contractDraft && (
                 <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <strong>{t('offline.localDraft')}</strong>
@@ -1077,7 +1077,28 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
                   })}>{t('offline.discardDraft')}</Button>
                 </div>
               )}
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <fieldset className="grid min-w-0 gap-3 md:grid-cols-2">
+                <legend className="mb-2 font-semibold">{t('contracts.client')} · {t('contracts.statusLabel')}</legend>
+                <label className="space-y-1">
+                  <span className="text-sm font-medium">{t('contracts.client')}</span>
+                  <AppSelect
+                    value={refreshProposal?.linkedClientId ?? clientId}
+                    onChange={handleClientChange}
+                    options={[{ value: '', label: t('contracts.manualParty') }, ...clients.map((client) => ({ value: client.id, label: client.name }))]}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-sm font-medium">{t('contracts.statusLabel')}</span>
+                  <AppSelect
+                    value={status}
+                    onChange={(value) => setStatus(value as ContractStatus)}
+                    disabled={!isOnline}
+                    options={contractStatuses.filter((item) => item !== 'archived').map((item) => ({ value: item, label: t(`contracts.status.${item}`) }))}
+                  />
+                </label>
+              </fieldset>
+              <fieldset className="grid min-w-0 gap-3 md:grid-cols-2">
+                <legend className="mb-2 font-semibold">{t('contracts.template')} · {t('contracts.contractLanguage')}</legend>
                 <label className="space-y-1 md:col-span-2">
                   <span className="text-sm font-medium">{t('contracts.contractTitle')}</span>
                   <input value={title} onChange={(event) => setTitle(event.target.value)} className="w-full rounded-md border px-3 py-2 text-sm" />
@@ -1098,24 +1119,7 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
                     options={contractLanguages.map((item) => ({ value: item, label: getLanguageName(item) }))}
                   />
                 </label>
-                <label className="space-y-1">
-                  <span className="text-sm font-medium">{t('contracts.client')}</span>
-                  <AppSelect
-                    value={refreshProposal?.linkedClientId ?? clientId}
-                    onChange={handleClientChange}
-                    options={[{ value: '', label: t('contracts.manualParty') }, ...clients.map((client) => ({ value: client.id, label: client.name }))]}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-sm font-medium">{t('contracts.statusLabel')}</span>
-                  <AppSelect
-                    value={status}
-                    onChange={(value) => setStatus(value as ContractStatus)}
-                    disabled={!isOnline}
-                    options={contractStatuses.filter((item) => item !== 'archived').map((item) => ({ value: item, label: t(`contracts.status.${item}`) }))}
-                  />
-                </label>
-              </div>
+              </fieldset>
 
               <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                 {t('contracts.legalNotice')}
@@ -1257,7 +1261,7 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
                 />
               </section>
 
-              <div className="sticky bottom-0 -mx-6 flex flex-wrap items-center justify-end gap-2 border-t bg-white/95 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-white py-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] lg:sticky lg:bottom-0 lg:z-10 [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal">
                 <Button type="button" variant="outline" onClick={printContract}>
                   <Printer className="h-4 w-4" />
                   {t('contracts.exportPdf')}
@@ -1311,9 +1315,9 @@ function PartyEditor({
   const fields: Array<keyof ContractPartySnapshot> = [...contractPartyFields.filter((field) => field !== 'country'), 'taxId']
 
   return (
-    <div className="rounded-md border border-slate-200 p-4">
-      <h3 className="mb-3 text-lg font-semibold">{title}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="rounded-md border border-slate-200 p-3">
+      <h3 className="mb-3 text-base font-semibold">{title}</h3>
+      <div className="grid gap-2 sm:grid-cols-2">
         {fields.map((field) => (
           <label key={field} className="space-y-1">
             <span className="text-sm font-medium">{t(field === 'taxId' ? 'contracts.party.legacyTaxId' : `contracts.party.${field}`)}</span>
