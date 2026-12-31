@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Archive, Building2, ChevronLeft, ChevronRight, FileSignature, FileText, FileUp, Search, UserRoundPlus, X } from 'lucide-react'
-import { DesktopPageUtilities, EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
+import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { AppSelect } from '@/components/app-select'
 import { Button } from '@/components/ui/button'
+import { CrmActions, CrmFilters, crmHeader } from '@/components/crm/list'
 import { Card, CardContent } from '@/components/ui/card'
 import { useCompany } from '@/contexts/company-context'
 import { useI18n } from '@/contexts/i18n-context'
@@ -456,50 +457,47 @@ export default function ClientsPage() {
 
   return (
     <PageContainer>
-      <PageHeader title={t('clients.title')} description={`${t('clients.crm.databaseDescription')} · ${currentCompany.name}`}>
-        <div className="flex flex-wrap gap-2 lg:hidden">
-          <Button variant="outline" onClick={() => setShowImport(true)}><FileUp className="h-4 w-4" />{t('clients.importClients')}</Button>
+      <PageHeader className={crmHeader} title={t('clients.title')} description={`${t('clients.crm.databaseDescription')} · ${currentCompany.name}`}>
           <Button asChild><Link href="/app/clients/new"><UserRoundPlus className="h-4 w-4" />{t('clients.crm.createClient')}</Link></Button>
-        </div>
-        <Button className="hidden lg:inline-flex" asChild><Link href="/app/clients/new"><UserRoundPlus className="h-4 w-4" />{t('clients.crm.createClient')}</Link></Button>
       </PageHeader>
 
-      <DesktopPageUtilities title={t('pageUtilities.title')}>
-        <Button variant="outline" onClick={() => setShowImport(true)}><FileUp className="h-4 w-4" />{t('clients.importClients')}</Button>
-      </DesktopPageUtilities>
-
-      <div className="mb-3 grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_12rem]">
+      <div className="mb-3 grid min-w-0 items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
         <label className="relative min-w-0">
           <span className="sr-only">{t('clients.searchPlaceholder')}</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} className="w-full rounded-md border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-base" placeholder={t('clients.searchPlaceholder')} />
+          <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0) }} className="w-full rounded-md border border-slate-300 bg-white h-10 py-2 pl-9 pr-3 text-base" placeholder={t('clients.searchPlaceholder')} />
         </label>
+        <CrmFilters>
+          <div className="lg:w-56">
         <AppSelect value={sort} onChange={(value) => { setSort(value as ClientSort); setPage(0) }} options={[{ value: 'name', label: t('clients.crm.sortName') }, { value: 'newest', label: t('clients.crm.sortNewest') }, { value: 'activity', label: t('clients.crm.sortActivity') }]} />
+          </div>
+        </CrmFilters>
+        <Button variant="outline" onClick={() => setShowImport(true)}><FileUp className="h-4 w-4" />{t('clients.importClients')}</Button>
       </div>
 
-      <div className="mb-5 grid w-full grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1 sm:w-fit" aria-label={t('clients.status')}>
+      <div className="mb-3 grid w-full grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1 sm:w-fit" aria-label={t('clients.status')}>
         {(['all', 'active', 'inactive'] as const).map((item) => (
           <button
             key={item}
             type="button"
             aria-pressed={statusFilter === item}
             onClick={() => changeStatusFilter(item)}
-            className={`min-w-0 rounded px-3 py-2 text-sm font-medium transition ${statusFilter === item ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'}`}
+            className={`min-w-0 rounded px-3 py-1 text-sm font-medium transition ${statusFilter === item ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'}`}
           >
-            <span className="block truncate">{t(`clients.crm.filter.${item}`)}</span>
+            <span className="mr-1 break-words">{t(`clients.crm.filter.${item}`)}</span>
             <span className="text-xs tabular-nums text-slate-500">{item === 'all' ? allClientCount : statusCounts[item]}</span>
           </button>
         ))}
       </div>
 
       {message && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">{message}</div>}
-      {error && <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+      {error && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
 
-      {loading ? <LoadingSkeleton /> : clients.length === 0 ? <EmptyState title={emptyState.title} description={emptyState.description} /> : (
+      {loading ? <div role="status" aria-label={t("common.loading")}><LoadingSkeleton /></div> : clients.length === 0 ? <EmptyState title={emptyState.title} description={emptyState.description} /> : (
         <>
           <div className="hidden overflow-x-auto rounded-md border border-slate-200 bg-white xl:block">
-            <table className="w-full min-w-[1120px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-500"><tr>
+            <table className="w-full [&_td:first-child]:[overflow-wrap:anywhere] [&_td:first-child]:w-1/4 [&_td:nth-child(2)]:max-w-36 [&_td:nth-child(n+3)]:whitespace-nowrap [&_td:nth-child(n+3)]:tabular-nums [&_th]:px-2 [&_th]:py-2 text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600"><tr>
                 <th className="px-4 py-3 font-medium">{t('clients.crm.client')}</th><th className="px-4 py-3 font-medium">{t('clients.crm.contact')}</th><th className="px-4 py-3 font-medium">{t('clients.crm.invoices')}</th><th className="px-4 py-3 font-medium">{t('clients.crm.unpaid')}</th><th className="px-4 py-3 font-medium">{t('clients.crm.paid')}</th><th className="px-4 py-3 font-medium">{t('clients.crm.contracts')}</th><th className="px-4 py-3 font-medium">{t('clients.crm.lastActivity')}</th><th className="px-4 py-3"><span className="sr-only">{t('clients.crm.actions')}</span></th>
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
@@ -544,7 +542,7 @@ function ClientGroupHeading({ label, count, inactive = false }: { label: string;
 function ClientRow({ client, metric, locale, fallbackCurrency, currencySymbolPosition, t, archive, restore }: { client: ClientRecord; metric?: ClientMetrics; locale: string; fallbackCurrency: string; currencySymbolPosition: import('@/lib/currency').CurrencySymbolPosition; t: (key: string) => string; archive: (client: ClientRecord) => Promise<void>; restore: (client: ClientRecord) => Promise<void> }) {
   const invoiceCount = metric?.invoiceCount ?? 0
   const inactive = client.status === 'inactive'
-  return <tr className={inactive ? 'bg-slate-50/80 text-slate-700' : ''}><td className="px-4 py-4"><Link href={`/app/clients/${client.id}`} className={`font-medium hover:text-blue-700 ${inactive ? 'text-slate-700' : 'text-slate-950'}`}>{client.client_company || client.name}</Link>{client.client_company && <p className="mt-1 text-xs text-slate-500">{client.name}</p>}</td><td className="max-w-52 px-4 py-4 text-slate-600"><p className="truncate">{client.email || '—'}</p><p>{client.phone || '—'}</p></td><td className="px-4 py-4">{invoiceCount > 0 ? <Link href={buildClientInvoicesHref(client.id)} className="font-medium text-blue-700 hover:underline" aria-label={`${t('clients.crm.invoices')}: ${client.client_company || client.name}`}>{invoiceCount}</Link> : 0}</td><td className="px-4 py-4 font-medium text-amber-700">{formatCurrencyGroups(metric?.unpaid ?? {}, locale, fallbackCurrency, currencySymbolPosition)}</td><td className="px-4 py-4 font-medium text-emerald-700">{formatCurrencyGroups(metric?.paid ?? {}, locale, fallbackCurrency, currencySymbolPosition)}</td><td className="px-4 py-4">{metric?.contractCount ?? 0}</td><td className="px-4 py-4 text-slate-600">{metric?.lastActivity ? new Intl.DateTimeFormat(locale).format(new Date(metric.lastActivity)) : '—'}</td><td className="px-4 py-4"><RowActions client={client} t={t} archive={archive} restore={restore} /></td></tr>
+  return <tr className={inactive ? 'bg-slate-50/80 text-slate-700' : ''}><td className="px-2 py-2"><Link href={`/app/clients/${client.id}`} className={`font-medium hover:text-blue-700 ${inactive ? 'text-slate-700' : 'text-slate-950'}`}>{client.client_company || client.name}</Link>{client.client_company && <p className="mt-1 text-xs text-slate-500">{client.name}</p>}</td><td className="max-w-52 px-2 py-2 text-slate-600"><p className="truncate">{client.email || '—'}</p><p>{client.phone || '—'}</p></td><td className="px-2 py-2">{invoiceCount > 0 ? <Link href={buildClientInvoicesHref(client.id)} className="font-medium text-blue-700 hover:underline" aria-label={`${t('clients.crm.invoices')}: ${client.client_company || client.name}`}>{invoiceCount}</Link> : 0}</td><td className="px-2 py-2 font-medium text-amber-700">{formatCurrencyGroups(metric?.unpaid ?? {}, locale, fallbackCurrency, currencySymbolPosition)}</td><td className="px-2 py-2 font-medium text-emerald-700">{formatCurrencyGroups(metric?.paid ?? {}, locale, fallbackCurrency, currencySymbolPosition)}</td><td className="px-2 py-2">{metric?.contractCount ?? 0}</td><td className="px-2 py-2 text-slate-600">{metric?.lastActivity ? new Intl.DateTimeFormat(locale).format(new Date(metric.lastActivity)) : '—'}</td><td className="px-2 py-2"><RowActions client={client} t={t} archive={archive} restore={restore} /></td></tr>
 }
 
 function ClientCard({ client, metric, locale, fallbackCurrency, currencySymbolPosition, t, archive, restore }: { client: ClientRecord; metric?: ClientMetrics; locale: string; fallbackCurrency: string; currencySymbolPosition: import('@/lib/currency').CurrencySymbolPosition; t: (key: string) => string; archive: (client: ClientRecord) => Promise<void>; restore: (client: ClientRecord) => Promise<void> }) {
@@ -555,5 +553,5 @@ function ClientCard({ client, metric, locale, fallbackCurrency, currencySymbolPo
 function SmallMetric({ label, value }: { label: string; value: string }) { return <div className="min-w-0 rounded-md bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 break-words font-medium text-slate-900">{value}</p></div> }
 
 function RowActions({ client, t, archive, restore }: { client: ClientRecord; t: (key: string) => string; archive: (client: ClientRecord) => Promise<void>; restore: (client: ClientRecord) => Promise<void> }) {
-  return <div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="outline"><Link href={`/app/clients/${client.id}`}>{t('clients.crm.open')}</Link></Button><Button asChild size="sm" variant="outline"><Link href={buildClientInvoicesHref(client.id, { create: true })}><FileText className="h-4 w-4" /><span className="sr-only">{t('clients.crm.createInvoice')}</span></Link></Button><Button asChild size="sm" variant="outline"><Link href={`/app/contracts/new?clientId=${encodeURIComponent(client.id)}`}><FileSignature className="h-4 w-4" /><span className="sr-only">{t('clients.crm.createContract')}</span></Link></Button>{client.status === 'inactive' ? <Button size="sm" variant="outline" onClick={() => void restore(client)}>{t('clients.crm.restore')}</Button> : <Button size="sm" variant="outline" onClick={() => void archive(client)}><Archive className="h-4 w-4" /><span className="sr-only">{t('clients.crm.archive')}</span></Button>}</div>
+  return <div className="flex items-center gap-1"><Button asChild size="sm" variant="outline"><Link href={`/app/clients/${client.id}`}>{t('clients.crm.open')}</Link></Button><CrmActions name={client.client_company || client.name}><Button asChild size="sm" variant="outline"><Link href={buildClientInvoicesHref(client.id, { create: true })}><FileText className="h-4 w-4" /><span>{t('clients.crm.createInvoice')}</span></Link></Button><Button asChild size="sm" variant="outline"><Link href={`/app/contracts/new?clientId=${encodeURIComponent(client.id)}`}><FileSignature className="h-4 w-4" /><span >{t('clients.crm.createContract')}</span></Link></Button></CrmActions>{client.status === 'inactive' ? <Button size="sm" variant="outline" onClick={() => void restore(client)}>{t('clients.crm.restore')}</Button> : <Button size="sm" variant="outline" onClick={() => void archive(client)}><Archive className="h-4 w-4" /><span >{t('clients.crm.archive')}</span></Button>}</div>
 }
