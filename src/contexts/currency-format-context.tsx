@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase-client'
 import { formatCurrency, type CurrencySymbolPosition } from '@/lib/currency'
 import {
@@ -21,13 +21,7 @@ export function CurrencyFormatProvider({ children }: { children: React.ReactNode
   const [supabase] = useState(() => createClient())
   const [userId, setUserId] = useState<string | null>(null)
   const [position, setPositionState] = useState<CurrencySymbolPosition>(DEFAULT_CURRENCY_SYMBOL_POSITION)
-  const requestVersion = useRef(0)
-
-  const resolveUser = useCallback(async () => {
-    const version = ++requestVersion.current
-    const { data } = await supabase.auth.getUser()
-    if (version !== requestVersion.current) return
-    const nextUserId = data.user?.id ?? null
+  const resolveUser = useCallback((nextUserId: string | null) => {
     setUserId(nextUserId)
     let nextPosition = DEFAULT_CURRENCY_SYMBOL_POSITION
     if (nextUserId) {
@@ -38,18 +32,14 @@ export function CurrencyFormatProvider({ children }: { children: React.ReactNode
       }
     }
     setPositionState(nextPosition)
-  }, [supabase])
+  }, [])
 
   useEffect(() => {
-    void Promise.resolve().then(resolveUser)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
-      requestVersion.current += 1
-      setUserId(null)
-      setPositionState(DEFAULT_CURRENCY_SYMBOL_POSITION)
-      void resolveUser()
+    // INITIAL_SESSION also supplies the preference key without re-entering the Auth lock.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      resolveUser(session?.user.id ?? null)
     })
     return () => {
-      requestVersion.current += 1
       subscription.unsubscribe()
     }
   }, [resolveUser, supabase])
