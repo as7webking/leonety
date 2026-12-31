@@ -2389,7 +2389,7 @@ function WorkspaceInvoices() {
             )}
           <form onSubmit={handleSubmit} inert={refreshing} aria-busy={saving}
             className="min-w-0 text-sm [&_input]:min-w-0 [&_label]:min-w-0 [&_input]:scroll-mt-52 [&_textarea]:scroll-mt-52">
-            <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 mb-4 flex flex-wrap items-center justify-between gap-2 border-b bg-white py-2 xl:top-0">
+            <header className="lg:sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 mb-4 flex flex-wrap items-center justify-between gap-2 border-b bg-white py-2 xl:top-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 tabIndex={-1} ref={editorHeading} className="scroll-mt-24 text-lg font-semibold outline-none">
                   {editingInvoice ? t('invoices.edit') : t('invoices.add')}
@@ -2449,6 +2449,7 @@ function WorkspaceInvoices() {
                       />
                       <input
                         value={quickClient.phone}
+                        type="tel" inputMode="tel"
                         disabled={isFinalizedInvoice}
                         onChange={(event) => setQuickClient({ ...quickClient, phone: event.target.value })}
                         className="rounded-md border bg-white px-3 py-2 text-sm"
@@ -2467,6 +2468,8 @@ function WorkspaceInvoices() {
               </div>
               {!isFinalizedInvoice && <InvoiceParties value={parties} change={setOverrides} paymentTerms={formData.payment_terms}
                 disabled={saving || refreshing || !companyLegalLoaded} offline={!isOnline} refresh={refreshParties} />}
+              <section className="space-y-2 border-t pt-3">
+                <h2 className="font-semibold">{t('invoices.documentTitle')}</h2>
               <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                 <label className="space-y-1">
                   <span className="text-sm font-medium">{t('invoices.invoiceNumber')}</span>
@@ -2523,17 +2526,18 @@ function WorkspaceInvoices() {
                   />
                 </label>
               </div>
+              </section>
 
               <fieldset disabled={isFinalizedInvoice} className="min-w-0 space-y-5">
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-medium">{t('invoices.items')}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-semibold">{t('invoices.items')}</h3>
                   <Button type="button" variant="outline" size="sm" onClick={() => setFormData({ ...formData, items: [...formData.items, newItem(getTaxRate(formData.tax_country, 'standard'))] })}>{t('invoices.addItem')}</Button>
                 </div>
                 {formData.items.map((item, index) => {
                   const normalizedLine = isFinalizedInvoice ? item : calculateItems([item]).items[0]
                   return (
-                    <div key={index} className="grid min-w-0 grid-cols-2 items-end gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-[minmax(125px,1.2fr)_1fr_1fr_1fr]">
+                    <div key={index} className="grid min-w-0 grid-cols-1 items-end gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-[minmax(125px,1.2fr)_1fr_1fr_1fr]">
                       <label className="col-span-full grid gap-1">
                         <span className="text-xs font-medium text-slate-600">{t('invoices.product')}</span>
                         {products.length > 0 && (
@@ -2610,6 +2614,7 @@ function WorkspaceInvoices() {
                 })}
               </div>
               </fieldset>
+              <h2 className="border-t pt-3 font-semibold">{t('invoices.tax')} · {t('invoices.payment')}</h2>
               {formData.status === 'paid' && !reviewingLocalDraft && isOnline && (
                 <div className="space-y-4 rounded-md border border-slate-200 bg-slate-50 p-3">
                   <div className="grid gap-4 md:grid-cols-2">
@@ -2743,8 +2748,8 @@ function WorkspaceInvoices() {
               {(!parties.sender.iban || !parties.sender.bic || !parties.sender.account_holder || !parties.sender.bank_name || !parties.sender.tax_number) && (
                 <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{t('invoiceSettings.missingPaymentDetails')}</p>
               )}
-              <fieldset className="rounded-md border border-slate-200 p-3">
-                <legend className="px-1 text-sm font-medium text-slate-700">{t('invoices.printVisibility')}</legend>
+              <details className="min-w-0 rounded-md border border-slate-200 px-3" open={!supportsClientDetails}>
+                <summary className="cursor-pointer py-3 text-sm font-medium text-slate-700">{t('invoices.printVisibility')}</summary>
                 <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
                   {([
                     [includeSellerDetails, handleIncludeSellerDetailsChange, 'invoices.includeSellerDetails'],
@@ -2794,7 +2799,7 @@ function WorkspaceInvoices() {
                   </div>
                   <p className="mt-1 text-xs text-slate-500">{t('invoices.clientNameAddressAlwaysIncluded')}</p>
                 </div>
-              </fieldset>
+              </details>
               </fieldset>
             </div>
             <aside className="min-w-0 space-y-3 xl:sticky xl:top-20">

@@ -59,6 +59,7 @@ export function InvoiceParties({ value, change, refresh, disabled, offline, paym
           {key === 'legal_email' ? labels[4] : keys[key] ? t(keys[key]) : key.toUpperCase()}
           <input disabled={disabled} type={key.endsWith('email') ? 'email' : 'text'} autoComplete="off"
             className="min-w-0 rounded-md border px-3 py-2" value={String(value[side][key])}
+            onInvalid={event => event.currentTarget.closest('details')?.setAttribute('open', '')}
             onChange={event => change({ ...value, [side]: { ...value[side], [key]: event.target.value } })} />
         </label>)}
     </div>

@@ -87,7 +87,12 @@ test.describe('isolated core business workflows', () => {
     const firstItem = `${marker}-draft-item`
     const issuedItem = `${marker}-issued-item`
     await signIn(page)
+    const addonResponse = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/addons' && response.request().method() === 'GET' && response.ok())
     await page.goto('/app/invoices')
+    const { activations } = await (await addonResponse).json()
+    const cash = activations.find((item: { addonId: string }) => item.addonId === 'kassenbuch-de')
+    expect(typeof cash?.enabled).toBe('boolean')
     await page.getByRole('button', { name: /create invoice|add invoice|rechnung hinzufügen|добавить счёт|fatura ekle|додати рахунок|dodaj fakturę|ajouter une facture/i }).click()
 
     let form = page.locator('main form').last()
@@ -142,7 +147,7 @@ test.describe('isolated core business workflows', () => {
     await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
     await expect(form).toHaveCount(0)
     // The dedicated inactive scenario exercises actual saved invoice changes.
-    if (process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true') {
+    if (!cash.enabled) {
       const actions = page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber }).locator('button[popovertarget]')
       await actions.click()
       await expect(page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber })
@@ -156,7 +161,7 @@ test.describe('isolated core business workflows', () => {
     form = page.locator('main form').last()
     await expect(page.getByRole('status').filter({ hasText: /issued/i })).toContainText(/issued|read.only|nicht bearbeitbar|только для чтения|salt okunur|tylko do odczytu|lecture seule/i)
     await expect(form.locator('fieldset input[required]').last()).toBeDisabled()
-    await expect(form.locator('summary')).toHaveCount(0)
+    await expect(form.locator('summary').filter({ hasText: /Sender|Recipient|Add new client/i })).toHaveCount(0)
     await expect(form.locator('input[required]').first()).toBeDisabled()
   })
 

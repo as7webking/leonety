@@ -4,6 +4,7 @@ test('invoice editor layout and live preview', async ({ page }, info) => {
   test.skip(process.env.E2E_TARGET !== 'local' || process.env.E2E_SUPABASE_URL !== 'http://127.0.0.1:55321'
     || process.env.E2E_TEST_EMAIL !== 'synthetic-e2e@example.invalid', 'Dedicated synthetic workspace only')
   await page.goto('/login')
+  await page.waitForLoadState('networkidle')
   await page.locator('input[name="email"]').fill(process.env.E2E_TEST_EMAIL!)
   await page.locator('input[name="password"]').fill(process.env.E2E_TEST_PASSWORD!)
   await page.locator('form button[type="submit"]').click()
