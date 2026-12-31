@@ -15,6 +15,14 @@ test('retrieves fresh exact product, plan, and WooCommerce facts', () => {
   })
 })
 
+test('workflow questions do not request private connection or financial data', () => {
+  for (const prompt of ['How do I connect WooCommerce?', 'Wie kann ich WooCommerce verbinden?',
+    'Как подключить WooCommerce?', 'Як підключити WooCommerce?', 'WooCommerce nasıl bağlanır?',
+    'Jak połączyć WooCommerce?', 'Comment configurer WooCommerce ?', 'How do I print Kassenbuch?']) {
+    assert.equal(resolveAssistantCapability([{ role: 'user', content: prompt }]).kind, 'conversation', prompt)
+  }
+})
+
 test('unsupported live financial facts fail closed instead of reaching the model', () => {
   for (const prompt of ['What is my current balance?', 'How much profit did I make?', 'What is my Kassenbuch balance?']) {
     assert.equal(resolveAssistantCapability([{ role: 'user', content: prompt }]).kind, 'unsupported')

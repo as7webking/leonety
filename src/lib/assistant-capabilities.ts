@@ -33,6 +33,12 @@ function isUnsupportedFeatureQuestion(message: string) {
 }
 
 function classifyExplicitMessage(message: string): AssistantCapabilityDecision {
+  // Setup guidance needs no connection lookup or ledger data.
+  if (/woocommerce|kassenbuch|cash book|buchhaltung de/iu.test(message)
+    && /connect(?!ed|ion)|einrichten|verbinden|подключить|підключити|bağla|połącz|configurer|reconcil|storno|reversal|register setup|print kassenbuch/iu.test(message)
+    && !/balance|saldo|баланс|залишок|bakiye|solde|profit|status/iu.test(message)) {
+    return { kind: 'conversation', sourceMessage: message }
+  }
   if (productCountPattern.test(message) && qualifiedProductCountPattern.test(message)) {
     return { kind: 'unsupported', reason: 'live_data', sourceMessage: message }
   }
