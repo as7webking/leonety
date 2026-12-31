@@ -7,7 +7,7 @@ test.use({ trace: 'off', actionTimeout: 60000 })
 test('starter owner shares one addon slot across two workspaces under restricted grants', async ({ page }) => {
   const env = process.env
   test.skip(env.E2E_TARGET !== 'local' || env.E2E_ALLOW_MUTATIONS !== 'YES'
-    || env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true'
+    || (env.E2E_CASH_RELEASE !== 'YES' && env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true')
     || env.E2E_SUPABASE_URL !== 'http://127.0.0.1:55321' || env.E2E_BASE_URL !== 'http://127.0.0.1:3177'
     || env.E2E_TEST_EMAIL !== 'synthetic-e2e@example.invalid'
     || env.E2E_UNAUTHORIZED_EMAIL !== 'synthetic-unauthorized@example.invalid', 'Dedicated local fixtures only')
@@ -48,6 +48,9 @@ test('starter owner shares one addon slot across two workspaces under restricted
     }
   }
   await check(original.length)
+  const fresh = await page.request.get('/api/addons?workspaceId=' + ids[1])
+  const state = (await fresh.json()).activations.find((item: { addonId: string }) => item.addonId === addonId)
+  expect(state).toMatchObject({ available: true, enabled: false, canOpen: false })
   try {
     if (original.length) expect((await patch(original[0].company_id, false)).status()).toBe(200)
     await check(0)

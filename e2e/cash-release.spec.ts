@@ -5,7 +5,7 @@ import { countCashDenominations } from '../src/lib/cash-book-denominations'
 test('Buchhaltung release: committed EUR ledger and historical access', async ({ page }, info) => {
   const env = process.env
   test.skip(env.E2E_TARGET !== 'local'
-    || env.E2E_ALLOW_MUTATIONS !== 'YES' || env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true'
+    || env.E2E_ALLOW_MUTATIONS !== 'YES' || (env.E2E_CASH_RELEASE !== 'YES' && env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true')
     || env.E2E_SUPABASE_URL !== 'http://127.0.0.1:55321' || env.E2E_BASE_URL !== 'http://127.0.0.1:3177'
     || env.E2E_TEST_EMAIL !== 'synthetic-e2e@example.invalid', 'Dedicated local stack only')
   test.setTimeout(360000)

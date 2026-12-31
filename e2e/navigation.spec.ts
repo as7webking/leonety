@@ -101,21 +101,20 @@ test('finance filters and document routes expose their existing controls', async
   await expect(page.locator('main h1').first()).toBeVisible()
 })
 
-test('planned Kassenbuch stays unavailable unless explicitly enabled for non-production', async ({ page }) => {
-  test.skip(process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION === 'true', 'The explicit local Kassenbuch runtime opt-in is enabled.')
+test('released Buchhaltung DE rejects foreign workspace access', async ({ page }) => {
   await signIn(page)
 
   await page.goto('/app/addons')
   await expect(page.getByRole('heading', { name: 'Buchhaltung DE' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /activate|aktivieren|активировать|etkinleştir|увімкнути|aktywuj|activer/i })).toHaveCount(0)
   await page.locator('main a[href="/app/addons/kassenbuch-de"]').click()
   await expect(page.locator('main h1')).toHaveText('Buchhaltung DE')
   await page.locator('main a[href="/docs/kassenbuch-de"]').click()
   await expect(page.getByRole('heading', { name: 'Buchhaltung DE', exact: true })).toBeVisible()
 
-  const response = await page.goto('/app/kassenbuch')
-  expect(response?.status()).toBe(404)
+  const response = await page.request.get('/api/kassenbuch?workspaceId=00000000-0000-4000-8000-000000000001')
+  expect(response.status()).toBe(403)
 
+  test.skip(process.env.E2E_TARGET !== 'local' || process.env.E2E_ALLOW_MUTATIONS !== 'YES', 'Local write probe only')
   const writeResponse = await page.request.post('/api/kassenbuch/entries', {
     data: {
       workspaceId: '00000000-0000-4000-8000-000000000001',
@@ -127,6 +126,6 @@ test('planned Kassenbuch stays unavailable unless explicitly enabled for non-pro
       idempotencyKey: crypto.randomUUID(),
     },
   })
-  expect(writeResponse.status()).toBe(404)
-  await expect(writeResponse.json()).resolves.toMatchObject({ error: 'addon_unavailable' })
+  expect(writeResponse.status()).toBe(403)
+  await expect(writeResponse.json()).resolves.toMatchObject({ error: 'workspace_access_denied' })
 })

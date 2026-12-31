@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('addon details expose keyboard-accessible guidance and current version before release', async ({ page }) => {
+test('addon details expose keyboard-accessible guidance and current version after release', async ({ page }) => {
   test.skip(process.env.E2E_TARGET !== 'local' || process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION === 'true')
   test.setTimeout(240000)
   page.setDefaultTimeout(90000)
