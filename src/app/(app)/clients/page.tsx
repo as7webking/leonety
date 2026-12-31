@@ -559,7 +559,7 @@ function ClientCard({ client, metric, locale, fallbackCurrency, currencySymbolPo
             {client.email && <p className="text-sm text-slate-600">{client.email}</p>}
             {client.phone && <p className="text-sm text-slate-600">{client.phone}</p>}
           </div>
-          <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">{t(`clients.status.${client.status}`)}</span>
+          <span className="max-w-[45%] shrink-0 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">{t(`clients.status.${client.status}`)}</span>
         </div>
         <div className="grid grid-cols-2 gap-3 text-sm tabular-nums">
           <SmallMetric label={t('clients.crm.unpaid')} value={formatCurrencyGroups(metric?.unpaid ?? {}, locale, fallbackCurrency, currencySymbolPosition)} />
