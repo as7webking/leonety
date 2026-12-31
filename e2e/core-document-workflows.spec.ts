@@ -104,7 +104,7 @@ test.describe('isolated core business workflows', () => {
     await expect(page.getByText(invoiceNumber, { exact: true })).toBeVisible()
 
     await expect(form).toHaveCount(0)
-    await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Open', exact: true }).click()
     form = page.locator('main form').last()
     await form.locator('fieldset input[required]').last().fill(issuedItem)
     await form.locator('summary').filter({ hasText: 'Recipient' }).click()
@@ -129,7 +129,7 @@ test.describe('isolated core business workflows', () => {
     await page.reload()
 
     await expect(form).toHaveCount(0)
-    await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Open', exact: true }).click()
     form = page.locator('main form').last()
     const statusSelect = form.getByRole('button', { name: 'Status', exact: true })
     await expect(form.locator('fieldset input[required]').last()).toHaveValue(issuedItem)
@@ -143,16 +143,16 @@ test.describe('isolated core business workflows', () => {
     await expect(form).toHaveCount(0)
     // The dedicated inactive scenario exercises actual saved invoice changes.
     if (process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true') {
-      const actions = page.getByRole('article').filter({ hasText: invoiceNumber }).locator('button[popovertarget]')
+      const actions = page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber }).locator('button[popovertarget]')
       await actions.click()
-      await expect(page.getByRole('article').filter({ hasText: invoiceNumber })
+      await expect(page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber })
         .getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
       await page.keyboard.press('Escape')
-      await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
+      await page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Open', exact: true }).click()
       await expect(form.locator('fieldset input[required]').last()).toBeEnabled()
       return
     }
-    await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.locator('main tbody tr[aria-label]').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Open', exact: true }).click()
     form = page.locator('main form').last()
     await expect(page.getByRole('status').filter({ hasText: /issued/i })).toContainText(/issued|read.only|nicht bearbeitbar|только для чтения|salt okunur|tylko do odczytu|lecture seule/i)
     await expect(form.locator('fieldset input[required]').last()).toBeDisabled()

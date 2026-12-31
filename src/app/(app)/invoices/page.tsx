@@ -2313,17 +2313,20 @@ function WorkspaceInvoices() {
         </Button>
       </PageHeader>
 
-      <CrmFilters label={savedTableViewsI18n[locale].title}>
-      <SavedTableViews
-        compact
-        kind="invoices"
-        userId={userId}
-        workspaceId={currentCompany.id}
-        state={{ statusFilter }}
-        applyDefault={!searchParams.toString()}
-        onApply={applySavedInvoiceView}
-      />
-      </CrmFilters>
+      <details className="mb-2 w-fit max-w-full">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md border bg-white px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">
+          <Bookmark className="size-4" />{savedTableViewsI18n[locale].title}
+        </summary>
+        <SavedTableViews
+          compact
+          kind="invoices"
+          userId={userId}
+          workspaceId={currentCompany.id}
+          state={{ statusFilter }}
+          applyDefault={!searchParams.toString()}
+          onApply={applySavedInvoiceView}
+        />
+      </details>
 
       {filteredClient && (
         <div className="mb-5 hidden items-center justify-between gap-4 border-y border-slate-200 bg-slate-50 px-3 py-3 lg:flex">
@@ -2339,16 +2342,16 @@ function WorkspaceInvoices() {
       {errorMessage && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
 
       {invoiceLocalDrafts.length > 0 && (
-        <section className="mb-6 space-y-3" aria-labelledby="offline-invoice-drafts-title">
+        <details className="mb-3 space-y-2 text-sm">
+          <summary className="cursor-pointer py-2 font-semibold">{t('offline.invoice.draftsTitle')} ({invoiceLocalDrafts.length})</summary>
           <div>
-            <h2 id="offline-invoice-drafts-title" className="text-lg font-semibold text-slate-950">{t('offline.invoice.draftsTitle')}</h2>
             <p className="text-sm text-slate-600">{t('offline.invoice.draftsDescription')}</p>
           </div>
           {invoiceLocalDrafts.map((draft) => {
             const label = draft.payload.clientName || draft.payload.quickClient.name || t('invoices.noClient')
             return (
               <Card key={draft.localId}>
-                <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <CardContent className="flex flex-col gap-2 p-2 sm:p-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="break-words font-medium text-slate-900">{label}</p>
                     <p className="mt-1 break-all text-xs text-slate-500">{t('offline.invoice.localId')}: {draft.localId}</p>
@@ -2362,7 +2365,7 @@ function WorkspaceInvoices() {
               </Card>
             )
           })}
-        </section>
+        </details>
       )}
 
       </div>
@@ -2869,59 +2872,85 @@ function WorkspaceInvoices() {
           </div>
           {filteredInvoices.length === 0 ? (
             <EmptyState title={t('invoices.noInvoices')} description={t('invoices.noInvoicesDescription')} />
-          ) : filteredInvoices.map((invoice) => (
-            <Card key={invoice.id} className={selectedInvoiceIds.has(invoice.id) ? 'border-blue-300 bg-blue-50/40' : ''} role="article" aria-label={invoice.invoice_number}>
-              <div className={crmRow}>
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-950">{invoice.invoice_number}</p>
-                    <p className="text-sm text-slate-500">
-                      {invoice.document_snapshot?.buyer.name ?? (invoice.status === 'draft' && invoice.buyer_snapshot?.draftBuyer
+          ) : (
+            <table className="block w-full text-left text-sm xl:table xl:rounded-md xl:border xl:bg-white">
+              <thead className="sr-only bg-slate-50 text-xs text-slate-600 xl:not-sr-only">
+                <tr className="[&_th]:px-2 [&_th]:py-3 [&_th]:font-medium">
+                  <th scope="col">{t('invoices.invoiceNumber')}</th>
+                  <th scope="col">{t('invoices.client')}</th>
+                  <th scope="col">{t('invoices.issueDate')}</th>
+                  <th scope="col">{t('invoices.dueDate')}</th>
+                  <th scope="col">{t('invoices.status')}</th>
+                  <th scope="col" className="text-right">{t('common.amount')}</th>
+                  <th scope="col">{t('clients.crm.actions')}</th>
+                  <th scope="col"><span className="sr-only">{t('invoices.selectInvoice')}</span></th>
+                </tr>
+              </thead>
+              <tbody className="grid min-w-0 gap-2 xl:table-row-group">
+                {filteredInvoices.map(invoice => (
+                  <tr key={invoice.id} aria-label={invoice.invoice_number}
+                    className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border p-3 [overflow-wrap:anywhere] xl:table-row xl:border-x-0 xl:[&_td]:px-2 xl:[&_td]:py-2 ${selectedInvoiceIds.has(invoice.id) ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-white'}`}>
+                    <td className="font-semibold">{invoice.invoice_number}</td>
+                    <td className="col-span-2 text-slate-700 xl:w-1/4">{invoice.document_snapshot?.buyer.name ?? (invoice.status === 'draft' && invoice.buyer_snapshot?.draftBuyer
                         ? invoiceParties(null, invoice.buyer_snapshot.draftBuyer).buyer.name
-                        : invoice.clients?.name) ?? t('invoices.noClient')} · {invoice.issue_date}
-                      {invoice.due_date ? ` · ${t('invoices.dueDate')} ${invoice.due_date}` : ''}
-                    </p>
-                    <span className={crmBadge}>{formatInvoiceStatus(invoice.status, t)}</span>
-                  </div>
-                </div>
-                <p className="font-semibold tabular-nums lg:text-right">{formatCurrency(invoice.total, invoice.currency)}</p>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white">
-                    <input
-                      type="checkbox"
-                      checked={selectedInvoiceIds.has(invoice.id)}
-                      onChange={() => toggleInvoiceSelection(invoice.id)}
-                      aria-label={`${t('invoices.selectInvoice')} ${invoice.invoice_number}`}
-                      className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-                    />
-                  </label>
-                  <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={() => handleEdit(invoice)}>
-                    <Edit className="h-4 w-4" />
-                    {t('common.edit')}
-                  </Button>
-                  <CrmActions name={invoice.invoice_number}>
-                  <Button type="button" variant="outline" size="sm" onClick={() => handlePrint(invoice)}>
-                    <Printer className="h-4 w-4" />
-                    {t('common.print')}
-                  </Button>
-                  {downloadButtons([invoice])}
-                  {invoice.issued_at && invoice.document_snapshot?.schemaVersion === 5 && 'electronicInvoice' in invoice.document_snapshot && (
-                    <Button type="button" variant="outline" size="sm" disabled={downloadingElectronicInvoiceId !== null} onClick={() => void downloadElectronicInvoice(invoice)}>
-                      <Download className="h-4 w-4" />
-                      {downloadingElectronicInvoiceId === invoice.id ? t('common.loading') : t('common.download')}
-                    </Button>
-                  )}
-                  {(canDeleteInvoice(invoice) || (cashInactive && invoice.manageable)) && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setDeleteInvoice(invoice)}>
-                      <Trash2 className="h-4 w-4" />
-                      {t('common.delete')}
-                    </Button>
-                  )}
-                  </CrmActions>
-                </div>
-              </div>
-            </Card>
-          ))}
+                        : invoice.clients?.name) ?? t('invoices.noClient')}</td>
+                    <td className="text-slate-600 tabular-nums">
+                      <span className="block text-xs xl:hidden">{t('invoices.issueDate')}</span>
+                      <time dateTime={invoice.issue_date}>{displayDate(invoice.issue_date)}</time>
+                    </td>
+                    <td className="text-slate-600 tabular-nums">
+                      <span className="block text-xs xl:hidden">{t('invoices.dueDate')}</span>
+                      {invoice.due_date ? <time dateTime={invoice.due_date}>{displayDate(invoice.due_date)}</time> : '—'}
+                    </td>
+                    <td className="col-start-2 row-start-1 justify-self-end"><span className={crmBadge}>{formatInvoiceStatus(invoice.status, t)}</span></td>
+                    <td className="col-span-2 whitespace-nowrap font-semibold tabular-nums xl:text-right">{formatCurrency(invoice.total, invoice.currency, intlLocale)}</td>
+                    <td>
+                      <div className="flex items-center gap-1">
+                        <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={() => handleEdit(invoice)}>
+                          {t('clients.crm.open')}
+                        </Button>
+                        <CrmActions name={invoice.invoice_number}>
+                          {(!isInvoiceFinalized(invoice) || (cashInactive && invoice.manageable)) && (
+                            <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={() => handleEdit(invoice)}>
+                              <Edit className="h-4 w-4" />{t('common.edit')}
+                            </Button>
+                          )}
+                          <Button type="button" variant="outline" size="sm" onClick={() => handlePrint(invoice)}>
+                            <Printer className="h-4 w-4" />
+                            {t('common.print')}
+                          </Button>
+                          {downloadButtons([invoice])}
+                          {invoice.issued_at && invoice.document_snapshot?.schemaVersion === 5 && 'electronicInvoice' in invoice.document_snapshot && (
+                            <Button type="button" variant="outline" size="sm" disabled={downloadingElectronicInvoiceId !== null} onClick={() => void downloadElectronicInvoice(invoice)}>
+                              <Download className="h-4 w-4" />
+                              {downloadingElectronicInvoiceId === invoice.id ? t('common.loading') : t('common.download')}
+                            </Button>
+                          )}
+                          {(canDeleteInvoice(invoice) || (cashInactive && invoice.manageable)) && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => setDeleteInvoice(invoice)}>
+                              <Trash2 className="h-4 w-4" />
+                              {t('common.delete')}
+                            </Button>
+                          )}
+                        </CrmActions>
+                      </div>
+                    </td>
+                    <td className="justify-self-end xl:w-12">
+                      <label className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white">
+                        <input
+                          type="checkbox"
+                          checked={selectedInvoiceIds.has(invoice.id)}
+                          onChange={() => toggleInvoiceSelection(invoice.id)}
+                          aria-label={`${t('invoices.selectInvoice')} ${invoice.invoice_number}`}
+                          className="h-5 w-5 accent-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                        />
+                      </label>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       ))}
       {deleteInvoice && (
