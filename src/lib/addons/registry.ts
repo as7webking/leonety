@@ -71,7 +71,7 @@ export const builtInAddonRegistry: readonly BuiltInAddonDefinition[] = [
     dependencies: [],
     documentationReference: '/docs/kassenbuch-de',
     changelogReference: null,
-    status: 'planned',
+    status: 'available',
   },
 ]
 

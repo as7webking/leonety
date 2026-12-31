@@ -9,11 +9,11 @@ import { builtInAddonRegistry } from './addons/registry.ts'
 // @ts-expect-error Node's native TypeScript runner requires the explicit extension.
 import { kassenbuchDocumentationDictionaries } from './kassenbuch-documentation-i18n.ts'
 
-test('Buchhaltung DE retains one planned cash book identity across all locales', () => {
+test('Buchhaltung DE retains one available cash book identity across all locales', () => {
   const matches = builtInAddonRegistry.filter(addon => addon.id === 'kassenbuch-de')
   assert.equal(matches.length, 1)
   const [addon] = matches
-  assert.equal(addon.status, 'planned')
+  assert.equal(addon.status, 'available')
   assert.equal(addon.route, '/kassenbuch')
   assert.equal(addon.documentationReference, '/docs/kassenbuch-de')
   assert.equal(addon.countsTowardActivationLimit, true)

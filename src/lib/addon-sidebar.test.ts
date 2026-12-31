@@ -30,9 +30,11 @@ test('only supplied active addon links enter the dedicated sidebar group', () =>
 })
 
 test('sidebar addon links are limited to available registry routes returned for the workspace', () => {
-  const planned = getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry)
+  const fixture = [{ ...builtInAddonRegistry[0], status: 'planned' as const }]
+  const planned = getEnabledAddonNavigationItems(['kassenbuch-de'], fixture)
+  assert.equal(getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry).length, 1)
   assert.deepEqual(planned, [])
-  const nonProductionEnabled = getEnabledAddonNavigationItems(['kassenbuch-de'], builtInAddonRegistry, ['kassenbuch-de'])
+  const nonProductionEnabled = getEnabledAddonNavigationItems(['kassenbuch-de'], fixture, ['kassenbuch-de'])
   assert.deepEqual(nonProductionEnabled.map((item) => item.href), ['/kassenbuch'])
   assert.deepEqual(getEnabledAddonNavigationItems(
     ['kassenbuch-de'],
@@ -40,7 +42,7 @@ test('sidebar addon links are limited to available registry routes returned for 
     ['kassenbuch-de'],
   ), [])
   assert.equal(builtInAddonRegistry[0].route, '/kassenbuch')
-  assert.equal(builtInAddonRegistry[0].status, 'planned')
+  assert.equal(builtInAddonRegistry[0].status, 'available')
 
   const registrySource = readFileSync(new URL('./addons/registry.ts', import.meta.url), 'utf8')
   const navigationSource = readFileSync(new URL('../components/app-shell/navigation-items.ts', import.meta.url), 'utf8')

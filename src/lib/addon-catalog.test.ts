@@ -51,7 +51,7 @@ test('catalog supports localized search, category and lifecycle filters from per
   assert.match(page, /catalogState\(/)
   assert.match(registry, /documentationReference: '\/docs\/kassenbuch-de'/)
   assert.match(registry, /changelogReference: null/)
-  assert.match(registry, /status: 'planned'/)
+  assert.match(registry, /status: 'available'/)
 })
 
 test('dedicated addon details remain informational for planned addons and reuse guarded activation', () => {
@@ -72,7 +72,7 @@ test('addon detail metadata links to truthful localized documentation without in
   assert.ok(addon)
   assert.equal(addon.documentationReference, '/docs/kassenbuch-de')
   assert.equal(addon.changelogReference, null)
-  assert.equal(addon.status, 'planned')
+  assert.equal(addon.status, 'available')
 
   const keys = [
     addon.details.descriptionKey,
