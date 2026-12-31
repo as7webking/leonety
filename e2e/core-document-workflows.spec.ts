@@ -171,21 +171,33 @@ test.describe('isolated core business workflows', () => {
     })
     await signIn(page)
 
-    await page.goto('/app/contracts/new')
+    await page.goto('/app/contracts')
+    await page.locator('main a[href="/app/contracts?mode=create"]').click()
     const titleInput = page.locator('main label').filter({ hasText: /contract title|vertragsname|название договора|sözleşme başlığı|nazwa umowy|titre du contrat/i }).getByRole('textbox')
     await titleInput.fill(draftTitle)
+    const savedContract = () => page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/rest/v1/contracts' &&
+      ['POST', 'PATCH'].includes(response.request().method()) && response.ok())
+    const created = savedContract()
     await page.getByRole('button', { name: /save draft|entwurf speichern|сохранить черновик|taslağı kaydet|zapisz szkic|enregistrer le brouillon/i }).click()
-    await expect(page.getByText(draftTitle, { exact: true })).toBeVisible()
+    await created
+    await expect(page.getByRole('heading', { name: draftTitle, exact: true }).first()).toBeVisible()
 
     await page.getByRole('link', { name: /saved contracts|gespeicherte verträge|сохранённые договоры|kaydedilen sözleşmeler|zapisane umowy|contrats enregistrés/i }).click()
-    await expect(page.getByText(draftTitle, { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: /edit|bearbeiten|изменить|düzenle|редагувати|edytuj|modifier/i }).first().click()
+    const draftRow = page.locator('main tbody tr').filter({ hasText: draftTitle })
+    await expect(draftRow).toBeVisible()
+    await draftRow.locator('button[popovertarget]').click()
+    await draftRow.getByRole('button', { name: /edit|bearbeiten|изменить|düzenle|редагувати|edytuj|modifier/i }).click()
     await page.locator('main label').filter({ hasText: /contract title|vertragsname|название договора|sözleşme başlığı|nazwa umowy|titre du contrat/i }).getByRole('textbox').fill(editedTitle)
+    const updated = savedContract()
     await page.getByRole('button', { name: /save draft|entwurf speichern|сохранить черновик|taslağı kaydet|zapisz szkic|enregistrer le brouillon/i }).click()
-    await expect(page.getByText(editedTitle, { exact: true })).toBeVisible()
+    await updated
+    await expect(draftRow).toHaveCount(0)
+    const editedRow = page.locator('main tbody tr').filter({ hasText: editedTitle })
+    await expect(editedRow).toBeVisible()
 
     await page.getByRole('button', { name: /finalize|abschließen|завершить|sonlandır|finalize|finaliser/i }).click()
-    await expect(page.getByText(/finalized|abgeschlossen|завершен|sonlandırıldı|sfinalizowan|finalisé/i)).toBeVisible()
+    await expect(editedRow.getByText(/finalized|abgeschlossen|завершен|sonlandırıldı|sfinalizowan|finalisé/i)).toBeVisible()
     await expect(page.getByRole('button', { name: /new version|neue version|новая версия|yeni sürüm|nowa wersja|nouvelle version/i })).toBeVisible()
 
     await page.getByRole('button', { name: /export pdf|pdf exportieren|экспорт pdf|pdf dışa aktar|eksportuj pdf|exporter pdf/i }).click()

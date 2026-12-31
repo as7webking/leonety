@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
   Archive,
+  ChevronDown,
   Copy,
   FileText,
   GripVertical,
@@ -15,7 +16,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { CrmActions, CrmFilters, crmBadge, crmHeader, crmRow } from '@/components/crm/list'
+import { CrmActions, crmBadge, crmHeader } from '@/components/crm/list'
+import { getContractsCreateRedirect } from '@/lib/contract-client-routing'
 import { FinanceSearchInput } from '@/components/finance/finance-list'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { AppSelect } from '@/components/app-select'
@@ -891,7 +893,7 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
             </Link>
           ) : (
             <Button asChild>
-              <Link href="/app/contracts/new"><Plus className="h-4 w-4" />{t('contracts.create')}</Link>
+              <Link href={getContractsCreateRedirect(null)}><Plus className="h-4 w-4" />{t('contracts.create')}</Link>
             </Button>
           )}
         </PageHeader>
@@ -903,9 +905,9 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
           {pageMode !== 'create' && (
           <section aria-label={t('contracts.savedContracts')} className="min-w-0 space-y-3">
             <p className="text-sm text-slate-600">{t('contracts.legalNotice')}</p>
-            <FinanceSearchInput value={search} onChange={setSearch} label={t('contracts.searchPlaceholder')} placeholder={t('contracts.searchPlaceholder')} />
-            <CrmFilters>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <FinanceSearchInput value={search} onChange={setSearch} label={t('contracts.searchPlaceholder')} placeholder={t('contracts.searchPlaceholder')} />
+              <div className="min-w-0 flex-1 basis-40 lg:max-w-56">
                 <AppSelect
                   value={statusFilter}
                   onChange={setStatusFilter}
@@ -915,84 +917,117 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
                     ...contractStatuses.map((item) => ({ value: item, label: t(`contracts.status.${item}`) })),
                   ]}
                 />
-                <AppSelect
-                  value={languageFilter}
-                  onChange={setLanguageFilter}
-                  ariaLabel={t('contracts.contractLanguage')}
-                  options={[
-                    { value: 'all', label: t('common.all') },
-                    ...contractLanguages.map((item) => ({ value: item, label: getLanguageName(item) })),
-                  ]}
-                />
-                <AppSelect
-                  value={templateFilter}
-                  onChange={setTemplateFilter}
-                  ariaLabel={t('contracts.template')}
-                  options={[
-                    { value: 'all', label: t('common.all') },
-                    ...contractTemplates.map((item) => ({ value: item.id, label: t(item.labelKey) })),
-                  ]}
-                />
-                <AppSelect
-                  value={clientFilter}
-                  onChange={setClientFilter}
-                  ariaLabel={t('contracts.client')}
-                  options={[
-                    { value: 'all', label: t('common.all') },
-                    ...clients.map((client) => ({ value: client.id, label: client.name })),
-                  ]}
-                />
               </div>
-            </CrmFilters>
-
-              <div className="space-y-2">
-                {filteredContracts.length === 0 ? (
+              <details className="group contents">
+                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md border bg-white px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">
+                  {t('common.filters')} ({[languageFilter, templateFilter, clientFilter].filter(value => value !== 'all').length})
+                  <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+                </summary>
+                <div className={editorVisible ? 'grid w-full gap-2' : 'grid w-full gap-2 md:grid-cols-3'}>
+                  <AppSelect
+                    value={languageFilter}
+                    onChange={setLanguageFilter}
+                    ariaLabel={t('contracts.contractLanguage')}
+                    options={[
+                      { value: 'all', label: t('common.all') },
+                      ...contractLanguages.map((item) => ({ value: item, label: getLanguageName(item) })),
+                    ]}
+                  />
+                  <AppSelect
+                    value={templateFilter}
+                    onChange={setTemplateFilter}
+                    ariaLabel={t('contracts.template')}
+                    options={[
+                      { value: 'all', label: t('common.all') },
+                      ...contractTemplates.map((item) => ({ value: item.id, label: t(item.labelKey) })),
+                    ]}
+                  />
+                  <AppSelect
+                    value={clientFilter}
+                    onChange={setClientFilter}
+                    ariaLabel={t('contracts.client')}
+                    options={[
+                      { value: 'all', label: t('common.all') },
+                      ...clients.map((client) => ({ value: client.id, label: client.name })),
+                    ]}
+                  />
+                </div>
+              </details>
+            </div>
+            {filteredContracts.length === 0 ? (
                   <EmptyState icon={FileText} title={t('contracts.empty')} description={t('contracts.emptyDescription')} />
-                ) : filteredContracts.map((contract) => (
-                  <div key={contract.id} className={crmRow}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="break-words font-medium text-slate-950" title={contract.title}>{contract.title}</p>
-                        <p className="mt-1 text-xs text-slate-500">{contract.reference} · {getLanguageName(contract.language)}</p>
-                      </div>
-                    </div>
-                    <span className={crmBadge}>{t(`contracts.status.${contract.status}`)}</span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button size="sm" variant="outline" onClick={() => { setViewingContract(contract); setEditorVisible(false); setRefreshProposal(null) }}>
-                        {t('contracts.view')}
-                      </Button>
-                      <CrmActions name={contract.reference}>
-                      <Button size="sm" variant="outline" onClick={() => contract.status === 'finalized' ? createNewVersion(contract) : editContract(contract)}>
-                        {contract.status === 'finalized' ? t('contracts.newVersion') : t('common.edit')}
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => duplicateContract(contract)}>
-                        <Copy className="h-4 w-4" />
-                        {t('contracts.duplicate')}
-                      </Button>
-                      <Link href={`/app/invoices?contractId=${encodeURIComponent(contract.id)}`}>
-                        <Button size="sm" variant="outline">
-                          <FileText className="h-4 w-4" />
-                          {t('contracts.createInvoice')}
-                        </Button>
-                      </Link>
-                      <Button size="sm" variant="outline" onClick={() => {
-                        setViewingContract(contract)
-                        setEditorVisible(false)
-                        setRefreshProposal(null)
-                        window.requestAnimationFrame(() => window.print())
-                      }}>
-                        <Printer className="h-4 w-4" />
-                        {t('common.print')}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => archiveContract(contract)}>
-                        <Archive className="h-4 w-4" />
-                        {t('contracts.archive')}
-                      </Button>
-                    </CrmActions>
-                    </div>
-                  </div>
-                ))}
+            ) : (
+              <div className="@container">
+                <table className="block w-full text-left text-sm @min-[54rem]:table @min-[54rem]:border @min-[54rem]:bg-white">
+                  <thead className="sr-only bg-slate-50 text-xs text-slate-600 @min-[54rem]:not-sr-only">
+                    <tr className="[&_th]:px-2 [&_th]:py-3 [&_th]:font-medium">
+                      <th scope="col">{t('contracts.contractTitle')}</th>
+                      <th scope="col">{t('contracts.reference')}</th>
+                      <th scope="col">{t('contracts.client')}</th>
+                      <th scope="col">{t('contracts.status')}</th>
+                      <th scope="col">{t('contracts.contractLanguage')}</th>
+                      <th scope="col">{t('workspaces.createdAt')}</th>
+                      <th scope="col">{t('clients.crm.actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="grid gap-2 @min-[54rem]:table-row-group">
+                    {filteredContracts.map(contract => {
+                      const client = clients.find(item => item.id === contract.client_id)
+                      const customer = contract.party_b_snapshot.company || contract.party_b_snapshot.name || client?.client_company || client?.name
+                      const created = Date.parse(contract.created_at)
+                      return (
+                        <tr key={contract.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-slate-200 bg-white p-3 [overflow-wrap:anywhere] @min-[54rem]:table-row @min-[54rem]:[&_td]:p-2">
+                          <td className="col-span-2 font-semibold">{contract.title}</td>
+                          <td className="text-slate-600">{contract.reference}</td>
+                          <td className="col-span-2">{customer || '—'}</td>
+                          <td className="col-start-2 row-start-2 justify-self-end"><span className={crmBadge}>{t(`contracts.status.${contract.status}`)}</span></td>
+                          <td>{getLanguageName(contract.language)}</td>
+                          <td className="text-slate-600 tabular-nums">
+                            <span className="block text-xs @min-[54rem]:hidden">{t('workspaces.createdAt')}</span>
+                            {Number.isFinite(created) ? <time dateTime={contract.created_at}>{new Date(created).toLocaleDateString(locale)}</time> : '—'}
+                          </td>
+                          <td className="col-span-2">
+                            <div className="flex items-center justify-end gap-1">
+                            <Button size="sm" variant="outline" onClick={() => { setViewingContract(contract); setEditorVisible(false); setRefreshProposal(null) }}>
+                              {t('contracts.view')}
+                            </Button>
+                            <CrmActions name={contract.reference}>
+                              <Button size="sm" variant="outline" onClick={() => contract.status === 'finalized' ? createNewVersion(contract) : editContract(contract)}>
+                                {contract.status === 'finalized' ? t('contracts.newVersion') : t('common.edit')}
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => duplicateContract(contract)}>
+                                <Copy className="h-4 w-4" />
+                                {t('contracts.duplicate')}
+                              </Button>
+                              <Link href={`/app/invoices?contractId=${encodeURIComponent(contract.id)}`}>
+                                <Button size="sm" variant="outline">
+                                  <FileText className="h-4 w-4" />
+                                  {t('contracts.createInvoice')}
+                                </Button>
+                              </Link>
+                              <Button size="sm" variant="outline" onClick={() => {
+                                setViewingContract(contract)
+                                setEditorVisible(false)
+                                setRefreshProposal(null)
+                                window.requestAnimationFrame(() => window.print())
+                              }}>
+                                <Printer className="h-4 w-4" />
+                                {t('common.print')}
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => archiveContract(contract)}>
+                                <Archive className="h-4 w-4" />
+                                {t('contracts.archive')}
+                              </Button>
+                          </CrmActions>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
+            )}
           </section>
           )}
 

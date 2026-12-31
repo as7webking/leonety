@@ -101,6 +101,6 @@ test('client contract details use stable provider route ids with preserved clien
 })
 
 test('contracts list retains one page-level create action', () => {
-  const createRouteLinks = contractsPage.match(/href="\/app\/contracts\/new"/g) ?? []
+  const createRouteLinks = contractsPage.match(/href=(?:"\/app\/contracts\/new"|\{getContractsCreateRedirect\(null\)\})/g) ?? []
   assert.equal(createRouteLinks.length, 1)
 })
