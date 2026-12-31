@@ -55,10 +55,11 @@ test.describe('isolated core business workflows', () => {
 
       await page.goto('/app/clients')
       await page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).fill(clientName)
-      await expect(page.getByText(clientName, { exact: true })).toBeVisible()
+      await expect(page.getByText(clientName, { exact: true }).filter({ visible: true })).toBeVisible()
+      await page.locator('main button[popovertarget]:visible').and(page.getByRole('button', { name: new RegExp(clientName) })).click()
       await page.getByRole('button', { name: /archive|archiv|архив|arşiv|архів|archiwiz|archiver/i }).first().click()
       await page.getByRole('button', { name: /inactive|inaktiv|неактив|etkin değil|nieaktywn|inactif/i }).click()
-      await expect(page.getByText(clientName, { exact: true })).toBeVisible()
+      await expect(page.getByText(clientName, { exact: true }).filter({ visible: true })).toBeVisible()
     } finally {
       await page.goto('/app/products').catch(() => undefined)
       const productSearch = page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).first()
@@ -71,6 +72,8 @@ test.describe('isolated core business workflows', () => {
       const clientSearch = page.getByRole('textbox', { name: /search|suchen|поиск|ara|пошук|szukaj|rechercher/i }).first()
       if (await clientSearch.count()) {
         await clientSearch.fill(clientName)
+        const actions = page.locator('main button[popovertarget]:visible').and(page.getByRole('button', { name: new RegExp(clientName) }))
+        if (await actions.count()) await actions.click()
         const archive = page.getByRole('button', { name: /archive|archiv|архив|arşiv|архів|archiwiz|archiver/i }).first()
         if (await archive.count()) await archive.click()
       }
