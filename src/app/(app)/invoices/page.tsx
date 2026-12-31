@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { localDateInputValue } from '@/lib/finance-ui'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
+import { Bookmark, Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
-import { CrmActions, CrmFilters, crmBadge, crmHeader, crmRow } from '@/components/crm/list'
+import { CrmActions, CrmFilters, crmBadge, crmHeader } from '@/components/crm/list'
 import { FinanceSearchInput } from '@/components/finance/finance-list'
 import { savedTableViewsI18n } from '@/lib/saved-table-views-i18n'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
@@ -505,6 +505,8 @@ function WorkspaceInvoices() {
   const { isOnline, userId, refreshDrafts, reportStorageUnavailable } = useOfflineMode()
   const { locale, t } = useI18n()
   const intlLocale = getIntlLocale(locale)
+  const listDate = new Intl.DateTimeFormat(intlLocale, { timeZone: 'UTC' })
+  const displayDate = (date: string) => listDate.format(new Date(date + 'T00:00:00Z'))
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([])
   const [clients, setClients] = useState<ClientOption[]>([])
   const [products, setProducts] = useState<ProductOption[]>([])
