@@ -15,6 +15,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
+import { CrmActions, CrmFilters, crmBadge, crmHeader, crmRow } from '@/components/crm/list'
+import { FinanceSearchInput } from '@/components/finance/finance-list'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { AppSelect } from '@/components/app-select'
 import { CountrySelector } from '@/components/country-selector'
@@ -869,7 +871,7 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
   const displayedDocument = displayedContract?.generated_document ?? document
 
   if (companyLoading || loading) {
-    return <PageContainer><PageHeader title={t('contracts.title')} /><LoadingSkeleton /></PageContainer>
+    return <PageContainer><PageHeader title={t('contracts.title')} /><div role="status" aria-label={t("common.loading")}><LoadingSkeleton /></div></PageContainer>
   }
 
   if (!currentCompany) {
@@ -879,7 +881,7 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
   return (
     <PageContainer className="max-w-7xl print:max-w-none print:px-0 print:py-0">
       <div className="print:hidden">
-        <PageHeader
+        <PageHeader className={pageMode === 'create' ? undefined : crmHeader}
           title={pageMode === 'create' ? t('contracts.create') : t('contracts.title')}
           description={t('contracts.description')}
         >
@@ -888,35 +890,22 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
               <Button type="button" variant="outline">{t('contracts.savedContracts')}</Button>
             </Link>
           ) : (
-            <Link href="/app/contracts/new">
-              <Button type="button">
-                <Plus className="h-4 w-4" />
-                {t('contracts.create')}
-              </Button>
-            </Link>
+            <Button asChild>
+              <Link href="/app/contracts/new"><Plus className="h-4 w-4" />{t('contracts.create')}</Link>
+            </Button>
           )}
         </PageHeader>
 
         {message && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700">{message}</div>}
-        {error && <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        {error && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
         <div className={`mb-6 grid gap-4 ${pageMode === 'create' || !editorVisible ? 'xl:grid-cols-1' : 'xl:grid-cols-[minmax(280px,360px)_1fr]'}`}>
           {pageMode !== 'create' && (
-          <Card>
-            <CardHeader className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-xl">{t('contracts.savedContracts')}</CardTitle>
-              </div>
-              <CardDescription>{t('contracts.legalNotice')}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                className="w-full rounded-md border px-3 py-2 text-sm"
-                placeholder={t('contracts.searchPlaceholder')}
-              />
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+          <section aria-label={t('contracts.savedContracts')} className="min-w-0 space-y-3">
+            <p className="text-sm text-slate-600">{t('contracts.legalNotice')}</p>
+            <FinanceSearchInput value={search} onChange={setSearch} label={t('contracts.searchPlaceholder')} placeholder={t('contracts.searchPlaceholder')} />
+            <CrmFilters>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 <AppSelect
                   value={statusFilter}
                   onChange={setStatusFilter}
@@ -954,22 +943,25 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
                   ]}
                 />
               </div>
+            </CrmFilters>
 
               <div className="space-y-2">
                 {filteredContracts.length === 0 ? (
                   <EmptyState icon={FileText} title={t('contracts.empty')} description={t('contracts.emptyDescription')} />
                 ) : filteredContracts.map((contract) => (
-                  <div key={contract.id} className="rounded-md border border-slate-200 p-3">
+                  <div key={contract.id} className={crmRow}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-950" title={contract.title}>{contract.title}</p>
-                        <p className="mt-1 text-xs text-slate-500">{contract.reference} · {t(`contracts.status.${contract.status}`)} · {getLanguageName(contract.language)}</p>
+                        <p className="break-words font-medium text-slate-950" title={contract.title}>{contract.title}</p>
+                        <p className="mt-1 text-xs text-slate-500">{contract.reference} · {getLanguageName(contract.language)}</p>
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <span className={crmBadge}>{t(`contracts.status.${contract.status}`)}</span>
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button size="sm" variant="outline" onClick={() => { setViewingContract(contract); setEditorVisible(false); setRefreshProposal(null) }}>
                         {t('contracts.view')}
                       </Button>
+                      <CrmActions name={contract.reference}>
                       <Button size="sm" variant="outline" onClick={() => contract.status === 'finalized' ? createNewVersion(contract) : editContract(contract)}>
                         {contract.status === 'finalized' ? t('contracts.newVersion') : t('common.edit')}
                       </Button>
@@ -996,12 +988,12 @@ function ContractsWorkspace({ initialMode = 'saved' }: { initialMode?: 'saved' |
                         <Archive className="h-4 w-4" />
                         {t('contracts.archive')}
                       </Button>
+                    </CrmActions>
                     </div>
                   </div>
                 ))}
               </div>
-            </CardContent>
-          </Card>
+          </section>
           )}
 
           {viewingContract && (
