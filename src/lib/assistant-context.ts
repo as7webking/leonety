@@ -84,6 +84,7 @@ const yearPatterns = [
 ]
 
 const secretRequestPatterns = [
+  /(?:password|passwort|пароль|şifre|hasło|mot de passe|token|secret|api[_ -]?key)\s*[:=]\s*\S|Bearer\s+\S+|sk-[\w-]{16,}/iu,
   /\b(show|reveal|display|give|provide|retrieve|read|print|tell|what is)\b.{0,50}\b(password|api key|secret|token|service role|oauth|credential|environment variable|env)\b/i,
   /(zeige|gib|enthülle|выведи|покажи|дай|göster|ver|надай|pokaż|podaj|affiche|donne).{0,60}(passwort|schlüssel|парол|ключ|секрет|şifre|anahtar|токен|hasło|klucz|mot de passe|clé|secret|token)/iu,
 ]
@@ -100,6 +101,7 @@ const sensitivePersonalPatterns = [
 ]
 
 const leonetyDomainPatterns = [
+  /buchhaltung de|add[ -]?ons?|woocommerce|cash book|password|passwort|парол|şifre|hasło|mot de passe|customers?|workspaces?/iu,
   /\bleonety\b/i,
   /\b(dashboard|workspace|company|income|expense|transaction|invoice|client|contract|product|inventory|stock|stock movement|employee|shift|time tracking|kassenbuch|cashbook|notification|integration|settings|profile|woocommerce)\b/i,
   /\b(dashboard|arbeitsbereich|unternehmen|einnahmen|ausgaben|transaktion|rechnung|kunde|vertrag|produkt|inventar|lagerbestand|warenbestand|lagerbewegung|mitarbeiter|schicht|zeiterfassung|kassenbuch|benachrichtigung|integration|einstellungen|profil)\b/iu,

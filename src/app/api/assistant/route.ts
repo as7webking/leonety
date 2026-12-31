@@ -14,7 +14,10 @@ import type { AiProviderDiagnostics, AiProviderErrorCode } from '@/lib/ai-provid
 import { createAssistantRateLimiter } from '@/lib/assistant-rate-limit'
 import { assistantRequestSchema } from '@/lib/assistant-request'
 import { defaultLocale, normalizeLocale } from '@/lib/i18n-shared'
-import { assistantSupportedRoutes, buildLeonetyAssistantKnowledge, normalizeAssistantRoute } from '@/lib/leonety-assistant-knowledge'
+import { addonWorkflowAnswer, assistantSupportedRoutes, buildLeonetyAssistantKnowledge, normalizeAssistantRoute } from '@/lib/leonety-assistant-knowledge'
+import { builtInAddonRegistry } from '@/lib/addons/registry'
+import { isKassenbuchRouteAvailable } from '@/lib/addons/runtime-availability'
+import { dictionaries } from '@/lib/i18n'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
 export const runtime = 'nodejs'
@@ -82,6 +85,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ answer: getBlockedAssistantResponse(locale, requestAnalysis.blockedReason) })
     }
 
+    const cashAvailable = isKassenbuchRouteAvailable(process.env, builtInAddonRegistry)
+    const guidance = addonWorkflowAnswer(lastUserMessage, locale, cashAvailable)
+    if (guidance) return NextResponse.json({ answer: guidance })
+
     const capability = resolveAssistantCapability(userMessages)
     if (capability.kind === 'unsupported') {
       return NextResponse.json({ answer: getUnsupportedAssistantResponse(locale, capability.reason) })
@@ -148,9 +155,9 @@ export async function POST(request: Request) {
         'Keep the response concise and practical.',
       ].join('\n'),
       input: buildAssistantRequestEnvelope({
-        productKnowledge: buildLeonetyAssistantKnowledge(locale, pathname),
+        productKnowledge: buildLeonetyAssistantKnowledge(locale, pathname, cashAvailable, dictionaries[locale]),
         authorizedReadOnlyData: [],
-        messages: userMessages,
+        messages: userMessages.slice(-1),
       }),
       maxOutputTokens: 850,
     })
