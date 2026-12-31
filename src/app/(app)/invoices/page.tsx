@@ -5,6 +5,9 @@ import { localDateInputValue } from '@/lib/finance-ui'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Download, Edit, FileText, PackagePlus, Printer, Trash2 } from 'lucide-react'
 import { useWorkspaceAddons } from '@/contexts/workspace-addon-context'
+import { CrmActions, CrmFilters, crmBadge, crmHeader, crmRow } from '@/components/crm/list'
+import { FinanceSearchInput } from '@/components/finance/finance-list'
+import { savedTableViewsI18n } from '@/lib/saved-table-views-i18n'
 import { EmptyState, LoadingSkeleton, PageContainer, PageHeader } from '@/components'
 import { Button } from '@/components/ui/button'
 import { InvoiceCashPayments } from '@/components/invoice-cash-payments'
@@ -526,6 +529,7 @@ function WorkspaceInvoices() {
   const [printTemplate, setPrintTemplate] = useState<InvoicePrintTemplate>('business')
   const printDialogRef = useRef<HTMLElement | null>(null)
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<Set<string>>(new Set())
+  const [invoiceSearch, setInvoiceSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>('all')
   const [deleteInvoice, setDeleteInvoice] = useState<InvoiceRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -581,10 +585,12 @@ function WorkspaceInvoices() {
   })
 
   const filteredInvoices = useMemo(() => filterInvoicesForClient(invoices, requestedClientId).filter((invoice) => {
+    const term = invoiceSearch.trim().toLowerCase()
+    if (term && !invoice.invoice_number.toLowerCase().includes(term)) return false
     if (statusFilter === 'all') return true
     if (statusFilter === 'unpaid') return invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'overdue'
     return invoice.status === statusFilter
-  }), [invoices, requestedClientId, statusFilter])
+  }), [invoices, requestedClientId, statusFilter, invoiceSearch])
   const applySavedInvoiceView = useCallback((view: InvoiceTableViewState) => {
     setStatusFilter(view.statusFilter)
     setSelectedInvoiceIds(new Set())
@@ -2298,14 +2304,16 @@ function WorkspaceInvoices() {
         </div>
       )}
       <div hidden={showForm}>
-      <PageHeader title={t('invoices.title')} description={`${t('invoices.description')} · ${currentCompany.name}`}>
+      <PageHeader title={t('invoices.title')} description={`${t('invoices.description')} · ${currentCompany.name}`} className={crmHeader}>
         <Button disabled={refreshing} onClick={() => openCreateForm(filteredClient?.id ?? '')}>
           <FileText className="h-4 w-4" />
           {t('invoices.add')}
         </Button>
       </PageHeader>
 
+      <CrmFilters label={savedTableViewsI18n[locale].title}>
       <SavedTableViews
+        compact
         kind="invoices"
         userId={userId}
         workspaceId={currentCompany.id}
@@ -2313,6 +2321,7 @@ function WorkspaceInvoices() {
         applyDefault={!searchParams.toString()}
         onApply={applySavedInvoiceView}
       />
+      </CrmFilters>
 
       {filteredClient && (
         <div className="mb-5 hidden items-center justify-between gap-4 border-y border-slate-200 bg-slate-50 px-3 py-3 lg:flex">
@@ -2325,7 +2334,7 @@ function WorkspaceInvoices() {
       )}
 
       {message && <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-4 text-green-800">{message}</div>}
-      {errorMessage && <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
+      {errorMessage && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">{errorMessage}</div>}
 
       {invoiceLocalDrafts.length > 0 && (
         <section className="mb-6 space-y-3" aria-labelledby="offline-invoice-drafts-title">
@@ -2808,11 +2817,13 @@ function WorkspaceInvoices() {
           action={filteredClient ? { label: t('clients.crm.createInvoice'), onClick: () => openCreateForm(filteredClient.id) } : undefined}
         />
       ) : (
-        <div className="space-y-3">
-          <Card>
-            <CardContent className="grid gap-3 p-4 lg:grid-cols-[minmax(180px,260px)_1fr] lg:items-end">
+        <div className="space-y-2">
+          <div className="grid items-center gap-2 lg:grid-cols-[auto_12rem_1fr]">
+            <FinanceSearchInput label={t('invoices.invoiceNumber')} placeholder={t('invoices.invoiceNumber')} value={invoiceSearch}
+              onChange={value => { setInvoiceSearch(value); setSelectedInvoiceIds(new Set()) }} />
+            <CrmFilters>
               <label className="space-y-1">
-                <span className="text-xs font-medium text-slate-500">{t('invoices.filterStatus')}</span>
+                <span className="sr-only">{t('invoices.filterStatus')}</span>
                 <AppSelect
                   value={statusFilter}
                   onChange={(value) => {
@@ -2828,6 +2839,7 @@ function WorkspaceInvoices() {
                   ]}
                 />
               </label>
+            </CrmFilters>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white">
@@ -2852,13 +2864,12 @@ function WorkspaceInvoices() {
                   </div>
                 )}
               </div>
-            </CardContent>
-          </Card>
+          </div>
           {filteredInvoices.length === 0 ? (
             <EmptyState title={t('invoices.noInvoices')} description={t('invoices.noInvoicesDescription')} />
           ) : filteredInvoices.map((invoice) => (
             <Card key={invoice.id} className={selectedInvoiceIds.has(invoice.id) ? 'border-blue-300 bg-blue-50/40' : ''} role="article" aria-label={invoice.invoice_number}>
-              <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+              <div className={crmRow}>
                 <div className="flex min-w-0 items-start gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-950">{invoice.invoice_number}</p>
@@ -2868,10 +2879,10 @@ function WorkspaceInvoices() {
                         : invoice.clients?.name) ?? t('invoices.noClient')} · {invoice.issue_date}
                       {invoice.due_date ? ` · ${t('invoices.dueDate')} ${invoice.due_date}` : ''}
                     </p>
-                    <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{formatInvoiceStatus(invoice.status, t)}</span>
-                    <p className="mt-2 font-semibold tabular-nums">{formatCurrency(invoice.total, invoice.currency)}</p>
+                    <span className={crmBadge}>{formatInvoiceStatus(invoice.status, t)}</span>
                   </div>
                 </div>
+                <p className="font-semibold tabular-nums lg:text-right">{formatCurrency(invoice.total, invoice.currency)}</p>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <label className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-white">
                     <input
@@ -2886,6 +2897,7 @@ function WorkspaceInvoices() {
                     <Edit className="h-4 w-4" />
                     {t('common.edit')}
                   </Button>
+                  <CrmActions name={invoice.invoice_number}>
                   <Button type="button" variant="outline" size="sm" onClick={() => handlePrint(invoice)}>
                     <Printer className="h-4 w-4" />
                     {t('common.print')}
@@ -2903,8 +2915,9 @@ function WorkspaceInvoices() {
                       {t('common.delete')}
                     </Button>
                   )}
+                  </CrmActions>
                 </div>
-              </CardContent>
+              </div>
             </Card>
           ))}
         </div>

@@ -140,8 +140,11 @@ test.describe('isolated core business workflows', () => {
     await expect(form).toHaveCount(0)
     // The dedicated inactive scenario exercises actual saved invoice changes.
     if (process.env.LEONETY_KASSENBUCH_DE_NONPRODUCTION !== 'true') {
+      const actions = page.getByRole('article').filter({ hasText: invoiceNumber }).locator('button[popovertarget]')
+      await actions.click()
       await expect(page.getByRole('article').filter({ hasText: invoiceNumber })
         .getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
       await page.getByRole('article').filter({ hasText: invoiceNumber }).getByRole('button', { name: 'Edit', exact: true }).click()
       await expect(form.locator('fieldset input[required]').last()).toBeEnabled()
       return
